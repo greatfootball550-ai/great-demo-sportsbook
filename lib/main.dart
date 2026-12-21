@@ -187,7 +187,29 @@ class MatchCard extends StatelessWidget {
 class SlipPage extends StatelessWidget {
   const SlipPage({super.key,required this.store}); final AppStore store;
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(store.t('ရွေးချယ်မှုများ','Bet Slip'))),body:store.slip.isEmpty?Center(child:Text(store.t('ရွေးချယ်ထားသောပွဲ မရှိသေးပါ','No selections yet'))):ListView(padding:const EdgeInsets.all(16),children:[
-    ...store.slip.map((p)=>Card(color:pale,child:ListTile(title:Text(p['match'],style:const TextStyle(color:navy,fontWeight:FontWeight.bold)),subtitle:Text('${p['label']} • Odds ${p['odds']}',style:const TextStyle(color:navy)),trailing:IconButton(icon:const Icon(Icons.close,color:navy),onPressed:(){store.slip.remove(p);store.notifyListeners();}))),
+    ...store.slip.map((p) => Card(
+  color: pale,
+  child: ListTile(
+    title: Text(
+      p['match'],
+      style: const TextStyle(
+        color: navy,
+        fontWeight: FontWeight.bold,
+      ),
+    ),
+    subtitle: Text(
+      '${p['label']} • Odds ${p['odds']}',
+      style: const TextStyle(color: navy),
+    ),
+    trailing: IconButton(
+      icon: const Icon(Icons.close, color: navy),
+      onPressed: () {
+        store.slip.remove(p);
+        store.notifyListeners();
+      },
+    ),
+  ),
+)),
     const SizedBox(height:12),Text(store.t('Demo အမှတ်ဖြင့်သာ စမ်းသပ်ပါ။','Demo points only. No real money.')),
     FilledButton(onPressed:store.settleDemo,child:Text(store.t('Demo အဖြစ် အတည်ပြုမည် (+100 pts)','Confirm Demo (+100 pts)')))
   ]));

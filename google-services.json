@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "653583196167",
+    "project_id": "great-football-apk",
+    "storage_bucket": "great-football-apk.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:653583196167:android:d60a1bf3c3feb1b5974aa2",
+        "android_client_info": {
+          "package_name": "com.example.great_demo_sportsbook"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBHz10TvPDuN4zwJkA5Q03swNEKXzmMy5M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

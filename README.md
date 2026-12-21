@@ -1,0 +1,46 @@
+Great✅ Sportsbook Demo (Flutter)
+
+Android demo prototype inspired by the supplied reference screenshots.
+
+
+Included
+
+
+Burmese / English language toggle
+
+Home dashboard and Top 5 Leagues page
+
+Demo football fixtures and odds cards
+
+Demo-only selection slip and points balance
+
+Admin panel to add/remove leagues, players, and demo matches
+
+Featured player name rotation every 5 minutes (admin-adjustable)
+
+Local persistence using shared_preferences
+
+
+Important
+
+This is a UI and interaction demo only. It does not connect to bookmakers, accept deposits, process withdrawals, or handle real-money wagers. The rotating player area currently displays player names with a football icon; add properly licensed player photos before public distribution.
+
+
+Build APK
+
+
+Install Flutter SDK and Android Studio.
+
+Extract this folder.
+
+Run flutter pub get
+
+Run flutter run to test.
+
+Run flutter build apk --release
+
+APK output: build/app/outputs/flutter-apk/app-release.apk
+
+
+The current workspace does not include the Flutter SDK, so an APK has not been compiled here.
+

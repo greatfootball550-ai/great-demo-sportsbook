@@ -25,6 +25,49 @@ jobs:
           flutter create --project-name great_demo_sportsbook --platforms=android /tmp/great_app
           cp -R /tmp/great_app/android ./android
 
+      - name: Configure Firebase Android
+        run: |
+          test -f google-services.json
+          mkdir -p android/app
+          cp google-services.json android/app/google-services.json
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = list(Path("android").glob("settings.gradle*"))
+          app = list(Path("android/app").glob("build.gradle*"))
+
+          if not settings or not app:
+              raise SystemExit("Gradle files not found")
+
+          def add_plugin(path, line):
+              content = path.read_text()
+              if "com.google.gms.google-services" in content:
+                  return
+              updated, count = re.subn(
+                  r'plugins\s*\{',
+                  lambda m: m.group(0) + "\n    " + line,
+                  content,
+                  count=1
+              )
+              if count == 0:
+                  raise SystemExit(f"Plugins block not found: {path}")
+              path.write_text(updated)
+
+          s = settings[0]
+          a = app[0]
+
+          if s.suffix == ".kts":
+              add_plugin(s, 'id("com.google.gms.google-services") version "4.6.0" apply false')
+              add_plugin(a, 'id("com.google.gms.google-services")')
+          else:
+              add_plugin(s, "id 'com.google.gms.google-services' version '4.6.0' apply false")
+              add_plugin(a, "id 'com.google.gms.google-services'")
+
+          print("Firebase Android configuration added.")
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 

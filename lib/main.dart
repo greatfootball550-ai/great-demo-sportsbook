@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -404,6 +405,7 @@ class UserLoginPage extends StatefulWidget {
 class _UserLoginPageState extends State<UserLoginPage> {
   final phone = TextEditingController();
   final password = TextEditingController();
+
   bool registerMode = false;
   bool loading = false;
   bool hidePassword = true;
@@ -416,49 +418,93 @@ class _UserLoginPageState extends State<UserLoginPage> {
   }
 
   Future<void> submit() async {
-    final number = normalizePhone(phone.text);
+    final entered = phone.text.trim();
     final pass = password.text;
 
-    if (number.length < 7 || number.length > 15) {
-      showMessage(context, 'မှန်ကန်တဲ့ ဖုန်းနံပါတ် ထည့်ပါ။');
+    if (entered.isEmpty) {
+      showMessage(
+        context,
+        registerMode
+            ? 'ဖုန်းနံပါတ် ထည့်ပါ။'
+            : 'ဖုန်းနံပါတ် သို့မဟုတ် Owner Email ထည့်ပါ။',
+      );
       return;
     }
+
     if (pass.length < 6) {
       showMessage(context, 'Password အနည်းဆုံး ၆ လုံး ထည့်ပါ။');
       return;
     }
 
-    setState(() => loading = true);
-    try {
-      final email = phoneToEmail(number);
+    String loginEmail;
 
+    if (registerMode) {
+      // Register သည် ဖုန်းနံပါတ်ဖြင့်သာ အကောင့်ဖွင့်နိုင်သည်။
+      final number = normalizePhone(entered);
+
+      if (number.length < 7 || number.length > 15) {
+        showMessage(context, 'မှန်ကန်တဲ့ ဖုန်းနံပါတ် ထည့်ပါ။');
+        return;
+      }
+
+      loginEmail = phoneToEmail(number);
+    } else {
+      // @ ပါလျှင် Owner Email အဖြစ် တိုက်ရိုက်အသုံးပြုမည်။
+      if (entered.contains('@')) {
+        loginEmail = entered.toLowerCase();
+      } else {
+        // @ မပါလျှင် User Phone Number အဖြစ် အသုံးပြုမည်။
+        final number = normalizePhone(entered);
+
+        if (number.length < 7 || number.length > 15) {
+          showMessage(
+            context,
+            'ဖုန်းနံပါတ် သို့မဟုတ် မှန်ကန်တဲ့ Email ထည့်ပါ။',
+          );
+          return;
+        }
+
+        loginEmail = phoneToEmail(number);
+      }
+    }
+
+    setState(() => loading = true);
+
+    try {
       if (registerMode) {
         await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: email,
+          email: loginEmail,
           password: pass,
         );
+
         if (mounted) {
           showMessage(context, 'အကောင့်ဖွင့်ခြင်း အောင်မြင်ပါသည်။');
         }
       } else {
         await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email,
+          email: loginEmail,
           password: pass,
         );
       }
     } on FirebaseAuthException catch (e) {
       var message = e.message ?? e.code;
+
       if (e.code == 'email-already-in-use') {
         message = 'ဒီဖုန်းနံပါတ်ဖြင့် အကောင့်ရှိပြီးသားပါ။';
       } else if (e.code == 'user-not-found' ||
           e.code == 'wrong-password' ||
           e.code == 'invalid-credential') {
-        message = 'ဖုန်းနံပါတ် သို့မဟုတ် Password မှားနေပါတယ်။';
+        message = 'Email / ဖုန်းနံပါတ် သို့မဟုတ် Password မှားနေပါတယ်။';
       } else if (e.code == 'weak-password') {
         message = 'Password ပိုမိုခိုင်မာအောင် ထည့်ပါ။';
+      } else if (e.code == 'invalid-email') {
+        message = 'Email ပုံစံ မှန်ကန်မှုမရှိပါ။';
       } else if (e.code == 'network-request-failed') {
         message = 'Internet Connection စစ်ဆေးပါ။';
+      } else if (e.code == 'too-many-requests') {
+        message = 'Login ကြိုးစားမှုများလွန်းနေပါသည်။ ခဏစောင့်ပါ။';
       }
+
       if (mounted) showMessage(context, message);
     } catch (e) {
       if (mounted) showMessage(context, 'လုပ်ဆောင်မရပါ: $e');
@@ -524,10 +570,16 @@ class _UserLoginPageState extends State<UserLoginPage> {
                       const SizedBox(height: 22),
                       TextField(
                         controller: phone,
-                        keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(
-                          labelText: 'Phone',
-                          prefixIcon: Icon(Icons.phone),
+                        keyboardType: registerMode
+                            ? TextInputType.phone
+                            : TextInputType.emailAddress,
+                        decoration: InputDecoration(
+                          labelText: registerMode
+                              ? 'Phone Number'
+                              : 'Phone Number / Owner Email',
+                          prefixIcon: Icon(
+                            registerMode ? Icons.phone : Icons.person,
+                          ),
                           filled: true,
                           fillColor: navy,
                         ),
@@ -574,9 +626,13 @@ class _UserLoginPageState extends State<UserLoginPage> {
                       OutlinedButton(
                         onPressed: loading
                             ? null
-                            : () => setState(
-                                  () => registerMode = !registerMode,
-                                ),
+                            : () {
+                                setState(() {
+                                  registerMode = !registerMode;
+                                  phone.clear();
+                                  password.clear();
+                                });
+                              },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: green,
                           side: const BorderSide(color: green),

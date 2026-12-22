@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +10,7 @@ const panel = Color(0xFF10264D);
 const green = Color(0xFF08C66A);
 const pale = Color(0xFFEAF0FA);
 const adminUid = 'hdUBFrU7loZ6Xm9tqven5xq11WD2';
+const phoneDomain = '@greatsportsbook.app';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +23,29 @@ Future<void> main() async {
   runApp(const GreatApp());
 }
 
+String phoneToEmail(String phone) {
+  final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  return '$digits$phoneDomain';
+}
+
+String normalizePhone(String phone) =>
+    phone.replaceAll(RegExp(r'[^0-9]'), '');
+
+int timeValue(String value) {
+  try {
+    final parts = value.trim().split(' ');
+    final hm = parts[0].split(':');
+    var hour = int.parse(hm[0]);
+    final minute = int.parse(hm[1]);
+    final period = parts.length > 1 ? parts[1].toUpperCase() : '';
+    if (period == 'PM' && hour != 12) hour += 12;
+    if (period == 'AM' && hour == 12) hour = 0;
+    return hour * 60 + minute;
+  } catch (_) {
+    return 99999;
+  }
+}
+
 class AppStore extends ChangeNotifier {
   AppStore._();
   static final instance = AppStore._();
@@ -30,9 +53,12 @@ class AppStore extends ChangeNotifier {
   double balance = 1000;
   bool english = false;
   String slipType = 'Single';
+  bool sortByTime = false;
+
   final List<Map<String, dynamic>> slip = [];
   final List<Map<String, dynamic>> betHistory = [];
   List<Map<String, dynamic>> announcements = [];
+  List<Map<String, dynamic>> competitions = [];
 
   final List<Map<String, dynamic>> matches = [
     {
@@ -90,6 +116,38 @@ class AppStore extends ChangeNotifier {
   bool get isOwner =>
       FirebaseAuth.instance.currentUser?.uid == adminUid;
 
+  List<String> get leagueNames {
+    final names = <String>{};
+    for (final m in matches) {
+      names.add(m['league'].toString());
+    }
+    for (final c in competitions) {
+      if (c['active'] != false) {
+        names.add(c['name'].toString());
+      }
+    }
+    return names.toList();
+  }
+
+  int rankOf(String name) {
+    for (final c in competitions) {
+      if (c['name'] == name) {
+        return (c['rank'] as num?)?.toInt() ?? 999;
+      }
+    }
+    final defaults = [
+      'England - Premier League',
+      'Spain - La Liga',
+      'Italy - Serie A',
+      'Germany - Bundesliga',
+      'France - Ligue 1',
+    ];
+    final index = defaults.indexOf(name);
+    return index < 0 ? 999 : index + 1;
+  }
+
+  bool isTopFive(String name) => rankOf(name) <= 5;
+
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     balance = p.getDouble('balance') ?? 1000;
@@ -109,27 +167,56 @@ class AppStore extends ChangeNotifier {
       }
     }
 
-    notifyListeners();
-
     try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('app_config')
+          .doc('main')
+          .get();
+
+      final data = snapshot.data() ?? {};
+
+      if (data['announcements'] is List) {
+        announcements = List<Map<String, dynamic>>.from(
+          (data['announcements'] as List)
+              .map((e) => Map<String, dynamic>.from(e)),
+        );
+      }
+
+      if (data['competitions'] is List) {
+        competitions = List<Map<String, dynamic>>.from(
+          (data['competitions'] as List)
+              .map((e) => Map<String, dynamic>.from(e)),
+        );
+      }
+
       FirebaseFirestore.instance
           .collection('app_config')
           .doc('main')
           .snapshots()
           .listen((s) {
         if (!s.exists) return;
-        final data = s.data() ?? {};
-        if (data['announcements'] is List) {
+        final d = s.data() ?? {};
+
+        if (d['announcements'] is List) {
           announcements = List<Map<String, dynamic>>.from(
-            (data['announcements'] as List)
+            (d['announcements'] as List)
+                .map((e) => Map<String, dynamic>.from(e)),
+          );
+        }
+
+        if (d['competitions'] is List) {
+          competitions = List<Map<String, dynamic>>.from(
+            (d['competitions'] as List)
                 .map((e) => Map<String, dynamic>.from(e)),
           );
         }
         notifyListeners();
       });
     } catch (e) {
-      debugPrint('Firestore: $e');
+      debugPrint('Firestore load: $e');
     }
+
+    notifyListeners();
   }
 
   Future<void> save() async {
@@ -137,6 +224,14 @@ class AppStore extends ChangeNotifier {
     await p.setDouble('balance', balance);
     await p.setBool('english', english);
     await p.setString('betHistory', jsonEncode(betHistory));
+  }
+
+  Future<void> saveCompetitions() async {
+    await FirebaseFirestore.instance
+        .collection('app_config')
+        .doc('main')
+        .set({'competitions': competitions}, SetOptions(merge: true));
+    notifyListeners();
   }
 
   Map<String, dynamic>? pickFor(String id) {
@@ -163,12 +258,9 @@ class AppStore extends ChangeNotifier {
     } else {
       if (slipType == 'Parley' &&
           existing == null &&
-          slip.length >= 6) {
-        return;
-      }
+          slip.length >= 6) return;
 
       slip.removeWhere((p) => p['matchId'] == matchId);
-
       slip.add({
         'matchId': matchId,
         'match': match,
@@ -178,7 +270,6 @@ class AppStore extends ChangeNotifier {
         'amount': 0.0,
       });
     }
-
     notifyListeners();
   }
 
@@ -205,14 +296,12 @@ class AppStore extends ChangeNotifier {
   }
 
   double get totalAmount => slip.fold<double>(
-        0,
-        (sum, p) => sum + ((p['amount'] ?? 0) as num).toDouble(),
-      );
+    0,
+    (sum, p) => sum + ((p['amount'] ?? 0) as num).toDouble(),
+  );
 
   Future<bool> confirmBet(double stake) async {
-    if (slip.isEmpty || stake <= 0 || stake > balance) {
-      return false;
-    }
+    if (slip.isEmpty || stake <= 0 || stake > balance) return false;
 
     final selections = slip.map((p) => <String, dynamic>{
       'matchId': p['matchId'],
@@ -239,7 +328,6 @@ class AppStore extends ChangeNotifier {
     } catch (e) {
       balance += stake;
       betHistory.remove(record);
-      debugPrint('Bet save failed: $e');
       notifyListeners();
       return false;
     }
@@ -256,33 +344,272 @@ class AppStore extends ChangeNotifier {
   }
 }
 
+// APP
 class GreatApp extends StatelessWidget {
   const GreatApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: AppStore.instance,
-      builder: (context, _) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'Great SPORTSBOOK',
-        theme: ThemeData(
-          brightness: Brightness.dark,
-          scaffoldBackgroundColor: navy,
-          primaryColor: green,
-          colorScheme: const ColorScheme.dark(
-            primary: green,
-            secondary: green,
-            surface: panel,
-          ),
-          useMaterial3: true,
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Great SPORTSBOOK',
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: navy,
+        primaryColor: green,
+        colorScheme: const ColorScheme.dark(
+          primary: green,
+          secondary: green,
+          surface: panel,
         ),
-        home: const MainShell(),
+        useMaterial3: true,
+      ),
+      home: const AuthGate(),
+    );
+  }
+}
+
+// LOGIN GATE
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(color: green),
+            ),
+          );
+        }
+
+        if (snapshot.hasData) return const MainShell();
+        return const UserLoginPage();
+      },
+    );
+  }
+}
+
+// USER LOGIN / REGISTER
+class UserLoginPage extends StatefulWidget {
+  const UserLoginPage({super.key});
+
+  @override
+  State<UserLoginPage> createState() => _UserLoginPageState();
+}
+
+class _UserLoginPageState extends State<UserLoginPage> {
+  final phone = TextEditingController();
+  final password = TextEditingController();
+  bool registerMode = false;
+  bool loading = false;
+  bool hidePassword = true;
+
+  @override
+  void dispose() {
+    phone.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() async {
+    final number = normalizePhone(phone.text);
+    final pass = password.text;
+
+    if (number.length < 7 || number.length > 15) {
+      showMessage(context, 'မှန်ကန်တဲ့ ဖုန်းနံပါတ် ထည့်ပါ။');
+      return;
+    }
+    if (pass.length < 6) {
+      showMessage(context, 'Password အနည်းဆုံး ၆ လုံး ထည့်ပါ။');
+      return;
+    }
+
+    setState(() => loading = true);
+    try {
+      final email = phoneToEmail(number);
+
+      if (registerMode) {
+        await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: email,
+          password: pass,
+        );
+        if (mounted) {
+          showMessage(context, 'အကောင့်ဖွင့်ခြင်း အောင်မြင်ပါသည်။');
+        }
+      } else {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: pass,
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      var message = e.message ?? e.code;
+      if (e.code == 'email-already-in-use') {
+        message = 'ဒီဖုန်းနံပါတ်ဖြင့် အကောင့်ရှိပြီးသားပါ။';
+      } else if (e.code == 'user-not-found' ||
+          e.code == 'wrong-password' ||
+          e.code == 'invalid-credential') {
+        message = 'ဖုန်းနံပါတ် သို့မဟုတ် Password မှားနေပါတယ်။';
+      } else if (e.code == 'weak-password') {
+        message = 'Password ပိုမိုခိုင်မာအောင် ထည့်ပါ။';
+      } else if (e.code == 'network-request-failed') {
+        message = 'Internet Connection စစ်ဆေးပါ။';
+      }
+      if (mounted) showMessage(context, message);
+    } catch (e) {
+      if (mounted) showMessage(context, 'လုပ်ဆောင်မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              children: [
+                const SizedBox(height: 25),
+                const Text(
+                  'Great✅',
+                  style: TextStyle(
+                    color: green,
+                    fontSize: 42,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                const Text(
+                  'GREAT SPORTSBOOK',
+                  style: TextStyle(
+                    color: pale,
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'WELCOME TO GREAT SPORTSBOOK',
+                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                ),
+                const SizedBox(height: 35),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: panel,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        registerMode ? 'CREATE ACCOUNT' : 'USER LOGIN',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: green,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 20,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      TextField(
+                        controller: phone,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Phone',
+                          prefixIcon: Icon(Icons.phone),
+                          filled: true,
+                          fillColor: navy,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: password,
+                        obscureText: hidePassword,
+                        decoration: InputDecoration(
+                          labelText: 'Password',
+                          prefixIcon: const Icon(Icons.lock),
+                          filled: true,
+                          fillColor: navy,
+                          suffixIcon: IconButton(
+                            onPressed: () => setState(
+                              () => hidePassword = !hidePassword,
+                            ),
+                            icon: Icon(
+                              hidePassword
+                                  ? Icons.visibility
+                                  : Icons.visibility_off,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      ElevatedButton(
+                        onPressed: loading ? null : submit,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: green,
+                          foregroundColor: navy,
+                          minimumSize: const Size(double.infinity, 50),
+                        ),
+                        child: Text(
+                          loading
+                              ? 'PLEASE WAIT...'
+                              : registerMode ? 'REGISTER' : 'LOGIN',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        onPressed: loading
+                            ? null
+                            : () => setState(
+                                  () => registerMode = !registerMode,
+                                ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: green,
+                          side: const BorderSide(color: green),
+                          minimumSize: const Size(double.infinity, 48),
+                        ),
+                        child: Text(
+                          registerMode
+                              ? 'BACK TO LOGIN'
+                              : 'CREATE NEW ACCOUNT / REGISTER',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Demo points only • No cash value',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white38,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
+// MAIN SHELL
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -337,72 +664,72 @@ class _MainShellState extends State<MainShell> {
 }
 
 Widget pageTitle(String title, {Widget? trailing}) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-                color: pale,
-              ),
-            ),
+  padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+  child: Row(
+    children: [
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.bold,
+            color: pale,
           ),
-          if (trailing != null) trailing,
-        ],
+        ),
       ),
-    );
+      if (trailing != null) trailing,
+    ],
+  ),
+);
 
 Widget balanceCard() => Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF123C61), Color(0xFF087C58)],
+  width: double.infinity,
+  padding: const EdgeInsets.all(18),
+  decoration: BoxDecoration(
+    gradient: const LinearGradient(
+      colors: [Color(0xFF123C61), Color(0xFF087C58)],
+    ),
+    borderRadius: BorderRadius.circular(16),
+  ),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'YOUR DEMO POINTS',
+        style: TextStyle(color: Colors.white70, fontSize: 12),
+      ),
+      const SizedBox(height: 8),
+      AnimatedBuilder(
+        animation: AppStore.instance,
+        builder: (context, _) => Text(
+          '${AppStore.instance.balance.toStringAsFixed(0)} PTS',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 28,
+            fontWeight: FontWeight.bold,
+          ),
         ),
-        borderRadius: BorderRadius.circular(16),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'YOUR DEMO POINTS',
-            style: TextStyle(color: Colors.white70, fontSize: 12),
-          ),
-          const SizedBox(height: 8),
-          AnimatedBuilder(
-            animation: AppStore.instance,
-            builder: (context, _) => Text(
-              '${AppStore.instance.balance.toStringAsFixed(0)} PTS',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 5),
-          const Text(
-            'Demo points only • No cash value',
-            style: TextStyle(color: Colors.white70, fontSize: 11),
-          ),
-        ],
+      const SizedBox(height: 5),
+      const Text(
+        'Demo points only • No cash value',
+        style: TextStyle(color: Colors.white70, fontSize: 11),
       ),
-    );
+    ],
+  ),
+);
 
 Widget sectionTitle(String title) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 12),
-      child: Text(
-        title,
-        style: const TextStyle(
-          color: pale,
-          fontSize: 17,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
+  padding: const EdgeInsets.fromLTRB(16, 22, 16, 12),
+  child: Text(
+    title,
+    style: const TextStyle(
+      color: pale,
+      fontSize: 17,
+      fontWeight: FontWeight.bold,
+    ),
+  ),
+);
 
 void showMessage(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(
@@ -429,7 +756,6 @@ class HomePage extends StatelessWidget {
           animation: AppStore.instance,
           builder: (context, _) {
             final items = AppStore.instance.announcements;
-
             if (items.isEmpty) {
               return Container(
                 margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -492,36 +818,23 @@ class HomePage extends StatelessWidget {
               _shortcut(context, 'Parley', Icons.link, 'Parley'),
               _shortcut(context, 'Single', Icons.sports_soccer, 'Single'),
               _shortcut(
-                context,
-                '3D Demo',
-                Icons.confirmation_number,
-                '3D Demo',
+                context, '3D Demo', Icons.confirmation_number, '3D Demo',
               ),
               _shortcut(context, 'Result', Icons.emoji_events, 'Result'),
-              _shortcut(context, 'Myanmar Style', Icons.chat, 'Myanmar Style'),
               _shortcut(
-                context,
-                'My Bet Slip',
-                Icons.receipt_long,
-                'Bet Slip',
+                context, 'Myanmar Style', Icons.chat, 'Myanmar Style',
               ),
               _shortcut(
-                context,
-                'Recharge',
-                Icons.add_circle,
-                'Recharge',
+                context, 'My Bet Slip', Icons.receipt_long, 'Bet Slip',
               ),
               _shortcut(
-                context,
-                'Withdraw',
-                Icons.remove_circle,
-                'Withdraw',
+                context, 'Recharge', Icons.add_circle, 'Recharge',
               ),
               _shortcut(
-                context,
-                'Top Match',
-                Icons.sports_soccer,
-                'Football',
+                context, 'Withdraw', Icons.remove_circle, 'Withdraw',
+              ),
+              _shortcut(
+                context, 'My Agent', Icons.support_agent, 'My Agent',
               ),
             ],
           ),
@@ -546,18 +859,18 @@ class HomePage extends StatelessWidget {
               builder: (_) => FixturePage(mode: action),
             ),
           );
-        } else if (action == 'Football') {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const FootballPage(),
-            ),
-          );
         } else if (action == 'Bet Slip') {
           Navigator.push(
             context,
             MaterialPageRoute(
               builder: (_) => const BetHistoryPage(),
+            ),
+          );
+        } else if (action == 'My Agent') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const MyAgentPage(),
             ),
           );
         } else {
@@ -595,6 +908,48 @@ class HomePage extends StatelessWidget {
   }
 }
 
+class MyAgentPage extends StatelessWidget {
+  const MyAgentPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('My Agent')),
+      body: Center(
+        child: Container(
+          margin: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: panel,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.support_agent, color: green, size: 55),
+              SizedBox(height: 12),
+              Text(
+                'My Agent',
+                style: TextStyle(
+                  color: green,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 20,
+                ),
+              ),
+              SizedBox(height: 8),
+              Text(
+                'Agent အကောင့်စနစ် မချိတ်ဆက်ရသေးပါ။',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: pale),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // FOOTBALL PAGE
 class FootballPage extends StatelessWidget {
   const FootballPage({super.key});
@@ -604,10 +959,9 @@ class FootballPage extends StatelessWidget {
       const FixturePage(mode: 'Football');
 }
 
-// SHARED FOOTBALL DESIGN
+// FIXTURE PAGE
 class FixturePage extends StatefulWidget {
   final String mode;
-
   const FixturePage({super.key, required this.mode});
 
   @override
@@ -615,12 +969,57 @@ class FixturePage extends StatefulWidget {
 }
 
 class _FixturePageState extends State<FixturePage> {
+  String selectedLeague = 'All';
+
   @override
   void initState() {
     super.initState();
-
     if (widget.mode == 'Single' || widget.mode == 'Parley') {
       AppStore.instance.setSlipType(widget.mode);
+    }
+  }
+
+  Future<void> showLeagueFilter() async {
+    final store = AppStore.instance;
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: panel,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'FILTER LEAGUE',
+                style: TextStyle(
+                  color: green,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+            ListTile(
+              title: const Text('All Leagues'),
+              trailing: selectedLeague == 'All'
+                  ? const Icon(Icons.check, color: green)
+                  : null,
+              onTap: () => Navigator.pop(context, 'All'),
+            ),
+            ...store.leagueNames.map((name) => ListTile(
+              title: Text(name),
+              trailing: selectedLeague == name
+                  ? const Icon(Icons.check, color: green)
+                  : null,
+              onTap: () => Navigator.pop(context, name),
+            )),
+          ],
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() => selectedLeague = result);
     }
   }
 
@@ -632,10 +1031,7 @@ class _FixturePageState extends State<FixturePage> {
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: panel,
-        title: const Text(
-          'SINGLE BET',
-          style: TextStyle(color: green),
-        ),
+        title: const Text('SINGLE BET', style: TextStyle(color: green)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -656,8 +1052,9 @@ class _FixturePageState extends State<FixturePage> {
             TextField(
               controller: amount,
               autofocus: true,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(
                 labelText: 'ENTER BET AMT',
                 filled: true,
@@ -687,21 +1084,18 @@ class _FixturePageState extends State<FixturePage> {
     );
 
     amount.dispose();
-
     if (stake == null || !mounted) return;
 
     if (stake <= 0) {
       showMessage(context, 'မှန်ကန်တဲ့ BET AMT ထည့်ပါ။');
       return;
     }
-
     if (stake > store.balance) {
       showMessage(context, 'Demo Points မလုံလောက်ပါ။');
       return;
     }
 
     store.changeAmount(pick['matchId'].toString(), stake);
-
     final ok = await store.confirmBet(stake);
 
     if (mounted) {
@@ -716,15 +1110,11 @@ class _FixturePageState extends State<FixturePage> {
     final store = AppStore.instance;
 
     if (store.slip.length < 3 || store.slip.length > 6) {
-      showMessage(
-        context,
-        'Parley အတွက် ပွဲ ၃ ပွဲမှ ၆ ပွဲအထိ ရွေးပါ။',
-      );
+      showMessage(context, 'Parley အတွက် ပွဲ ၃ ပွဲမှ ၆ ပွဲအထိ ရွေးပါ။');
       return;
     }
 
     final amount = TextEditingController();
-
     final stake = await showDialog<double>(
       context: context,
       builder: (d) => AlertDialog(
@@ -777,8 +1167,9 @@ class _FixturePageState extends State<FixturePage> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: amount,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'BET AMT',
                     filled: true,
@@ -810,21 +1201,18 @@ class _FixturePageState extends State<FixturePage> {
     );
 
     amount.dispose();
-
     if (stake == null || !mounted) return;
 
     if (stake <= 0) {
       showMessage(context, 'BET AMT ထည့်ပေးပါ။');
       return;
     }
-
     if (stake > store.balance) {
       showMessage(context, 'Demo Points မလုံလောက်ပါ။');
       return;
     }
 
     final ok = await store.confirmBet(stake);
-
     if (mounted) {
       showMessage(
         context,
@@ -833,135 +1221,211 @@ class _FixturePageState extends State<FixturePage> {
     }
   }
 
+  void onPick(Map<String, String> p) {
+    final store = AppStore.instance;
+    final matchId = p['matchId'] ?? '';
+    final old = store.pickFor(matchId);
+
+    if (widget.mode == 'Parley' &&
+        old == null &&
+        store.slip.length >= 6) {
+      showMessage(context, 'Parley မှာ ၆ ပွဲအထိသာ ရွေးနိုင်ပါတယ်။');
+      return;
+    }
+
+    store.setSlipType(
+      widget.mode == 'Football' ? store.slipType : widget.mode,
+    );
+
+    store.addPick(
+      matchId: matchId,
+      match: p['match'] ?? '',
+      team: p['team'] ?? '',
+      odds: p['odds'] ?? '',
+      type: p['type'] ?? '',
+    );
+
+    if (widget.mode == 'Single' &&
+        store.pickFor(matchId) != null) {
+      singleBet(store.pickFor(matchId)!);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = AppStore.instance;
-    final leagues = <String, List<Map<String, dynamic>>>{};
-
-    for (final m in store.matches) {
-      final league = m['league'].toString();
-      leagues.putIfAbsent(league, () => []);
-      leagues[league]!.add(m);
-    }
 
     return AnimatedBuilder(
       animation: store,
-      builder: (context, _) => Scaffold(
-        body: ListView(
-          padding: const EdgeInsets.only(bottom: 100),
-          children: [
-            pageTitle(
-              widget.mode == 'Football' ? 'Football' : widget.mode,
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                "Today's Fixtures",
-                style: TextStyle(
-                  color: green,
-                  fontWeight: FontWeight.bold,
+      builder: (context, _) {
+        final visible = store.matches.where((m) {
+          return selectedLeague == 'All' ||
+              m['league'] == selectedLeague;
+        }).toList();
+
+        final leagues = <String, List<Map<String, dynamic>>>{};
+        for (final m in visible) {
+          final name = m['league'].toString();
+          leagues.putIfAbsent(name, () => []);
+          leagues[name]!.add(m);
+        }
+
+        for (final list in leagues.values) {
+          list.sort((a, b) =>
+              timeValue(a['time'].toString())
+                  .compareTo(timeValue(b['time'].toString())));
+        }
+
+        final names = leagues.keys.toList();
+        names.sort((a, b) {
+          final atop = store.isTopFive(a);
+          final btop = store.isTopFive(b);
+
+          if (atop != btop) return atop ? -1 : 1;
+
+          if (atop && btop) {
+            return store.rankOf(a).compareTo(store.rankOf(b));
+          }
+
+          if (store.sortByTime) {
+            final at = leagues[a]!.isEmpty
+                ? 99999
+                : timeValue(leagues[a]!.first['time'].toString());
+            final bt = leagues[b]!.isEmpty
+                ? 99999
+                : timeValue(leagues[b]!.first['time'].toString());
+            return at.compareTo(bt);
+          }
+
+          return store.rankOf(a).compareTo(store.rankOf(b));
+        });
+
+        return Scaffold(
+          body: ListView(
+            padding: const EdgeInsets.only(bottom: 100),
+            children: [
+              pageTitle(
+                widget.mode == 'Football' ? 'Football' : widget.mode,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Filter League',
+                      onPressed: showLeagueFilter,
+                      icon: Icon(
+                        Icons.filter_list,
+                        color: selectedLeague == 'All'
+                            ? green
+                            : Colors.orangeAccent,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Fixture Sorting',
+                      onPressed: () {
+                        store.sortByTime = !store.sortByTime;
+                        store.notifyListeners();
+                      },
+                      icon: Icon(
+                        Icons.swap_vert,
+                        color: store.sortByTime
+                            ? Colors.orangeAccent
+                            : green,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            ...leagues.entries.map((entry) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.fromLTRB(12, 12, 12, 5),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: panel,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    entry.key,
-                    style: const TextStyle(
-                      color: green,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                ...entry.value.map((m) => MatchCard(
-                  match: m,
-                  onPick: (p) {
-                    // FIXED: Convert nullable values to non-null String.
-                    final matchId =
-                        p['matchId']?.toString() ?? '';
-                    final match =
-                        p['match']?.toString() ?? '';
-                    final team =
-                        p['team']?.toString() ?? '';
-                    final odds =
-                        p['odds']?.toString() ?? '';
-                    final type =
-                        p['type']?.toString() ?? '';
-
-                    final old = store.pickFor(matchId);
-
-                    if (widget.mode == 'Parley' &&
-                        old == null &&
-                        store.slip.length >= 6) {
-                      showMessage(
-                        context,
-                        'Parley မှာ ၆ ပွဲအထိသာ ရွေးနိုင်ပါတယ်။',
-                      );
-                      return;
-                    }
-
-                    store.setSlipType(
-                      widget.mode == 'Football'
-                          ? store.slipType
-                          : widget.mode,
-                    );
-
-                    store.addPick(
-                      matchId: matchId,
-                      match: match,
-                      team: team,
-                      odds: odds,
-                      type: type,
-                    );
-
-                    if (widget.mode == 'Single' &&
-                        store.pickFor(matchId) != null) {
-                      singleBet(store.pickFor(matchId)!);
-                    }
-                  },
-                )),
-              ],
-            )),
-          ],
-        ),
-        bottomNavigationBar: widget.mode == 'Parley'
-            ? Container(
-                color: panel,
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
-                    Expanded(
+                    const Expanded(
                       child: Text(
-                        'Total Matches: ${store.slip.length}',
-                        style: const TextStyle(
-                          color: pale,
+                        "Today's Fixtures",
+                        style: TextStyle(
+                          color: green,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: green,
-                        foregroundColor: navy,
+                    Text(
+                      store.sortByTime
+                          ? 'အချိန်အစဉ်'
+                          : 'League အဆင့်',
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 11,
                       ),
-                      onPressed: parleyConfirm,
-                      child: const Text('CONFIRM'),
                     ),
                   ],
                 ),
-              )
-            : null,
-      ),
+              ),
+              const SizedBox(height: 10),
+              if (visible.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(30),
+                  child: Text(
+                    'ဒီ League မှာ ပွဲစဉ်မရှိသေးပါ။',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                ),
+              ...names.map((name) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(12, 12, 12, 5),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: panel,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      name,
+                      style: const TextStyle(
+                        color: green,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  ...leagues[name]!.map((m) => MatchCard(
+                    match: m,
+                    onPick: onPick,
+                  )),
+                ],
+              )),
+            ],
+          ),
+          bottomNavigationBar: widget.mode == 'Parley'
+              ? Container(
+                  color: panel,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Total Matches: ${store.slip.length}',
+                          style: const TextStyle(
+                            color: pale,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: green,
+                          foregroundColor: navy,
+                        ),
+                        onPressed: parleyConfirm,
+                        child: const Text('CONFIRM'),
+                      ),
+                    ],
+                  ),
+                )
+              : null,
+        );
+      },
     );
   }
 }
@@ -1003,10 +1467,7 @@ class MatchCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: const BoxDecoration(
         border: Border(
-          bottom: BorderSide(
-            color: Colors.white30,
-            width: .7,
-          ),
+          bottom: BorderSide(color: Colors.white30, width: .7),
         ),
       ),
       child: Column(
@@ -1102,104 +1563,102 @@ class MatchCard extends StatelessWidget {
     bool giving,
     bool active,
     VoidCallback tap,
-  ) =>
-      InkWell(
-        onTap: tap,
-        child: Container(
-          height: 46,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: active ? green : navy,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: active ? green : Colors.white10,
-            ),
-            boxShadow: active
-                ? [
-                    BoxShadow(
-                      color: green.withOpacity(.55),
-                      blurRadius: 12,
-                      spreadRadius: 1,
-                    ),
-                  ]
-                : [],
-          ),
-          child: Text(
-            name,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: active
-                  ? navy
-                  : (giving ? Colors.redAccent : pale),
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
-          ),
+  ) => InkWell(
+    onTap: tap,
+    child: Container(
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active ? green : navy,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: active ? green : Colors.white10,
         ),
-      );
+        boxShadow: active
+            ? [
+                BoxShadow(
+                  color: green.withOpacity(.55),
+                  blurRadius: 12,
+                  spreadRadius: 1,
+                ),
+              ]
+            : [],
+      ),
+      child: Text(
+        name,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: active
+              ? navy
+              : (giving ? Colors.redAccent : pale),
+          fontWeight: FontWeight.bold,
+          fontSize: 13,
+        ),
+      ),
+    ),
+  );
 
   Widget _marketButton(
     String name,
     String odds,
     bool active,
     VoidCallback tap,
-  ) =>
-      InkWell(
-        onTap: tap,
-        child: Container(
-          height: 46,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: active ? green : navy,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: active ? green : Colors.white12,
-            ),
-            boxShadow: active
-                ? [
-                    BoxShadow(
-                      color: green.withOpacity(.55),
-                      blurRadius: 12,
-                      spreadRadius: 1,
-                    ),
-                  ]
-                : [],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                name,
-                style: TextStyle(
-                  color: active ? navy : pale,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                odds,
-                style: TextStyle(
-                  color: active ? navy : green,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
+  ) => InkWell(
+    onTap: tap,
+    child: Container(
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active ? green : navy,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: active ? green : Colors.white12,
         ),
-      );
+        boxShadow: active
+            ? [
+                BoxShadow(
+                  color: green.withOpacity(.55),
+                  blurRadius: 12,
+                  spreadRadius: 1,
+                ),
+              ]
+            : [],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            name,
+            style: TextStyle(
+              color: active ? navy : pale,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            odds,
+            style: TextStyle(
+              color: active ? navy : green,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
-// BET SLIP TAB
+// BET SLIP
 class BetSlipPage extends StatelessWidget {
   const BetSlipPage({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const BetHistoryPage();
+  Widget build(BuildContext context) => const BetHistoryPage();
 }
 
+// ACCOUNT
 class AccountPage extends StatelessWidget {
   const AccountPage({super.key});
 
@@ -1218,7 +1677,7 @@ class AccountPage extends StatelessWidget {
         _accountItem(
           Icons.person,
           'My Profile',
-          'Demo User',
+          user?.email ?? 'User',
           () {},
         ),
         _accountItem(
@@ -1238,10 +1697,21 @@ class AccountPage extends StatelessWidget {
           Icons.account_balance_wallet,
           'Points History',
           'Demo points transactions',
+          () => showMessage(
+            context,
+            'Points History ကို နောက်အဆင့်တွင် ထည့်ပါမည်။',
+          ),
+        ),
+        _accountItem(
+          Icons.support_agent,
+          'My Agent',
+          'View assigned Agent',
           () {
-            showMessage(
+            Navigator.push(
               context,
-              'Points History ကို နောက်အဆင့်တွင် ထည့်ပါမည်။',
+              MaterialPageRoute(
+                builder: (_) => const MyAgentPage(),
+              ),
             );
           },
         ),
@@ -1271,9 +1741,6 @@ class AccountPage extends StatelessWidget {
             user.email ?? '',
             () async {
               await FirebaseAuth.instance.signOut();
-              if (context.mounted) {
-                showMessage(context, 'Logged out');
-              }
             },
           ),
         const Padding(
@@ -1296,26 +1763,22 @@ class AccountPage extends StatelessWidget {
     String title,
     String subtitle,
     VoidCallback tap,
-  ) =>
-      ListTile(
-        leading: Icon(icon, color: green),
-        title: Text(
-          title,
-          style: const TextStyle(color: pale),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: const TextStyle(
-            color: Colors.white54,
-            fontSize: 12,
-          ),
-        ),
-        trailing: const Icon(
-          Icons.chevron_right,
-          color: Colors.white38,
-        ),
-        onTap: tap,
-      );
+  ) => ListTile(
+    leading: Icon(icon, color: green),
+    title: Text(title, style: const TextStyle(color: pale)),
+    subtitle: Text(
+      subtitle,
+      style: const TextStyle(
+        color: Colors.white54,
+        fontSize: 12,
+      ),
+    ),
+    trailing: const Icon(
+      Icons.chevron_right,
+      color: Colors.white38,
+    ),
+    onTap: tap,
+  );
 }
 
 // HISTORY
@@ -1327,28 +1790,15 @@ class BetHistoryPage extends StatelessWidget {
     final store = AppStore.instance;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Bet History'),
-      ),
+      appBar: AppBar(title: const Text('My Bet History')),
       body: AnimatedBuilder(
         animation: store,
         builder: (context, _) {
           if (store.betHistory.isEmpty) {
             return const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.history,
-                    color: Colors.white24,
-                    size: 55,
-                  ),
-                  SizedBox(height: 12),
-                  Text(
-                    'Bet History မရှိသေးပါ။',
-                    style: TextStyle(color: Colors.white60),
-                  ),
-                ],
+              child: Text(
+                'Bet History မရှိသေးပါ။',
+                style: TextStyle(color: Colors.white60),
               ),
             );
           }
@@ -1372,8 +1822,7 @@ class BetHistoryPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
                             r['betType']?.toString() ?? '',
@@ -1405,16 +1854,11 @@ class BetHistoryPage extends StatelessWidget {
                         ),
                       const Divider(color: Colors.white24),
                       ...selections.map((s) {
-                        final item =
-                            Map<String, dynamic>.from(s);
-
+                        final item = Map<String, dynamic>.from(s);
                         return Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 6,
-                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 item['match']?.toString() ?? '',
@@ -1444,8 +1888,7 @@ class BetHistoryPage extends StatelessWidget {
                       }),
                       const Divider(color: Colors.white24),
                       Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
                             'BET AMT',
@@ -1478,8 +1921,7 @@ class AdminLoginPage extends StatefulWidget {
   const AdminLoginPage({super.key});
 
   @override
-  State<AdminLoginPage> createState() =>
-      _AdminLoginPageState();
+  State<AdminLoginPage> createState() => _AdminLoginPageState();
 }
 
 class _AdminLoginPageState extends State<AdminLoginPage> {
@@ -1496,7 +1938,6 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
 
   Future<void> login() async {
     setState(() => loading = true);
-
     try {
       final credential =
           await FirebaseAuth.instance.signInWithEmailAndPassword(
@@ -1513,72 +1954,62 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
 
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (_) => const AdminPage(),
-        ),
+        MaterialPageRoute(builder: (_) => const AdminPage()),
       );
     } catch (e) {
-      if (mounted) {
-        showMessage(context, 'Login မအောင်မြင်ပါ: $e');
-      }
+      if (mounted) showMessage(context, 'Login မအောင်မြင်ပါ: $e');
     } finally {
-      if (mounted) {
-        setState(() => loading = false);
-      }
+      if (mounted) setState(() => loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Owner Login'),
-        ),
-        body: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.admin_panel_settings,
-                color: green,
-                size: 65,
-              ),
-              const SizedBox(height: 20),
-              TextField(
-                controller: emailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  filled: true,
-                  fillColor: panel,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Password',
-                  filled: true,
-                  fillColor: panel,
-                ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: loading ? null : login,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: green,
-                  foregroundColor: navy,
-                  minimumSize: const Size(double.infinity, 48),
-                ),
-                child: Text(
-                  loading ? 'Please wait...' : 'LOGIN',
-                ),
-              ),
-            ],
+    appBar: AppBar(title: const Text('Owner Login')),
+    body: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.admin_panel_settings,
+            color: green,
+            size: 65,
           ),
-        ),
-      );
+          const SizedBox(height: 20),
+          TextField(
+            controller: emailController,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(
+              labelText: 'Email',
+              filled: true,
+              fillColor: panel,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: passwordController,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Password',
+              filled: true,
+              fillColor: panel,
+            ),
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            onPressed: loading ? null : login,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: green,
+              foregroundColor: navy,
+              minimumSize: const Size(double.infinity, 48),
+            ),
+            child: Text(loading ? 'Please wait...' : 'LOGIN'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 // ADMIN PAGE
@@ -1599,15 +2030,11 @@ class _AdminPageState extends State<AdminPage> {
     final message = messageController.text.trim();
 
     if (title.isEmpty || message.isEmpty) {
-      showMessage(
-        context,
-        'ခေါင်းစဉ်နဲ့ စာသား ဖြည့်ပါ။',
-      );
+      showMessage(context, 'ခေါင်းစဉ်နဲ့ စာသား ဖြည့်ပါ။');
       return;
     }
 
     setState(() => saving = true);
-
     try {
       final ref = FirebaseFirestore.instance
           .collection('app_config')
@@ -1615,7 +2042,6 @@ class _AdminPageState extends State<AdminPage> {
 
       final snapshot = await ref.get();
       final data = snapshot.data() ?? {};
-
       final list = List<Map<String, dynamic>>.from(
         (data['announcements'] ?? [])
             .map((e) => Map<String, dynamic>.from(e)),
@@ -1634,21 +2060,11 @@ class _AdminPageState extends State<AdminPage> {
 
       titleController.clear();
       messageController.clear();
-
-      if (mounted) {
-        showMessage(
-          context,
-          'Announcement သိမ်းပြီးပါပြီ။',
-        );
-      }
+      if (mounted) showMessage(context, 'Announcement သိမ်းပြီးပါပြီ။');
     } catch (e) {
-      if (mounted) {
-        showMessage(context, 'သိမ်းမရပါ: $e');
-      }
+      if (mounted) showMessage(context, 'သိမ်းမရပါ: $e');
     } finally {
-      if (mounted) {
-        setState(() => saving = false);
-      }
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -1661,99 +2077,428 @@ class _AdminPageState extends State<AdminPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Owner Dashboard'),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.logout),
-              onPressed: () async {
-                await FirebaseAuth.instance.signOut();
-                if (context.mounted) {
-                  Navigator.pop(context);
-                }
-              },
-            ),
-          ],
+    appBar: AppBar(
+      title: const Text('Owner Dashboard'),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.logout),
+          onPressed: () async {
+            await FirebaseAuth.instance.signOut();
+            if (context.mounted) {
+              Navigator.of(context).popUntil((route) => route.isFirst);
+            }
+          },
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const Text(
-              'Announcement Management',
-              style: TextStyle(
-                color: green,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
+      ],
+    ),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'Announcement Management',
+          style: TextStyle(
+            color: green,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
+        const SizedBox(height: 15),
+        TextField(
+          controller: titleController,
+          decoration: const InputDecoration(
+            labelText: 'Announcement Title',
+            filled: true,
+            fillColor: panel,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: messageController,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            labelText: 'Announcement Message',
+            filled: true,
+            fillColor: panel,
+          ),
+        ),
+        const SizedBox(height: 12),
+        ElevatedButton(
+          onPressed: saving ? null : saveAnnouncement,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: green,
+            foregroundColor: navy,
+          ),
+          child: Text(saving ? 'Saving...' : 'SAVE ANNOUNCEMENT'),
+        ),
+        const SizedBox(height: 25),
+        const Divider(color: Colors.white24),
+        const Text(
+          'Owner Management',
+          style: TextStyle(
+            color: green,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        _adminTile(
+          'Competition Management',
+          Icons.emoji_events,
+          () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const CompetitionManagementPage(),
               ),
+            );
+          },
+        ),
+        for (final title in [
+          'Agent Management',
+          'User Management',
+          'Limit Settings',
+          'Demo Points Management',
+          '3D Draw Management',
+          'Activity History',
+        ])
+          _adminTile(
+            title,
+            Icons.settings,
+            () => showMessage(
+              context,
+              '$title ကို နောက်အဆင့်တွင် ချိတ်ဆက်ပါမည်။',
             ),
-            const SizedBox(height: 15),
-            TextField(
-              controller: titleController,
-              decoration: const InputDecoration(
-                labelText: 'Announcement Title',
-                filled: true,
-                fillColor: panel,
-              ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _adminTile(String title, IconData icon, VoidCallback tap) =>
+      Card(
+        color: panel,
+        child: ListTile(
+          leading: Icon(icon, color: green),
+          title: Text(title, style: const TextStyle(color: pale)),
+          trailing: const Icon(Icons.chevron_right, color: green),
+          onTap: tap,
+        ),
+      );
+}
+
+// COMPETITION MANAGEMENT
+class CompetitionManagementPage extends StatefulWidget {
+  const CompetitionManagementPage({super.key});
+
+  @override
+  State<CompetitionManagementPage> createState() =>
+      _CompetitionManagementPageState();
+}
+
+class _CompetitionManagementPageState
+    extends State<CompetitionManagementPage> {
+  bool saving = false;
+
+  Future<void> editCompetition({Map<String, dynamic>? old}) async {
+    final name = TextEditingController(
+      text: old?['name']?.toString() ?? '',
+    );
+    final country = TextEditingController(
+      text: old?['country']?.toString() ?? '',
+    );
+    final category = TextEditingController(
+      text: old?['category']?.toString() ?? 'League',
+    );
+    final rank = TextEditingController(
+      text: old?['rank']?.toString() ?? '99',
+    );
+
+    bool topFive = old?['topFive'] == true;
+    bool active = old?['active'] != false;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setDialog) => AlertDialog(
+          backgroundColor: panel,
+          title: Text(
+            old == null ? 'ADD COMPETITION' : 'EDIT COMPETITION',
+            style: const TextStyle(color: green),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(
+                    labelText: 'League / Competition Name',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: country,
+                  decoration: const InputDecoration(
+                    labelText: 'Country / Region',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: category,
+                  decoration: const InputDecoration(
+                    labelText: 'Category (League / Cup / International)',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: rank,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'League Rank (1 = highest)',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                CheckboxListTile(
+                  value: topFive,
+                  activeColor: green,
+                  title: const Text(
+                    'Top 5 League',
+                    style: TextStyle(color: pale),
+                  ),
+                  onChanged: (v) => setDialog(
+                    () => topFive = v ?? false,
+                  ),
+                ),
+                CheckboxListTile(
+                  value: active,
+                  activeColor: green,
+                  title: const Text(
+                    'Active / Show in App',
+                    style: TextStyle(color: pale),
+                  ),
+                  onChanged: (v) => setDialog(
+                    () => active = v ?? true,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: messageController,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                labelText: 'Announcement Message',
-                filled: true,
-                fillColor: panel,
-              ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('CANCEL'),
             ),
-            const SizedBox(height: 12),
             ElevatedButton(
-              onPressed: saving ? null : saveAnnouncement,
               style: ElevatedButton.styleFrom(
                 backgroundColor: green,
                 foregroundColor: navy,
               ),
-              child: Text(
-                saving ? 'Saving...' : 'SAVE ANNOUNCEMENT',
-              ),
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('SAVE'),
             ),
-            const SizedBox(height: 25),
-            const Divider(color: Colors.white24),
-            const Text(
-              'Other Owner Management',
-              style: TextStyle(
-                color: green,
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
+          ],
+        ),
+      ),
+    );
+
+    if (result != true) {
+      name.dispose();
+      country.dispose();
+      category.dispose();
+      rank.dispose();
+      return;
+    }
+
+    if (name.text.trim().isEmpty) {
+      showMessage(context, 'Competition Name ထည့်ပါ။');
+      name.dispose();
+      country.dispose();
+      category.dispose();
+      rank.dispose();
+      return;
+    }
+
+    final store = AppStore.instance;
+    final item = <String, dynamic>{
+      'id': old?['id'] ?? DateTime.now().microsecondsSinceEpoch.toString(),
+      'name': name.text.trim(),
+      'country': country.text.trim(),
+      'category': category.text.trim().isEmpty
+          ? 'League'
+          : category.text.trim(),
+      'rank': int.tryParse(rank.text.trim()) ?? 99,
+      'topFive': topFive,
+      'active': active,
+    };
+
+    name.dispose();
+    country.dispose();
+    category.dispose();
+    rank.dispose();
+
+    setState(() => saving = true);
+    try {
+      if (old == null) {
+        store.competitions.add(item);
+      } else {
+        final index = store.competitions.indexWhere(
+          (e) => e['id'] == old['id'],
+        );
+        if (index >= 0) store.competitions[index] = item;
+      }
+
+      await store.saveCompetitions();
+      if (mounted) showMessage(context, 'Competition သိမ်းပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'သိမ်းမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> deleteCompetition(Map<String, dynamic> item) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('DELETE COMPETITION?'),
+        content: Text(
+          '${item['name']} ကို ဖျက်မှာ သေချာပါသလား?',
+          style: const TextStyle(color: pale),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(d, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
             ),
-            const SizedBox(height: 10),
-            for (final title in [
-              'Agent Management',
-              'User Management',
-              'Limit Settings',
-              'Demo Points Management',
-              'Competition Management',
-              '3D Draw Management',
-              'Activity History',
-            ])
-              Card(
+            child: const Text('DELETE'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes != true) return;
+
+    final store = AppStore.instance;
+    setState(() => saving = true);
+    try {
+      store.competitions.removeWhere((e) => e['id'] == item['id']);
+      await store.saveCompetitions();
+      if (mounted) showMessage(context, 'ဖျက်ပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'ဖျက်မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppStore.instance;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Competition Management'),
+        actions: [
+          IconButton(
+            onPressed: saving ? null : () => editCompetition(),
+            icon: const Icon(Icons.add_circle, color: green),
+            tooltip: 'Add Competition',
+          ),
+        ],
+      ),
+      body: AnimatedBuilder(
+        animation: store,
+        builder: (context, _) {
+          final list = [...store.competitions];
+          list.sort((a, b) {
+            final ar = (a['rank'] as num?)?.toInt() ?? 999;
+            final br = (b['rank'] as num?)?.toInt() ?? 999;
+            return ar.compareTo(br);
+          });
+
+          return ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              const Text(
+                'League / Cup / International ပြိုင်ပွဲများကို စီမံပါ။',
+                style: TextStyle(color: Colors.white60),
+              ),
+              const SizedBox(height: 12),
+              if (list.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(25),
+                  child: Text(
+                    'Competition မရှိသေးပါ။ + ကိုနှိပ်ပြီး ထည့်ပါ။',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ...list.map((item) => Card(
                 color: panel,
                 child: ListTile(
                   title: Text(
-                    title,
-                    style: const TextStyle(color: pale),
+                    item['name']?.toString() ?? '',
+                    style: const TextStyle(
+                      color: pale,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: green,
+                  subtitle: Text(
+                    '${item['country'] ?? ''} • '
+                    '${item['category'] ?? 'League'} • '
+                    'Rank ${item['rank'] ?? 99}\n'
+                    '${item['active'] == false ? 'Hidden' : 'Active'}'
+                    '${item['topFive'] == true ? ' • Top 5' : ''}',
+                    style: const TextStyle(
+                      color: Colors.white60,
+                      fontSize: 11,
+                    ),
                   ),
-                  onTap: () => showMessage(
-                    context,
-                    '$title ကို နောက်အဆင့်တွင် ချိတ်ဆက်ပါမည်။',
+                  isThreeLine: true,
+                  trailing: PopupMenuButton<String>(
+                    onSelected: (v) {
+                      if (v == 'edit') {
+                        editCompetition(old: item);
+                      } else if (v == 'delete') {
+                        deleteCompetition(item);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Edit'),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Delete'),
+                      ),
+                    ],
                   ),
                 ),
+              )),
+              const SizedBox(height: 12),
+              const Text(
+                'မှတ်ချက် - ဒီစာရင်းက Competition အမည်နှင့် စီစဉ်ပုံအတွက်ဖြစ်ပြီး ပွဲစဉ်အသစ်များကို API သို့မဟုတ် Top Match Management မှ နောက်အဆင့်တွင် ချိတ်ဆက်ပါမည်။',
+                style: TextStyle(
+                  color: Colors.orangeAccent,
+                  fontSize: 11,
+                ),
               ),
-          ],
-        ),
-      );
+            ],
+          );
+        },
+      ),
+    );
+  }
 }

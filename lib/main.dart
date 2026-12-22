@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -36,6 +38,7 @@ class AppStore extends ChangeNotifier {
   String slipType = 'Single';
 
   final List<Map<String, dynamic>> slip = [];
+  final List<Map<String, dynamic>> betHistory = [];
   List<Map<String, dynamic>> announcements = [];
 
   final List<Map<String, dynamic>> matches = [
@@ -100,6 +103,24 @@ class AppStore extends ChangeNotifier {
     balance = prefs.getDouble('balance') ?? 1000;
     english = prefs.getBool('english') ?? false;
 
+    final savedHistory = prefs.getString('betHistory');
+
+    if (savedHistory != null) {
+      try {
+        final decoded = jsonDecode(savedHistory);
+
+        if (decoded is List) {
+          betHistory.addAll(
+            decoded.map(
+              (e) => Map<String, dynamic>.from(e),
+            ),
+          );
+        }
+      } catch (e) {
+        debugPrint('Bet history load error: $e');
+      }
+    }
+
     notifyListeners();
 
     try {
@@ -132,6 +153,10 @@ class AppStore extends ChangeNotifier {
 
     await prefs.setDouble('balance', balance);
     await prefs.setBool('english', english);
+    await prefs.setString(
+      'betHistory',
+      jsonEncode(betHistory),
+    );
   }
 
   void addPick({
@@ -141,9 +166,10 @@ class AppStore extends ChangeNotifier {
     required String odds,
     required String type,
   }) {
-    // One selection per match.
-    // New selection replaces previous selection.
-    slip.removeWhere((p) => p['matchId'] == matchId);
+    // ပွဲတစ်ပွဲလျှင် ရွေးချယ်မှုတစ်ခုပဲ ခွင့်ပြုသည်။
+    slip.removeWhere(
+      (p) => p['matchId'] == matchId,
+    );
 
     slip.add({
       'matchId': matchId,
@@ -158,7 +184,9 @@ class AppStore extends ChangeNotifier {
   }
 
   void removePick(String matchId) {
-    slip.removeWhere((p) => p['matchId'] == matchId);
+    slip.removeWhere(
+      (p) => p['matchId'] == matchId,
+    );
     notifyListeners();
   }
 
@@ -174,12 +202,57 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSlipType(String type) {
+    slipType = type;
+    notifyListeners();
+  }
+
   double get totalAmount {
     return slip.fold<double>(
       0,
       (sum, item) =>
           sum + ((item['amount'] ?? 0) as num).toDouble(),
     );
+  }
+
+  Future<bool> confirmBet(double stake) async {
+    if (slip.isEmpty || stake <= 0 || stake > balance) {
+      return false;
+    }
+
+    final selections = slip.map((item) {
+      return <String, dynamic>{
+        'matchId': item['matchId'],
+        'match': item['match'],
+        'team': item['team'],
+        'odds': item['odds'],
+        'type': item['type'],
+        'amount': item['amount'],
+      };
+    }).toList();
+
+    final record = <String, dynamic>{
+      'betType': slipType,
+      'stake': stake,
+      'selections': selections,
+      'status': 'Demo / Pending',
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+
+    balance -= stake;
+    betHistory.insert(0, record);
+
+    try {
+      await save();
+    } catch (e) {
+      // Local save မအောင်မြင်ပါက UI ကို အသိပေးရန်
+      debugPrint('Bet save error: $e');
+    }
+
+    slip.clear();
+    notifyListeners();
+
+    return true;
   }
 
   void toggleLanguage() {
@@ -476,60 +549,15 @@ class HomePage extends StatelessWidget {
             crossAxisSpacing: 10,
             childAspectRatio: 1.1,
             children: [
-              _shortcut(
-                context,
-                'Parley',
-                Icons.link,
-                1,
-              ),
-              _shortcut(
-                context,
-                'Single',
-                Icons.sports_soccer,
-                1,
-              ),
-              _shortcut(
-                context,
-                '3D Demo',
-                Icons.confirmation_number,
-                2,
-              ),
-              _shortcut(
-                context,
-                'Result',
-                Icons.emoji_events,
-                3,
-              ),
-              _shortcut(
-                context,
-                'Myanmar Style',
-                Icons.chat,
-                4,
-              ),
-              _shortcut(
-                context,
-                'My Bet Slip',
-                Icons.receipt_long,
-                5,
-              ),
-              _shortcut(
-                context,
-                'Recharge',
-                Icons.add_circle,
-                6,
-              ),
-              _shortcut(
-                context,
-                'Withdraw',
-                Icons.remove_circle,
-                7,
-              ),
-              _shortcut(
-                context,
-                'Top Match',
-                Icons.sports_soccer,
-                1,
-              ),
+              _shortcut(context, 'Parley', Icons.link, 1),
+              _shortcut(context, 'Single', Icons.sports_soccer, 1),
+              _shortcut(context, '3D Demo', Icons.confirmation_number, 2),
+              _shortcut(context, 'Result', Icons.emoji_events, 3),
+              _shortcut(context, 'Myanmar Style', Icons.chat, 4),
+              _shortcut(context, 'My Bet Slip', Icons.receipt_long, 5),
+              _shortcut(context, 'Recharge', Icons.add_circle, 6),
+              _shortcut(context, 'Withdraw', Icons.remove_circle, 7),
+              _shortcut(context, 'Top Match', Icons.sports_soccer, 1),
             ],
           ),
         ),
@@ -608,12 +636,10 @@ class FootballPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final matches = AppStore.instance.matches;
-
     final leagues = <String, List<Map<String, dynamic>>>{};
 
     for (final match in matches) {
       final league = match['league'].toString();
-
       leagues.putIfAbsent(league, () => []);
       leagues[league]!.add(match);
     }
@@ -656,7 +682,6 @@ class FootballPage extends StatelessWidget {
                   ),
                 ),
               ),
-
               ...entry.value.map(
                 (match) => MatchCard(match: match),
               ),
@@ -688,7 +713,6 @@ class MatchCard extends StatelessWidget {
     final home = match['home'].toString();
     final away = match['away'].toString();
     final givingTeam = match['handicapTeam'].toString();
-
     final handicap = match['handicap'].toString();
     final totalOdds = match['overUnder'].toString();
 
@@ -843,9 +867,7 @@ class MatchCard extends StatelessWidget {
           name,
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: isGiving
-                ? Colors.redAccent
-                : pale,
+            color: isGiving ? Colors.redAccent : pale,
             fontWeight: FontWeight.bold,
             fontSize: 13,
           ),
@@ -911,10 +933,250 @@ class _BetSlipPageState extends State<BetSlipPage> {
   final TextEditingController parleyAmount =
       TextEditingController();
 
+  final Map<String, TextEditingController> amountControllers = {};
+
   @override
   void dispose() {
     parleyAmount.dispose();
+
+    for (final controller in amountControllers.values) {
+      controller.dispose();
+    }
+
     super.dispose();
+  }
+
+  void syncControllers(List<Map<String, dynamic>> picks) {
+    final activeIds = picks
+        .map((e) => e['matchId'].toString())
+        .toSet();
+
+    final removedIds = amountControllers.keys
+        .where((id) => !activeIds.contains(id))
+        .toList();
+
+    for (final id in removedIds) {
+      amountControllers.remove(id)?.dispose();
+    }
+
+    for (final pick in picks) {
+      final id = pick['matchId'].toString();
+
+      amountControllers.putIfAbsent(
+        id,
+        () => TextEditingController(
+          text: ((pick['amount'] ?? 0) as num) > 0
+              ? ((pick['amount'] ?? 0) as num).toStringAsFixed(0)
+              : '',
+        ),
+      );
+    }
+  }
+
+  Future<void> previewBet() async {
+    final store = AppStore.instance;
+
+    if (store.slip.isEmpty) {
+      showMessage(context, 'အရင်ဆုံး ပွဲရွေးချယ်ပါ။');
+      return;
+    }
+
+    double stake = 0;
+
+    if (store.slipType == 'Single') {
+      for (final item in store.slip) {
+        final amount =
+            ((item['amount'] ?? 0) as num).toDouble();
+
+        if (amount <= 0) {
+          showMessage(
+            context,
+            'ရွေးထားတဲ့ ပွဲတိုင်းအတွက် AMT ထည့်ပေးပါ။',
+          );
+          return;
+        }
+      }
+
+      stake = store.totalAmount;
+    } else {
+      if (store.slip.length < 3 || store.slip.length > 6) {
+        showMessage(
+          context,
+          'Parley အတွက် ပွဲ ၃ ပွဲမှ ၆ ပွဲအထိ ရွေးပါ။',
+        );
+        return;
+      }
+
+      stake = double.tryParse(
+            parleyAmount.text.trim(),
+          ) ??
+          0;
+
+      if (stake <= 0) {
+        showMessage(context, 'BET AMT ထည့်ပေးပါ။');
+        return;
+      }
+    }
+
+    if (stake > store.balance) {
+      showMessage(context, 'Demo Points မလုံလောက်ပါ။');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: panel,
+          title: const Text(
+            'DEMO BET PREVIEW',
+            style: TextStyle(
+              color: green,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Bet Type: ${store.slipType}',
+                    style: const TextStyle(color: pale),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  ...store.slip.map((item) {
+                    final amount = store.slipType == 'Single'
+                        ? ((item['amount'] ?? 0) as num)
+                            .toStringAsFixed(0)
+                        : '—';
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: navy,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item['match'].toString(),
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 11,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item['team'].toString(),
+                            style: const TextStyle(
+                              color: pale,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'ကြေး: ${item['odds']}  |  '
+                            '${item['type']}  |  AMT: $amount',
+                            style: const TextStyle(
+                              color: green,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+
+                  const Divider(color: Colors.white24),
+
+                  Text(
+                    'Total BET AMT: ${stake.toStringAsFixed(0)} PTS',
+                    style: const TextStyle(
+                      color: green,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  Text(
+                    'လက်ကျန် Points: '
+                    '${(store.balance - stake).toStringAsFixed(0)} PTS',
+                    style: const TextStyle(color: pale),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  const Text(
+                    'အတည်ပြုပြီးမှ Demo Points နုတ်ယူပါမည်။',
+                    style: TextStyle(
+                      color: Colors.white60,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text(
+                'CANCEL',
+                style: TextStyle(color: Colors.white60),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: green,
+                foregroundColor: navy,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text(
+                'CONFIRM',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final success = await store.confirmBet(stake);
+
+    if (!mounted) return;
+
+    if (success) {
+      parleyAmount.clear();
+
+      for (final controller in amountControllers.values) {
+        controller.clear();
+      }
+
+      showMessage(
+        context,
+        'Demo Bet အတည်ပြုပြီးပါပြီ။ Points နုတ်ယူပြီး History သိမ်းပြီးပါပြီ။',
+      );
+    } else {
+      showMessage(
+        context,
+        'အတည်ပြုမရပါ။ Points လက်ကျန်ကို စစ်ဆေးပါ။',
+      );
+    }
   }
 
   @override
@@ -924,6 +1186,8 @@ class _BetSlipPageState extends State<BetSlipPage> {
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
+        syncControllers(store.slip);
+
         return ListView(
           padding: const EdgeInsets.only(bottom: 25),
           children: [
@@ -944,8 +1208,7 @@ class _BetSlipPageState extends State<BetSlipPage> {
                 ],
                 selected: {store.slipType},
                 onSelectionChanged: (value) {
-                  store.slipType = value.first;
-                  store.notifyListeners();
+                  store.setSlipType(value.first);
                 },
               ),
             ),
@@ -975,10 +1238,10 @@ class _BetSlipPageState extends State<BetSlipPage> {
 
               ...List.generate(
                 store.slip.length,
-                (index) {
-                  final item = store.slip[index];
-                  return _slipRow(item, index);
-                },
+                (index) => _slipRow(
+                  store.slip[index],
+                  index,
+                ),
               ),
 
               const Divider(
@@ -990,7 +1253,8 @@ class _BetSlipPageState extends State<BetSlipPage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
-                    'Total AMT: ${store.totalAmount.toStringAsFixed(0)} PTS',
+                    'Total AMT: '
+                    '${store.totalAmount.toStringAsFixed(0)} PTS',
                     style: const TextStyle(
                       color: green,
                       fontWeight: FontWeight.bold,
@@ -1000,17 +1264,43 @@ class _BetSlipPageState extends State<BetSlipPage> {
               else
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: TextField(
-                    controller: parleyAmount,
-                    keyboardType: TextInputType.number,
-                    style: const TextStyle(color: pale),
-                    decoration: const InputDecoration(
-                      labelText: 'BET AMT',
-                      labelStyle: TextStyle(color: Colors.white60),
-                      filled: true,
-                      fillColor: panel,
-                      border: OutlineInputBorder(),
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'BET AMT  •  ${store.slip.length} Selections',
+                        style: const TextStyle(
+                          color: green,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: parleyAmount,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        style: const TextStyle(color: pale),
+                        decoration: const InputDecoration(
+                          labelText: 'BET AMT',
+                          labelStyle: TextStyle(
+                            color: Colors.white60,
+                          ),
+                          filled: true,
+                          fillColor: panel,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Parley အတွက် ပွဲ ၃ ပွဲမှ ၆ ပွဲအထိ ရွေးချယ်နိုင်သည်။',
+                        style: TextStyle(
+                          color: Colors.white54,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -1027,12 +1317,7 @@ class _BetSlipPageState extends State<BetSlipPage> {
                       48,
                     ),
                   ),
-                  onPressed: () {
-                    showMessage(
-                      context,
-                      'Demo Preview အဆင့်ဖြစ်ပါတယ်။ အမှန်တကယ် လောင်းကြေးမတင်ပါ။',
-                    );
-                  },
+                  onPressed: previewBet,
                   child: const Text(
                     'DEMO PREVIEW',
                     style: TextStyle(
@@ -1043,7 +1328,15 @@ class _BetSlipPageState extends State<BetSlipPage> {
               ),
 
               TextButton(
-                onPressed: store.clearSlip,
+                onPressed: () {
+                  for (final controller
+                      in amountControllers.values) {
+                    controller.clear();
+                  }
+
+                  parleyAmount.clear();
+                  store.clearSlip();
+                },
                 child: const Text(
                   'Clear All',
                   style: TextStyle(color: Colors.redAccent),
@@ -1091,18 +1384,21 @@ class _BetSlipPageState extends State<BetSlipPage> {
     int index,
   ) {
     final store = AppStore.instance;
+    final matchId = item['matchId'].toString();
 
     return Container(
       margin: const EdgeInsets.symmetric(
         horizontal: 12,
         vertical: 4,
       ),
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: Colors.white10),
-        ),
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: store.slipType == 'Single'
+          ? const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: Colors.white10),
+              ),
+            )
+          : null,
       child: Row(
         children: [
           Expanded(
@@ -1120,7 +1416,11 @@ class _BetSlipPageState extends State<BetSlipPage> {
             flex: 2,
             child: store.slipType == 'Single'
                 ? TextField(
-                    keyboardType: TextInputType.number,
+                    controller: amountControllers[matchId],
+                    keyboardType:
+                        const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     style: const TextStyle(
                       color: pale,
                       fontSize: 12,
@@ -1178,9 +1478,8 @@ class _BetSlipPageState extends State<BetSlipPage> {
                 size: 18,
               ),
               onPressed: () {
-                store.removePick(
-                  item['matchId'].toString(),
-                );
+                amountControllers.remove(matchId)?.dispose();
+                store.removePick(matchId);
               },
             ),
           ),
@@ -1229,20 +1528,26 @@ class AccountPage extends StatelessWidget {
           Icons.history,
           'My Bet History',
           'View prediction history',
-          () => showMessage(
-            context,
-            'Bet History ကို နောက်အဆင့်တွင် ထည့်ပါမည်။',
-          ),
+          () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const BetHistoryPage(),
+              ),
+            );
+          },
         ),
 
         _accountItem(
           Icons.account_balance_wallet,
           'Points History',
           'Demo points transactions',
-          () => showMessage(
-            context,
-            'Points History ကို နောက်အဆင့်တွင် ထည့်ပါမည်။',
-          ),
+          () {
+            showMessage(
+              context,
+              'Points History ကို နောက်အဆင့်တွင် ထည့်ပါမည်။',
+            );
+          },
         ),
 
         _accountItem(
@@ -1319,6 +1624,174 @@ class AccountPage extends StatelessWidget {
         color: Colors.white38,
       ),
       onTap: onTap,
+    );
+  }
+}
+
+// ==================================================
+// BET HISTORY PAGE
+// ==================================================
+
+class BetHistoryPage extends StatelessWidget {
+  const BetHistoryPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppStore.instance;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My Bet History'),
+      ),
+      body: AnimatedBuilder(
+        animation: store,
+        builder: (context, _) {
+          if (store.betHistory.isEmpty) {
+            return const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.history,
+                    color: Colors.white24,
+                    size: 55,
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    'Bet History မရှိသေးပါ။',
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: store.betHistory.length,
+            itemBuilder: (context, index) {
+              final record = store.betHistory[index];
+
+              final selections =
+                  (record['selections'] as List?) ?? [];
+
+              final date = DateTime.tryParse(
+                record['createdAt']?.toString() ?? '',
+              );
+
+              return Card(
+                color: panel,
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            record['betType']?.toString() ?? '',
+                            style: const TextStyle(
+                              color: green,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          Text(
+                            record['status']?.toString() ?? '',
+                            style: const TextStyle(
+                              color: Colors.orangeAccent,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 5),
+
+                      if (date != null)
+                        Text(
+                          '${date.day}/${date.month}/${date.year} '
+                          '${date.hour.toString().padLeft(2, '0')}:'
+                          '${date.minute.toString().padLeft(2, '0')}',
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 11,
+                          ),
+                        ),
+
+                      const Divider(color: Colors.white24),
+
+                      ...selections.map((selection) {
+                        final item =
+                            Map<String, dynamic>.from(selection);
+
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                          ),
+                          child: Column(
+                            crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item['match']?.toString() ?? '',
+                                style: const TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                item['team']?.toString() ?? '',
+                                style: const TextStyle(
+                                  color: pale,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                'ကြေး ${item['odds']}  •  '
+                                '${item['type']}',
+                                style: const TextStyle(
+                                  color: green,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+
+                      const Divider(color: Colors.white24),
+
+                      Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'BET AMT',
+                            style: TextStyle(color: pale),
+                          ),
+                          Text(
+                            '${((record['stake'] ?? 0) as num).toStringAsFixed(0)} PTS',
+                            style: const TextStyle(
+                              color: green,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }

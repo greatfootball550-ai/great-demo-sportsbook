@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -60,6 +59,7 @@ class AppStore extends ChangeNotifier {
   final List<Map<String, dynamic>> betHistory = [];
   List<Map<String, dynamic>> announcements = [];
   List<Map<String, dynamic>> competitions = [];
+  List<Map<String, dynamic>> agents = [];
 
   final List<Map<String, dynamic>> matches = [
     {
@@ -169,11 +169,11 @@ class AppStore extends ChangeNotifier {
     }
 
     try {
-      final snapshot = await FirebaseFirestore.instance
+      final ref = FirebaseFirestore.instance
           .collection('app_config')
-          .doc('main')
-          .get();
+          .doc('main');
 
+      final snapshot = await ref.get();
       final data = snapshot.data() ?? {};
 
       if (data['announcements'] is List) {
@@ -190,11 +190,14 @@ class AppStore extends ChangeNotifier {
         );
       }
 
-      FirebaseFirestore.instance
-          .collection('app_config')
-          .doc('main')
-          .snapshots()
-          .listen((s) {
+      if (data['agents'] is List) {
+        agents = List<Map<String, dynamic>>.from(
+          (data['agents'] as List)
+              .map((e) => Map<String, dynamic>.from(e)),
+        );
+      }
+
+      ref.snapshots().listen((s) {
         if (!s.exists) return;
         final d = s.data() ?? {};
 
@@ -211,6 +214,14 @@ class AppStore extends ChangeNotifier {
                 .map((e) => Map<String, dynamic>.from(e)),
           );
         }
+
+        if (d['agents'] is List) {
+          agents = List<Map<String, dynamic>>.from(
+            (d['agents'] as List)
+                .map((e) => Map<String, dynamic>.from(e)),
+          );
+        }
+
         notifyListeners();
       });
     } catch (e) {
@@ -232,6 +243,14 @@ class AppStore extends ChangeNotifier {
         .collection('app_config')
         .doc('main')
         .set({'competitions': competitions}, SetOptions(merge: true));
+    notifyListeners();
+  }
+
+  Future<void> saveAgents() async {
+    await FirebaseFirestore.instance
+        .collection('app_config')
+        .doc('main')
+        .set({'agents': agents}, SetOptions(merge: true));
     notifyListeners();
   }
 
@@ -439,23 +458,17 @@ class _UserLoginPageState extends State<UserLoginPage> {
     String loginEmail;
 
     if (registerMode) {
-      // Register သည် ဖုန်းနံပါတ်ဖြင့်သာ အကောင့်ဖွင့်နိုင်သည်။
       final number = normalizePhone(entered);
-
       if (number.length < 7 || number.length > 15) {
         showMessage(context, 'မှန်ကန်တဲ့ ဖုန်းနံပါတ် ထည့်ပါ။');
         return;
       }
-
       loginEmail = phoneToEmail(number);
     } else {
-      // @ ပါလျှင် Owner Email အဖြစ် တိုက်ရိုက်အသုံးပြုမည်။
       if (entered.contains('@')) {
         loginEmail = entered.toLowerCase();
       } else {
-        // @ မပါလျှင် User Phone Number အဖြစ် အသုံးပြုမည်။
         final number = normalizePhone(entered);
-
         if (number.length < 7 || number.length > 15) {
           showMessage(
             context,
@@ -463,7 +476,6 @@ class _UserLoginPageState extends State<UserLoginPage> {
           );
           return;
         }
-
         loginEmail = phoneToEmail(number);
       }
     }
@@ -476,7 +488,6 @@ class _UserLoginPageState extends State<UserLoginPage> {
           email: loginEmail,
           password: pass,
         );
-
         if (mounted) {
           showMessage(context, 'အကောင့်ဖွင့်ခြင်း အောင်မြင်ပါသည်။');
         }
@@ -873,25 +884,13 @@ class HomePage extends StatelessWidget {
             children: [
               _shortcut(context, 'Parley', Icons.link, 'Parley'),
               _shortcut(context, 'Single', Icons.sports_soccer, 'Single'),
-              _shortcut(
-                context, '3D Demo', Icons.confirmation_number, '3D Demo',
-              ),
+              _shortcut(context, '3D Demo', Icons.confirmation_number, '3D Demo'),
               _shortcut(context, 'Result', Icons.emoji_events, 'Result'),
-              _shortcut(
-                context, 'Myanmar Style', Icons.chat, 'Myanmar Style',
-              ),
-              _shortcut(
-                context, 'My Bet Slip', Icons.receipt_long, 'Bet Slip',
-              ),
-              _shortcut(
-                context, 'Recharge', Icons.add_circle, 'Recharge',
-              ),
-              _shortcut(
-                context, 'Withdraw', Icons.remove_circle, 'Withdraw',
-              ),
-              _shortcut(
-                context, 'My Agent', Icons.support_agent, 'My Agent',
-              ),
+              _shortcut(context, 'Myanmar Style', Icons.chat, 'Myanmar Style'),
+              _shortcut(context, 'My Bet Slip', Icons.receipt_long, 'Bet Slip'),
+              _shortcut(context, 'Recharge', Icons.add_circle, 'Recharge'),
+              _shortcut(context, 'Withdraw', Icons.remove_circle, 'Withdraw'),
+              _shortcut(context, 'My Agent', Icons.support_agent, 'My Agent'),
             ],
           ),
         ),
@@ -971,35 +970,10 @@ class MyAgentPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('My Agent')),
-      body: Center(
-        child: Container(
-          margin: const EdgeInsets.all(20),
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: panel,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.support_agent, color: green, size: 55),
-              SizedBox(height: 12),
-              Text(
-                'My Agent',
-                style: TextStyle(
-                  color: green,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                ),
-              ),
-              SizedBox(height: 8),
-              Text(
-                'Agent အကောင့်စနစ် မချိတ်ဆက်ရသေးပါ။',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: pale),
-              ),
-            ],
-          ),
+      body: const Center(
+        child: Text(
+          'Agent ချိတ်ဆက်မှုကို နောက်အဆင့်တွင် ထည့်သွင်းပါမည်။',
+          style: TextStyle(color: pale),
         ),
       ),
     );
@@ -1057,16 +1031,10 @@ class _FixturePageState extends State<FixturePage> {
             ),
             ListTile(
               title: const Text('All Leagues'),
-              trailing: selectedLeague == 'All'
-                  ? const Icon(Icons.check, color: green)
-                  : null,
               onTap: () => Navigator.pop(context, 'All'),
             ),
             ...store.leagueNames.map((name) => ListTile(
               title: Text(name),
-              trailing: selectedLeague == name
-                  ? const Icon(Icons.check, color: green)
-                  : null,
               onTap: () => Navigator.pop(context, name),
             )),
           ],
@@ -1179,62 +1147,32 @@ class _FixturePageState extends State<FixturePage> {
           'PARLEY BET CONFIRM',
           style: TextStyle(color: green),
         ),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ...store.slip.map((p) => Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: navy,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        p['match'].toString(),
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 11,
-                        ),
-                      ),
-                      Text(
-                        p['team'].toString(),
-                        style: const TextStyle(
-                          color: pale,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        'ကြေး: ${p['odds']} • ${p['type']}',
-                        style: const TextStyle(
-                          color: green,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                )),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: amount,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'BET AMT',
-                    filled: true,
-                    fillColor: navy,
-                  ),
-                ),
-              ],
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ...store.slip.map((p) => ListTile(
+              dense: true,
+              title: Text(
+                p['team'].toString(),
+                style: const TextStyle(color: pale),
+              ),
+              subtitle: Text(
+                '${p['match']} • ${p['odds']}',
+                style: const TextStyle(color: green, fontSize: 11),
+              ),
+            )),
+            TextField(
+              controller: amount,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'BET AMT',
+                filled: true,
+                fillColor: navy,
+              ),
             ),
-          ),
+          ],
         ),
         actions: [
           TextButton(
@@ -1336,23 +1274,15 @@ class _FixturePageState extends State<FixturePage> {
         names.sort((a, b) {
           final atop = store.isTopFive(a);
           final btop = store.isTopFive(b);
-
           if (atop != btop) return atop ? -1 : 1;
-
           if (atop && btop) {
             return store.rankOf(a).compareTo(store.rankOf(b));
           }
-
           if (store.sortByTime) {
-            final at = leagues[a]!.isEmpty
-                ? 99999
-                : timeValue(leagues[a]!.first['time'].toString());
-            final bt = leagues[b]!.isEmpty
-                ? 99999
-                : timeValue(leagues[b]!.first['time'].toString());
+            final at = timeValue(leagues[a]!.first['time'].toString());
+            final bt = timeValue(leagues[b]!.first['time'].toString());
             return at.compareTo(bt);
           }
-
           return store.rankOf(a).compareTo(store.rankOf(b));
         });
 
@@ -1391,29 +1321,14 @@ class _FixturePageState extends State<FixturePage> {
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        "Today's Fixtures",
-                        style: TextStyle(
-                          color: green,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      store.sortByTime
-                          ? 'အချိန်အစဉ်'
-                          : 'League အဆင့်',
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  "Today's Fixtures",
+                  style: TextStyle(
+                    color: green,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
@@ -1730,12 +1645,7 @@ class AccountPage extends StatelessWidget {
           child: balanceCard(),
         ),
         const SizedBox(height: 15),
-        _accountItem(
-          Icons.person,
-          'My Profile',
-          user?.email ?? 'User',
-          () {},
-        ),
+        _accountItem(Icons.person, 'My Profile', user?.email ?? 'User', () {}),
         _accountItem(
           Icons.history,
           'My Bet History',
@@ -2209,8 +2119,19 @@ class _AdminPageState extends State<AdminPage> {
             );
           },
         ),
-        for (final title in [
+        _adminTile(
           'Agent Management',
+          Icons.support_agent,
+          () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const AgentManagementPage(),
+              ),
+            );
+          },
+        ),
+        for (final title in [
           'User Management',
           'Limit Settings',
           'Demo Points Management',
@@ -2239,6 +2160,583 @@ class _AdminPageState extends State<AdminPage> {
           onTap: tap,
         ),
       );
+}
+
+// AGENT MANAGEMENT
+class AgentManagementPage extends StatefulWidget {
+  const AgentManagementPage({super.key});
+
+  @override
+  State<AgentManagementPage> createState() =>
+      _AgentManagementPageState();
+}
+
+class _AgentManagementPageState extends State<AgentManagementPage> {
+  bool saving = false;
+
+  Future<void> createAgent() async {
+    if (!AppStore.instance.isOwner) {
+      showMessage(context, 'Owner သာ Agent ဖန်တီးနိုင်ပါသည်။');
+      return;
+    }
+
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final password = TextEditingController();
+    final maxLimit = TextEditingController(text: '100000');
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text(
+          'CREATE AGENT',
+          style: TextStyle(color: green),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(
+                  labelText: 'Agent Name',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone Number',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Password (အနည်းဆုံး ၆ လုံး)',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: maxLimit,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Agent Maximum Limit',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: green,
+              foregroundColor: navy,
+            ),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('CREATE'),
+          ),
+        ],
+      ),
+    );
+
+    if (result != true) {
+      name.dispose();
+      phone.dispose();
+      password.dispose();
+      maxLimit.dispose();
+      return;
+    }
+
+    final agentName = name.text.trim();
+    final number = normalizePhone(phone.text);
+    final pass = password.text;
+    final limit = double.tryParse(maxLimit.text.trim()) ?? 0;
+
+    name.dispose();
+    phone.dispose();
+    password.dispose();
+    maxLimit.dispose();
+
+    if (agentName.isEmpty) {
+      showMessage(context, 'Agent Name ထည့်ပါ။');
+      return;
+    }
+    if (number.length < 7 || number.length > 15) {
+      showMessage(context, 'မှန်ကန်တဲ့ ဖုန်းနံပါတ် ထည့်ပါ။');
+      return;
+    }
+    if (pass.length < 6) {
+      showMessage(context, 'Password အနည်းဆုံး ၆ လုံး ထည့်ပါ။');
+      return;
+    }
+    if (limit <= 0) {
+      showMessage(context, 'Maximum Limit မှန်ကန်စွာ ထည့်ပါ။');
+      return;
+    }
+
+    final email = phoneToEmail(number);
+    FirebaseApp? secondaryApp;
+    FirebaseAuth? secondaryAuth;
+    UserCredential? credential;
+    bool metadataSaved = false;
+
+    setState(() => saving = true);
+
+    try {
+      try {
+        secondaryApp = Firebase.app('agentCreator');
+      } catch (_) {
+        secondaryApp = await Firebase.initializeApp(
+          name: 'agentCreator',
+          options: Firebase.app().options,
+        );
+      }
+
+      secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
+
+      credential = await secondaryAuth.createUserWithEmailAndPassword(
+        email: email,
+        password: pass,
+      );
+
+      final agent = <String, dynamic>{
+        'uid': credential.user!.uid,
+        'name': agentName,
+        'phone': number,
+        'email': email,
+        'minLimit': 0,
+        'maxLimit': limit,
+        'active': true,
+        'createdAt': DateTime.now().toIso8601String(),
+      };
+
+      AppStore.instance.agents.add(agent);
+      await AppStore.instance.saveAgents();
+      metadataSaved = true;
+
+      if (mounted) {
+        showMessage(context, 'Agent အကောင့် ဖန်တီးပြီးပါပြီ။');
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        final msg = e.code == 'email-already-in-use'
+            ? 'ဒီဖုန်းနံပါတ်ဖြင့် Agent အကောင့် ရှိပြီးသားပါ။'
+            : 'Agent ဖန်တီးမရပါ: ${e.message ?? e.code}';
+        showMessage(context, msg);
+      }
+    } catch (e) {
+      if (!metadataSaved && credential?.user != null) {
+        try {
+          await credential!.user!.delete();
+        } catch (_) {}
+      }
+      if (mounted) showMessage(context, 'Agent သိမ်းမရပါ: $e');
+    } finally {
+      try {
+        await secondaryAuth?.signOut();
+      } catch (_) {}
+      try {
+        await secondaryApp?.delete();
+      } catch (_) {}
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> editAgent(Map<String, dynamic> agent) async {
+    if (!AppStore.instance.isOwner) {
+      showMessage(context, 'Owner သာ ပြင်ဆင်နိုင်ပါသည်။');
+      return;
+    }
+
+    final min = TextEditingController(
+      text: (agent['minLimit'] ?? 0).toString(),
+    );
+    final max = TextEditingController(
+      text: (agent['maxLimit'] ?? 0).toString(),
+    );
+    bool active = agent['active'] != false;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setDialog) => AlertDialog(
+          backgroundColor: panel,
+          title: const Text(
+            'EDIT AGENT LIMIT',
+            style: TextStyle(color: green),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                agent['name']?.toString() ?? '',
+                style: const TextStyle(
+                  color: pale,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: min,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Minimum Limit',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: max,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Maximum Limit (Owner Ceiling)',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              SwitchListTile(
+                value: active,
+                activeColor: green,
+                title: const Text(
+                  'Active',
+                  style: TextStyle(color: pale),
+                ),
+                onChanged: (v) => setDialog(() => active = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('CANCEL'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: green,
+                foregroundColor: navy,
+              ),
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('SAVE'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result == true) {
+      final minValue = double.tryParse(min.text.trim());
+      final maxValue = double.tryParse(max.text.trim());
+
+      if (minValue == null ||
+          maxValue == null ||
+          minValue < 0 ||
+          maxValue <= 0 ||
+          minValue > maxValue) {
+        showMessage(context, 'Limit တန်ဖိုးများ မှန်ကန်စွာ ထည့်ပါ။');
+      } else {
+        setState(() => saving = true);
+        try {
+          final index = AppStore.instance.agents.indexWhere(
+            (a) => a['uid'] == agent['uid'],
+          );
+
+          if (index >= 0) {
+            AppStore.instance.agents[index]['minLimit'] = minValue;
+            AppStore.instance.agents[index]['maxLimit'] = maxValue;
+            AppStore.instance.agents[index]['active'] = active;
+            await AppStore.instance.saveAgents();
+          }
+
+          if (mounted) {
+            showMessage(context, 'Agent Limit ပြင်ဆင်ပြီးပါပြီ။');
+          }
+        } catch (e) {
+          if (mounted) showMessage(context, 'ပြင်ဆင်မရပါ: $e');
+        } finally {
+          if (mounted) setState(() => saving = false);
+        }
+      }
+    }
+
+    min.dispose();
+    max.dispose();
+  }
+
+  Future<void> removeAgent(Map<String, dynamic> agent) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('REMOVE AGENT?'),
+        content: Text(
+          '${agent['name']} ကို Agent စာရင်းမှ ဖယ်ရှားမှာ သေချာပါသလား?',
+          style: const TextStyle(color: pale),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('REMOVE'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes != true) return;
+
+    setState(() => saving = true);
+    try {
+      AppStore.instance.agents.removeWhere(
+        (a) => a['uid'] == agent['uid'],
+      );
+      await AppStore.instance.saveAgents();
+
+      if (mounted) {
+        showMessage(
+          context,
+          'Agent ကို စာရင်းမှ ဖယ်ရှားပြီးပါပြီ။',
+        );
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, 'ဖယ်ရှားမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppStore.instance;
+
+    if (!store.isOwner) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Agent Management')),
+        body: const Center(
+          child: Text(
+            'Owner သာ Agent Management ကို အသုံးပြုနိုင်ပါသည်။',
+            style: TextStyle(color: Colors.redAccent),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Agent Management'),
+        actions: [
+          IconButton(
+            onPressed: saving ? null : createAgent,
+            icon: const Icon(Icons.person_add, color: green),
+            tooltip: 'Create Agent',
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: green,
+        foregroundColor: navy,
+        onPressed: saving ? null : createAgent,
+        icon: const Icon(Icons.add),
+        label: const Text('CREATE AGENT'),
+      ),
+      body: AnimatedBuilder(
+        animation: store,
+        builder: (context, _) {
+          if (store.agents.isEmpty) {
+            return const Center(
+              child: Text(
+                'Agent မရှိသေးပါ။ + ကိုနှိပ်ပြီး Agent အသစ်ဖန်တီးပါ။',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white60),
+              ),
+            );
+          }
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: panel,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Total Agents: ${store.agents.length}',
+                  style: const TextStyle(
+                    color: green,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...store.agents.map((agent) {
+                final active = agent['active'] != false;
+                return Card(
+                  color: panel,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const CircleAvatar(
+                              backgroundColor: navy,
+                              child: Icon(
+                                Icons.support_agent,
+                                color: green,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    agent['name']?.toString() ?? '',
+                                    style: const TextStyle(
+                                      color: pale,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  Text(
+                                    agent['phone']?.toString() ?? '',
+                                    style: const TextStyle(
+                                      color: Colors.white60,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? green.withOpacity(.15)
+                                    : Colors.red.withOpacity(.15),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                active ? 'ACTIVE' : 'INACTIVE',
+                                style: TextStyle(
+                                  color: active
+                                      ? green
+                                      : Colors.redAccent,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(color: Colors.white24),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Minimum Limit',
+                              style: TextStyle(color: Colors.white60),
+                            ),
+                            Text(
+                              '${agent['minLimit'] ?? 0}',
+                              style: const TextStyle(color: pale),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Owner Maximum Limit',
+                              style: TextStyle(color: Colors.white60),
+                            ),
+                            Text(
+                              '${agent['maxLimit'] ?? 0}',
+                              style: const TextStyle(
+                                color: green,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: saving
+                                    ? null
+                                    : () => editAgent(agent),
+                                icon: const Icon(Icons.edit, size: 17),
+                                label: const Text('EDIT LIMIT'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: green,
+                                  side: const BorderSide(color: green),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton(
+                              onPressed: saving
+                                  ? null
+                                  : () => removeAgent(agent),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: Colors.redAccent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(height: 12),
+              const Text(
+                'မှတ်ချက် - Agent ကို ဖယ်ရှားခြင်းသည် Agent စာရင်းထဲမှ Metadata ကိုသာ ဖယ်ရှားခြင်းဖြစ်ပြီး Firebase Authentication အကောင့်ကို မဖျက်ပါ။ Active/Inactive သည် လက်ရှိတွင် စာရင်းအခြေအနေကိုသာ ပြသပါသည်။',
+                style: TextStyle(
+                  color: Colors.orangeAccent,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 // COMPETITION MANAGEMENT

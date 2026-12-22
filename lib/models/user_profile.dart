@@ -11,8 +11,11 @@ class UserProfile {
   final String phone;
   final UserRole role;
   final String? agentId;
+  final String? agentName;
   final bool isActive;
+  final bool is3DEnabled;
   final DateTime createdAt;
+  final DateTime? updatedAt;
 
   const UserProfile({
     required this.uid,
@@ -20,39 +23,48 @@ class UserProfile {
     required this.phone,
     required this.role,
     this.agentId,
+    this.agentName,
     this.isActive = true,
+    this.is3DEnabled = true,
     required this.createdAt,
+    this.updatedAt,
   });
 
-  Map<String, dynamic> toMap() {
-    return {
-      'uid': uid,
-      'displayName': displayName,
-      'phone': phone,
-      'role': role.name,
-      'agentId': agentId,
-      'isActive': isActive,
-      'createdAt': createdAt.toUtc().toIso8601String(),
-    };
-  }
+  Map<String, dynamic> toMap() => {
+        'uid': uid,
+        'displayName': displayName,
+        'phone': phone,
+        'role': role.name,
+        'agentId': agentId,
+        'agentName': agentName,
+        'isActive': isActive,
+        'is3DEnabled': is3DEnabled,
+        'createdAt': createdAt.toUtc().toIso8601String(),
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+      };
 
   factory UserProfile.fromMap(Map<String, dynamic> map) {
-    final roleName = map['role'] as String? ?? 'user';
+    final roleName = map['role']?.toString() ?? 'user';
 
     return UserProfile(
-      uid: map['uid'] as String? ?? '',
-      displayName: map['displayName'] as String? ?? '',
-      phone: map['phone'] as String? ?? '',
+      uid: map['uid']?.toString() ?? '',
+      displayName: map['displayName']?.toString() ?? '',
+      phone: map['phone']?.toString() ?? '',
       role: UserRole.values.firstWhere(
-        (role) => role.name == roleName,
+        (value) => value.name == roleName,
         orElse: () => UserRole.user,
       ),
-      agentId: map['agentId'] as String?,
+      agentId: map['agentId']?.toString(),
+      agentName: map['agentName']?.toString(),
       isActive: map['isActive'] as bool? ?? true,
+      is3DEnabled: map['is3DEnabled'] as bool? ?? true,
       createdAt: DateTime.tryParse(
-            map['createdAt'] as String? ?? '',
+            map['createdAt']?.toString() ?? '',
           ) ??
-          DateTime.fromMillisecondsSinceEpoch(0),
+          DateTime.now(),
+      updatedAt: DateTime.tryParse(
+        map['updatedAt']?.toString() ?? '',
+      ),
     );
   }
 }

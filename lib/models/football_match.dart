@@ -59,4 +59,33 @@ class FootballMatch {
         'isActive': isActive,
         'ownerOddsOverride': ownerOddsOverride,
       };
+
+  factory FootballMatch.fromMap(Map<String, dynamic> map) {
+    final statusName = map['status']?.toString() ?? 'upcoming';
+
+    return FootballMatch(
+      id: map['id']?.toString() ?? '',
+      competitionId: map['competitionId']?.toString() ?? '',
+      homeTeam: map['homeTeam']?.toString() ?? '',
+      awayTeam: map['awayTeam']?.toString() ?? '',
+      kickoff: DateTime.tryParse(
+            map['kickoff']?.toString() ?? '',
+          )?.toLocal() ??
+          DateTime.now(),
+      status: MatchStatus.values.firstWhere(
+        (value) => value.name == statusName,
+        orElse: () => MatchStatus.upcoming,
+      ),
+      homeScore: map['homeScore'] as int?,
+      awayScore: map['awayScore'] as int?,
+      handicapTeam: map['handicapTeam']?.toString() ?? '',
+      handicapOdds: map['handicapOdds']?.toString() ?? '',
+      totalGoalsOdds: map['totalGoalsOdds']?.toString() ?? '',
+      overOdds: map['overOdds']?.toString(),
+      underOdds: map['underOdds']?.toString(),
+      isActive: map['isActive'] as bool? ?? true,
+      ownerOddsOverride:
+          map['ownerOddsOverride'] as bool? ?? false,
+    );
+  }
 }

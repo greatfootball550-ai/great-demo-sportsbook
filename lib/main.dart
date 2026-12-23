@@ -4174,13 +4174,17 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       });
       numberController.clear();
       amountController.clear();
-      await AppStore.instance.loadPointsAccount();
+      try {
+        await AppStore.instance.loadPointsAccount();
+      } catch (refreshError) {
+        debugPrint('3D bet balance refresh: $refreshError');
+      }
       await loadBets();
       if (mounted) showMessage(context, '3D Demo ထိုးကြေး လက်ခံပြီးပါပြီ။');
     } catch (e) {
       debugPrint('3D bet transaction: $e');
       if (mounted) showMessage(context, e is StateError
-          ? e.message
+          ? e.message.toString()
           : 'ထိုးကြေးသိမ်းမရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။');
     } finally {
       if (mounted) setState(() => saving = false);
@@ -4269,7 +4273,11 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
         });
         totalPayout += credited;
       }
-      await AppStore.instance.loadPointsAccount();
+      try {
+        await AppStore.instance.loadPointsAccount();
+      } catch (refreshError) {
+        debugPrint('3D payout balance refresh: $refreshError');
+      }
       await loadBets();
       if (mounted && totalPayout > 0) {
         showMessage(context, 'အနိုင်ရ Demo Points ' + totalPayout.toString() + ' ပြန်ပေးပြီးပါပြီ။');

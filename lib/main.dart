@@ -3253,17 +3253,6 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
 
                 final all = snapshot.data ?? [];
                 final filtered = all.where(matchesPeriod).toList();
-                if (filtered.isEmpty) {
-                  return Center(
-                    child: Text(
-                      all.isEmpty
-                          ? 'Points Transaction မှတ်တမ်း မရှိသေးပါ။'
-                          : '$period အတွင်း မှတ်တမ်းမရှိပါ။',
-                      style: const TextStyle(color: Colors.white60),
-                    ),
-                  );
-                }
-
                 final chronological = [...filtered]
                   ..sort((a, b) => transactionDate(a).compareTo(transactionDate(b)));
                 final now = DateTime.now();
@@ -3355,7 +3344,16 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                       ),
                     ),
                     Expanded(
-                      child: ListView.builder(
+                      child: filtered.isEmpty
+                          ? Center(
+                              child: Text(
+                                all.isEmpty
+                                    ? 'Points Transaction မှတ်တမ်း မရှိသေးပါ။'
+                                    : '$period အတွင်း မှတ်တမ်းမရှိပါ။',
+                                style: const TextStyle(color: Colors.white60),
+                              ),
+                            )
+                          : ListView.builder(
                         padding: const EdgeInsets.all(12),
                         itemCount: filtered.length,
                         itemBuilder: (context, index) {

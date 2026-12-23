@@ -629,7 +629,7 @@ class AppStore extends ChangeNotifier {
       final profile = profileSnapshot.data();
       accountDisplayName = profile?['displayName']?.toString()
           ?? agent?['name']?.toString() ?? 'Account';
-      if (agent == null && (profile == null || profile['role'] != 'user' || profile['isActive'] == false || profile['bettingEnabled'] == false)) {
+      if (agent == null && (profile == null || profile['role'] != 'user' || profile['isActive'] == false || profile['ownerBanned'] == true || profile['bettingEnabled'] == false)) {
         lastBetError = 'User အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။'; return false;
       }
       final assignedAgentId = profile?['agentId']?.toString() ?? '';
@@ -3470,7 +3470,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                 final data = doc.data();
                 final minimum = data['minBetLimit'] ?? 0;
                 final maximum = data['maxBetLimit'] ?? 0;
-                final active = data['isActive'] != false;
+                final active = data['isActive'] != false && data['ownerBanned'] != true;
                 return Card(
                   color: panel,
                   margin: const EdgeInsets.only(bottom: 10),
@@ -3483,21 +3483,44 @@ class _UserManagementPageState extends State<UserManagementPage> {
                       data['displayName']?.toString() ?? 'User',
                       style: const TextStyle(color: pale),
                     ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 5),
-                      child: Text(
-                        '${data['phone'] ?? ''}\nBet Limit: $minimum - $maximum\n${active ? 'ACTIVE' : 'INACTIVE'}\nBetting: ${data['bettingEnabled'] == false ? 'OFF' : 'ON'}',
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
-                    isThreeLine: true,
-                    trailing: !owner ? Row(mainAxisSize: MainAxisSize.min, children: [Switch(value: data['bettingEnabled'] != false, activeColor: green, onChanged: saving ? null : (enabled) async { try { await FirebaseFirestore.instance.collection('userProfiles').doc(doc.id).update({'bettingEnabled': enabled, 'updatedAt': DateTime.now().toUtc().toIso8601String()}); } catch (e) { if (context.mounted) showMessage(context, 'Betting ခွင့်ပြင်မရပါ: $e'); } }), IconButton(onPressed: saving ? null : () => editUserLimits(data, agent!), icon: const Icon(Icons.tune, color: green), tooltip: 'Set User Limits')]) : const Icon(Icons.visibility_outlined, color: green),
-                    onTap: !owner && !saving
-                        ? () => editUserLimits(data, agent!)
-                        : null,
+                    trailing: owner
+                        ? Switch(
+                            value: data['ownerBanned'] == true,
+                            activeColor: Colors.redAccent,
+                            onChanged: saving ? null : (banned) async {
+                              try {
+                                await FirebaseFirestore.instance.collection('userProfiles').doc(doc.id).update({
+                                  'ownerBanned': banned,
+                                  'isActive': !banned,
+                                  'updatedAt': DateTime.now().toUtc().toIso8601String(),
+                                });
+                              } catch (e) { if (context.mounted) showMessage(context, 'User Ban အခြေအနေ ပြင်မရပါ: $e'); }
+                            },
+                          )
+                        : Row(mainAxisSize: MainAxisSize.min, children: [
+                            Switch(value: data['ownerBanned'] != true && data['bettingEnabled'] != false, activeColor: green, onChanged: saving || data['ownerBanned'] == true ? null : (enabled) async {
+                              try { await FirebaseFirestore.instance.collection('userProfiles').doc(doc.id).update({'bettingEnabled': enabled, 'updatedAt': DateTime.now().toUtc().toIso8601String()}); }
+                              catch (e) { if (context.mounted) showMessage(context, 'Betting ခွင့်ပြင်မရပါ: $e'); }
+                            }),
+                            IconButton(onPressed: saving ? null : () => editUserLimits(data, agent!), icon: const Icon(Icons.tune, color: green), tooltip: 'Set User Limits'),
+                          ]),
+                    onTap: () async {
+                      final account = await FirebaseFirestore.instance.collection('pointsAccounts').doc(doc.id).get();
+                      if (!context.mounted) return;
+                      showDialog<void>(context: context, builder: (d) => AlertDialog(
+                        backgroundColor: panel,
+                        title: Text(data['displayName']?.toString() ?? 'User', style: const TextStyle(color: green)),
+                        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('User Name: ${data['displayName'] ?? ''}', style: const TextStyle(color: pale)),
+                          Text('Phone: ${data['phone'] ?? ''}', style: const TextStyle(color: pale)),
+                          Text('Balance: ${(account.data()?['balance'] as num?)?.toInt() ?? 0} Points', style: const TextStyle(color: green)),
+                          Text('Limit: $minimum - $maximum', style: const TextStyle(color: pale)),
+                          Text('Status: ${data['ownerBanned'] == true ? 'OWNER BANNED' : (active ? 'ACTIVE' : 'INACTIVE')}', style: const TextStyle(color: pale)),
+                          Text('Betting: ${data['bettingEnabled'] == false || data['ownerBanned'] == true ? 'OFF' : 'ON'}', style: const TextStyle(color: pale)),
+                        ]),
+                        actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('CLOSE'))],
+                      ));
+                    },
                   ),
                 );
               }),

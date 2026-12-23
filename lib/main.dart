@@ -3299,17 +3299,19 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                 final periodAccountLedger = accountLedger
                     .where(matchesPeriod).toList()
                   ..sort((a, b) => transactionDate(a).compareTo(transactionDate(b)));
-                if (periodStart != null) {
-                  final prior = accountLedger.where((item) =>
-                    transactionDate(item).isBefore(periodStart)).toList()
-                    ..sort((a, b) => transactionDate(b).compareTo(transactionDate(a)));
-                  if (prior.isNotEmpty) {
-                    openingBalance = balanceAfterFor(prior.first);
+                if (!AppStore.instance.isOwner) {
+                  if (periodStart != null) {
+                    final prior = accountLedger.where((item) =>
+                      transactionDate(item).isBefore(periodStart)).toList()
+                      ..sort((a, b) => transactionDate(b).compareTo(transactionDate(a)));
+                    if (prior.isNotEmpty) {
+                      openingBalance = balanceAfterFor(prior.first);
+                    } else if (periodAccountLedger.isNotEmpty) {
+                      openingBalance = balanceBeforeFor(periodAccountLedger.first);
+                    }
                   } else if (periodAccountLedger.isNotEmpty) {
                     openingBalance = balanceBeforeFor(periodAccountLedger.first);
                   }
-                } else if (periodAccountLedger.isNotEmpty) {
-                  openingBalance = balanceBeforeFor(periodAccountLedger.first);
                 }
                 final recharge = totalFor(filtered, (type) =>
                     type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == '3dPayout')
@@ -3332,16 +3334,20 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                           Row(
                             children: [
                               Expanded(child: _summaryTile(
-                                period == 'Today' ? 'ယခင်လက်ကျန်*' :
-                                    (period == 'Monthly' ? 'လအစ လက်ကျန်*' : 'အစလက်ကျန်*'),
-                                openingBalance == null ? '—' : '$openingBalance Pts',
+                                AppStore.instance.isOwner
+                                    ? 'Owner ကိုယ်ပိုင်လက်ကျန်'
+                                    : (period == 'Today' ? 'ယခင်လက်ကျန်*' :
+                                        (period == 'Monthly' ? 'လအစ လက်ကျန်*' : 'အစလက်ကျန်*')),
+                                openingBalance == null
+                                    ? (AppStore.instance.isOwner ? 'မသက်ဆိုင်ပါ' : '—')
+                                    : '$openingBalance Pts',
                                 pale,
                               )),
                               const SizedBox(width: 8),
                               Expanded(child: _summaryTile(
                                 'လက်ရှိလက်ကျန်',
                                 closingBalance == null
-                                    ? (AppStore.instance.isOwner ? 'Owner စုစုပေါင်း မဟုတ်ပါ' : 'Points Account မရှိသေးပါ')
+                                    ? (AppStore.instance.isOwner ? 'Owner ကိုယ်ပိုင် Points Account မရှိပါ' : 'Points Account မရှိသေးပါ')
                                     : '$closingBalance Pts',
                                 green,
                               )),
@@ -3357,13 +3363,13 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                           ),
                           const SizedBox(height: 8),
                           _summaryTile('Bet Points / လောင်းကြေး', '$betPoints Pts', pale),
-                          if (openingBalance == null)
+                          if (openingBalance == null && !AppStore.instance.isOwner)
                             const Padding(
                               padding: EdgeInsets.only(top: 5),
                               child: Text('မှတ်တမ်းမရှိသေးသဖြင့် ကာလအစလက်ကျန်ကို မတွက်နိုင်ပါ။',
                                 style: TextStyle(color: Colors.white54, fontSize: 10)),
                             )
-                          else
+                          else if (openingBalance != null)
                             const Padding(
                               padding: EdgeInsets.only(top: 5),
                               child: Text('* Transaction မှတ်တမ်းအပြည့်အစုံရှိမှသာ ကာလအစလက်ကျန် တိကျပါမည်။',
@@ -3403,6 +3409,9 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                                 ? item['receiverName']?.toString()
                                 : item['senderName']?.toString()) ?? ''
                             : (type == 'ownerCredit' ? 'Owner' : ''));
+                    final activityUserName = item['userName']?.toString().isNotEmpty == true
+                        ? item['userName'].toString()
+                        : (type == '3dPayout' ? '' : (item['senderName']?.toString() ?? ''));
 
                     return Card(
                       color: panel,
@@ -3464,9 +3473,9 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                             if (viewingAgentHistory &&
                                 item['userId']?.toString() != currentUid &&
                                 type != 'transfer' &&
-                                (item['senderName']?.toString() ?? '').isNotEmpty)
+                                activityUserName.isNotEmpty)
                               Text(
-                                'User: ${item['senderName']}',
+                                'User: $activityUserName',
                                 style: const TextStyle(
                                   color: Colors.white54,
                                   fontSize: 11,
@@ -4392,6 +4401,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
               'receiverUid': user.uid,
               'senderName': '3D Demo',
               'receiverName': 'Account',
+              'userName': bet['userName']?.toString() ?? '',
               'userId': user.uid,
               'agentId': bet['agentIdAtPlacement']?.toString() ?? '',
               'amount': payout,

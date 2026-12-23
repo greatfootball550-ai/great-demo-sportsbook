@@ -2892,7 +2892,7 @@ class AccountPage extends StatelessWidget {
         ),
         _accountItem(
           Icons.history,
-          'My Bet History',
+          'Users Bet History',
           'View prediction history',
           () {
             Navigator.push(
@@ -3385,7 +3385,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
             .where('agentId', isEqualTo: user.uid);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('User Management')),
+      appBar: AppBar(title: Text(owner ? 'Users Management' : 'My Users')),
       floatingActionButton: !owner && agent != null
           ? FloatingActionButton.extended(
               onPressed: saving ? null : () => createUser(agent!),
@@ -3637,6 +3637,7 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
             targetProfile?['isActive'] == true &&
             targetProfile?['agentId']?.toString() == user.uid;
         if (actorData['role'] != 'agent' ||
+            targetData['ownerBanned'] == true ||
             (!validExistingUserAccount && !validNewUserAccount)) {
           throw StateError('ကိုယ့် Agent အောက်ရှိ User Account မဟုတ်ပါ။');
         }
@@ -3779,7 +3780,7 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
       builder: (context, snapshot) {
         if (snapshot.hasError) return Text('User စာရင်းဖတ်မရပါ: ' + snapshot.error.toString(), style: const TextStyle(color: Colors.orangeAccent));
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: green));
-        final users = snapshot.data!.docs.map((d) => d.data()).where((u) => u['isActive'] != false).toList();
+        final users = snapshot.data!.docs.map((d) => d.data()).where((u) => u['isActive'] != false && u['ownerBanned'] != true).toList();
         if (users.isEmpty) return const Text('ကိုယ့်အောက်မှာ Active User မရှိသေးပါ။', style: TextStyle(color: pale));
         final value = users.any((u) => u['uid']?.toString() == selectedUid) ? selectedUid : users.first['uid']?.toString();
         final selected = users.firstWhere((u) => u['uid']?.toString() == value);
@@ -3873,7 +3874,8 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
     final collected = <String, Map<String, dynamic>>{};
 
     if (AppStore.instance.isOwner) {
-      final snapshot = await db.collection('pointsTransactions').get();
+      final snapshot = await db.collection('pointsTransactions')
+          .where('type', whereIn: ['ownerCredit', 'ownerDebit']).get();
       for (final doc in snapshot.docs) {
         collected[doc.id] = {...doc.data(), '_documentId': doc.id};
       }
@@ -3960,8 +3962,8 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
       case 'transferIn': return 'Transfer In';
       case 'transferOut': return 'Transfer Out';
       case 'transfer': return 'Points Transfer';
-      case 'ownerCredit': return 'Owner Points Credit';
-      case 'ownerDebit': return 'Owner Points Deduction';
+      case 'ownerCredit': return AppStore.instance.isOwner ? 'Agent Points ပေးသွင်းမှု' : 'Owner မှ လက်ခံရရှိသော Points';
+      case 'ownerDebit': return AppStore.instance.isOwner ? 'Agent Points နုတ်ယူမှု' : 'Owner မှ Points နုတ်ယူမှု';
       case 'agentDebit': return 'Agent User Points Deduction';
       case 'bet': return 'Bet Points';
       case '3dBet': return '3D Bet Points';
@@ -4140,13 +4142,17 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                           const SizedBox(height: 8),
                           Row(
                             children: [
-                              Expanded(child: _summaryTile('Recharge / ဝင်', '$recharge Pts', green)),
+                              Expanded(child: _summaryTile(viewingAgentHistory ? 'Owner မှ လက်ခံရရှိသော Points' : 'Recharge / ဝင်', '$recharge Pts', green)),
                               const SizedBox(width: 8),
-                              Expanded(child: _summaryTile('Withdraw / ထုတ်', '$withdraw Pts', Colors.orangeAccent)),
+                              Expanded(child: _summaryTile(viewingAgentHistory ? 'Users သို့ ဖြည့်ပေးသော Points' : 'Withdraw / ထုတ်', '$withdraw Pts', Colors.orangeAccent)),
                             ],
                           ),
                           const SizedBox(height: 8),
-                          _summaryTile('Bet Points / လောင်းကြေး', '$betPoints Pts', pale),
+                          _summaryTile(viewingAgentHistory ? 'My Bets Points / မိမိလောင်းကြေး' : 'Bet Points / လောင်းကြေး', '$betPoints Pts', pale),
+                          if (viewingAgentHistory) ...[
+                            const SizedBox(height: 8),
+                            _summaryTile('User Withdraw', '${totalFor(summaryItems, (type) => type == 'agentDebit')} Pts', Colors.orangeAccent),
+                          ],
                           if (openingBalance == null && !AppStore.instance.isOwner)
                             const Padding(
                               padding: EdgeInsets.only(top: 5),

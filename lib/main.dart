@@ -3528,6 +3528,7 @@ class PointsManagementPage extends StatefulWidget {
 
 class _PointsManagementPageState extends State<PointsManagementPage> {
   final amountController = TextEditingController();
+  final recipientPhoneController = TextEditingController();
   String? selectedUid;
   bool saving = false;
   bool deduct = false;
@@ -3535,6 +3536,7 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
   @override
   void dispose() {
     amountController.dispose();
+    recipientPhoneController.dispose();
     super.dispose();
   }
 
@@ -3713,6 +3715,8 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
         }
       });
       amountController.clear();
+      recipientPhoneController.clear();
+      selectedUid = null;
       if (!owner) {
         try {
           await AppStore.instance.loadPointsAccount();
@@ -3754,16 +3758,24 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
       if (agents.isEmpty) return const Text('Active Agent မရှိသေးပါ။', style: TextStyle(color: pale));
       final value = agents.any((a) => a['uid']?.toString() == selectedUid) ? selectedUid : agents.first['uid']?.toString();
       final selected = agents.firstWhere((a) => a['uid']?.toString() == value);
+      final selectedAgent = agents.firstWhere((a) => a['uid']?.toString() == selectedUid, orElse: () => <String, dynamic>{});
       return Column(children: [
-        DropdownButtonFormField<String>(
-          value: value, decoration: const InputDecoration(labelText: 'Points ဖြည့်မည့် Agent'),
-          items: agents.map((a) => DropdownMenuItem(value: a['uid']?.toString(), child: Text(a['name']?.toString() ?? 'Agent'))).toList(),
-          onChanged: saving ? null : (v) => setState(() => selectedUid = v),
+        TextField(
+          controller: recipientPhoneController,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(labelText: 'Agent Phone Number', hintText: 'ဖုန်းနံပါတ်ကို ကိုယ်တိုင်ရိုက်ထည့်ပါ'),
+          onChanged: (phone) => setState(() {
+            final normalized = normalizePhone(phone);
+            final match = agents.where((a) => normalizePhone(a['phone']?.toString() ?? '') == normalized);
+            selectedUid = match.isEmpty ? null : match.first['uid']?.toString();
+          }),
         ),
+        if (selectedAgent.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerLeft, child: Text('Agent Name: ${selectedAgent['name'] ?? ''}', style: const TextStyle(color: green, fontWeight: FontWeight.bold))))
+        else const Padding(padding: EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerLeft, child: Text('ဖုန်းနံပါတ်မှန်ကန်ပါက Agent အမည် ပေါ်လာပါမည်။', style: TextStyle(color: Colors.white54, fontSize: 12)))),
         const SizedBox(height: 14), actionSelector(),
         const SizedBox(height: 14), amountField(), const SizedBox(height: 14),
         SizedBox(width: double.infinity, child: ElevatedButton.icon(
-          onPressed: saving ? null : () => transfer(selected, true),
+          onPressed: saving || selectedAgent.isEmpty ? null : () => transfer(selectedAgent, true),
           icon: Icon(deduct ? Icons.remove_circle_outline : Icons.add_circle_outline),
           label: Text(saving ? 'PLEASE WAIT...' : (deduct ? 'DEDUCT AGENT POINTS' : 'CREATE & CREDIT POINTS')),
         )),
@@ -3795,15 +3807,23 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
               ));
             },
           ),
-          DropdownButtonFormField<String>(
-            value: value, decoration: const InputDecoration(labelText: 'Points ဖြည့်မည့် User'),
-            items: users.map((u) => DropdownMenuItem(value: u['uid']?.toString(), child: Text(u['displayName']?.toString() ?? 'User'))).toList(),
-            onChanged: saving ? null : (v) => setState(() => selectedUid = v),
+          TextField(
+            controller: recipientPhoneController,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(labelText: 'User Phone Number', hintText: 'ဖုန်းနံပါတ်ကို ကိုယ်တိုင်ရိုက်ထည့်ပါ'),
+            onChanged: (phone) => setState(() {
+              final normalized = normalizePhone(phone);
+              final match = users.where((u) => normalizePhone(u['phone']?.toString() ?? '') == normalized);
+              selectedUid = match.isEmpty ? null : match.first['uid']?.toString();
+            }),
           ),
+          if (users.any((u) => u['uid']?.toString() == selectedUid))
+            Padding(padding: const EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerLeft, child: Text('User Name: ${users.firstWhere((u) => u['uid']?.toString() == selectedUid)['displayName'] ?? ''}', style: const TextStyle(color: green, fontWeight: FontWeight.bold))))
+          else const Padding(padding: EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerLeft, child: Text('ဖုန်းနံပါတ်မှန်ကန်ပါက User အမည် ပေါ်လာပါမည်။', style: TextStyle(color: Colors.white54, fontSize: 12)))),
           const SizedBox(height: 14), actionSelector(),
           const SizedBox(height: 14), amountField(), const SizedBox(height: 14),
           SizedBox(width: double.infinity, child: ElevatedButton.icon(
-            onPressed: saving ? null : () => transfer(selected, false),
+            onPressed: saving || !users.any((u) => u['uid']?.toString() == selectedUid) ? null : () => transfer(users.firstWhere((u) => u['uid']?.toString() == selectedUid), false),
             icon: Icon(deduct ? Icons.remove_circle_outline : Icons.send),
             label: Text(saving ? 'PLEASE WAIT...' : (deduct ? 'DEDUCT USER POINTS' : 'TRANSFER POINTS')),
           )),

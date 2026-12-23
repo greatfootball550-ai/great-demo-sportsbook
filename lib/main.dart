@@ -515,10 +515,13 @@ class AppStore extends ChangeNotifier {
 
     String agentIdAtPlacement = '';
     String agentNameAtPlacement = '';
+    String accountDisplayName = 'Account';
     try {
       final profileSnapshot = await FirebaseFirestore.instance
           .collection('userProfiles').doc(signedInUser.uid).get();
       final profile = profileSnapshot.data();
+      accountDisplayName = profile?['displayName']?.toString()
+          ?? agent?['name']?.toString() ?? 'Account';
       final assignedAgentId = profile?['agentId']?.toString() ?? '';
       if (assignedAgentId.isNotEmpty) {
         final code = profile?['agentCode']?.toString() ?? '';
@@ -592,7 +595,7 @@ class AppStore extends ChangeNotifier {
         transaction.set(txRef, {
           'type': 'bet', 'actorUid': signedInUser.uid,
           'senderUid': signedInUser.uid, 'receiverUid': '',
-          'senderName': profileNameForPoints(profileSnapshot.data(), agent),
+          'senderName': accountDisplayName,
           'receiverName': '', 'userId': signedInUser.uid,
           'agentId': agentIdAtPlacement, 'amount': stake,
           'senderBefore': before, 'senderAfter': updatedBalance,
@@ -635,11 +638,6 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  String profileNameForPoints(Map<String, dynamic>? profile, Map<String, dynamic>? agent) {
-    return profile?['displayName']?.toString()
-        ?? agent?['name']?.toString()
-        ?? 'Account';
-  }
 
   void toggleLanguage() {
     english = !english;

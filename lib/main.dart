@@ -2412,7 +2412,31 @@ class _AdminPageState extends State<AdminPage> {
   @override
   void initState() {
     super.initState();
-    AppStore.instance.loadPrivateAgents();
+    loadAdminAgents();
+  }
+
+  Future<void> loadAdminAgents() async {
+    final store = AppStore.instance;
+    if (!store.isOwner) return;
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('app_config')
+          .doc('main')
+          .get();
+      final data = snapshot.data() ?? {};
+      if (data['agents'] is List) {
+        await store.migrateLegacyAgents(data['agents'] as List);
+      }
+      await store.loadPrivateAgents();
+    } catch (e) {
+      debugPrint('Admin Agent migration/load: $e');
+      if (mounted) {
+        showMessage(
+          context,
+          'Agent Data ဖတ်/ပြောင်းမရပါ။ Firestore Rules ကို အရင် Deploy လုပ်ထားကြောင်း စစ်ဆေးပါ။',
+        );
+      }
+    }
   }
 
   Future<void> deleteAnnouncement() async {

@@ -447,6 +447,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId))
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
+        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber == ''
       ) || (
         signedIn()
         && accountUid == request.auth.uid
@@ -536,6 +537,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId))
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
+        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber == ''
         && (
           (isAgent() && request.resource.data.agentIdAtPlacement == request.auth.uid)
           || (

@@ -3313,15 +3313,21 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                     openingBalance = balanceBeforeFor(periodAccountLedger.first);
                   }
                 }
-                final recharge = totalFor(filtered, (type) =>
+                // Agent summary tiles show only the Agent account's own ledger.
+                // Assigned Users' bets/transfers remain visible in the activity list,
+                // but must not inflate the Agent's personal totals.
+                final summaryItems = viewingAgentHistory
+                    ? periodAccountLedger
+                    : filtered;
+                final recharge = totalFor(summaryItems, (type) =>
                     type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == '3dPayout')
-                    + filtered.where((item) => item['type'] == 'transfer' && item['receiverUid']?.toString() == currentUid)
+                    + summaryItems.where((item) => item['type'] == 'transfer' && item['receiverUid']?.toString() == currentUid)
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
-                final withdraw = totalFor(filtered, (type) =>
+                final withdraw = totalFor(summaryItems, (type) =>
                     type == 'debit' || type == 'transferOut')
-                    + filtered.where((item) => item['type'] == 'transfer' && item['senderUid']?.toString() == currentUid)
+                    + summaryItems.where((item) => item['type'] == 'transfer' && item['senderUid']?.toString() == currentUid)
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
-                final betPoints = totalFor(filtered, (type) =>
+                final betPoints = totalFor(summaryItems, (type) =>
                     type == 'bet' || type == '3dBet');
                 final closingBalance = firestoreClosingBalance?.round();
 

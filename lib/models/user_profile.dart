@@ -12,6 +12,7 @@ class UserProfile {
   final UserRole role;
   final String? agentId;
   final String? agentName;
+  final String? agentCode;
   final bool isActive;
   final bool is3DEnabled;
   final DateTime createdAt;
@@ -24,6 +25,7 @@ class UserProfile {
     required this.role,
     this.agentId,
     this.agentName,
+    this.agentCode,
     this.isActive = true,
     this.is3DEnabled = true,
     required this.createdAt,
@@ -37,6 +39,7 @@ class UserProfile {
         'role': role.name,
         'agentId': agentId,
         'agentName': agentName,
+        'agentCode': agentCode,
         'isActive': isActive,
         'is3DEnabled': is3DEnabled,
         'createdAt': createdAt.toUtc().toIso8601String(),
@@ -56,6 +59,7 @@ class UserProfile {
       ),
       agentId: map['agentId']?.toString(),
       agentName: map['agentName']?.toString(),
+      agentCode: map['agentCode']?.toString(),
       isActive: map['isActive'] as bool? ?? true,
       is3DEnabled: map['is3DEnabled'] as bool? ?? true,
       createdAt: DateTime.tryParse(

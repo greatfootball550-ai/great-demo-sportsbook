@@ -2182,16 +2182,24 @@ class AccountPage extends StatelessWidget {
             );
           },
         ),
-        _accountItem(
-          Icons.groups_outlined,
-          'My Users',
-          'Manage users and their betting limits',
-          () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const UserManagementPage(),
-              ),
+        AnimatedBuilder(
+          animation: AppStore.instance,
+          builder: (context, _) {
+            if (AppStore.instance.currentAgent == null) {
+              return const SizedBox.shrink();
+            }
+            return _accountItem(
+              Icons.groups_outlined,
+              'My Users',
+              'Manage users and their betting limits',
+              () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const UserManagementPage(),
+                  ),
+                );
+              },
             );
           },
         ),

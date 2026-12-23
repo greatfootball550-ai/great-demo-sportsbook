@@ -4405,6 +4405,31 @@ class ThreeDDrawManagementPage extends StatefulWidget {
 }
 
 class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
+  @override
+  void initState() {
+    super.initState();
+    syncCurrentDrawArchive();
+  }
+
+  Future<void> syncCurrentDrawArchive() async {
+    if (!AppStore.instance.isOwner) return;
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('app_config').doc('main').get();
+      final raw = snapshot.data()?['threeDDraw'];
+      if (raw is! Map) return;
+      final draw = Map<String, dynamic>.from(raw);
+      final id = draw['id']?.toString() ?? '';
+      if (id.isEmpty) return;
+      final archiveRef = FirebaseFirestore.instance
+          .collection('threeDDraws').doc(id);
+      final archive = await archiveRef.get();
+      if (!archive.exists) await archiveRef.set(draw);
+    } catch (e) {
+      debugPrint('3D draw archive migration: $e');
+    }
+  }
+
   final dateController = TextEditingController(
     text: DateTime.now().toIso8601String().substring(0, 10),
   );

@@ -52,17 +52,17 @@ jobs:
                   create("owner") {
                       dimension = "role"
                       applicationIdSuffix = ".owner"
-                      resValue("string", "app_name", "Great Owner")
+                      manifestPlaceholders["appName"] = "Great Owner"
                   }
                   create("agent") {
                       dimension = "role"
                       applicationIdSuffix = ".agent"
-                      resValue("string", "app_name", "Great Agent")
+                      manifestPlaceholders["appName"] = "Great Agent"
                   }
                   create("user") {
                       dimension = "role"
                       applicationIdSuffix = ".user"
-                      resValue("string", "app_name", "Great User")
+                      manifestPlaceholders["appName"] = "Great User"
                   }
               }
           '''
@@ -73,17 +73,17 @@ jobs:
                   owner {
                       dimension "role"
                       applicationIdSuffix ".owner"
-                      resValue "string", "app_name", "Great Owner"
+                      manifestPlaceholders = [appName: "Great Owner"]
                   }
                   agent {
                       dimension "role"
                       applicationIdSuffix ".agent"
-                      resValue "string", "app_name", "Great Agent"
+                      manifestPlaceholders = [appName: "Great Agent"]
                   }
                   user {
                       dimension "role"
                       applicationIdSuffix ".user"
-                      resValue "string", "app_name", "Great User"
+                      manifestPlaceholders = [appName: "Great User"]
                   }
               }
           '''
@@ -96,7 +96,7 @@ jobs:
           if not manifest.exists():
               raise SystemExit("AndroidManifest.xml not found")
           manifest_text = manifest.read_text()
-          manifest_text, count = re.subn(r'android:label="[^"]+"', 'android:label="@string/app_name"', manifest_text, count=1)
+          manifest_text, count = re.subn(r'android:label="[^"]+"', 'android:label="${appName}"', manifest_text, count=1)
           if count != 1:
               raise SystemExit("Could not set flavor-specific app label")
           manifest.write_text(manifest_text)

@@ -293,6 +293,12 @@ class AppStore extends ChangeNotifier {
     try {
       QuerySnapshot<Map<String, dynamic>>? result;
       if (isOwner) {
+        final configSnapshot =
+            await db.collection('app_config').doc('main').get();
+        final legacyAgents = configSnapshot.data()?['agents'];
+        if (legacyAgents is List && legacyAgents.isNotEmpty) {
+          await migrateLegacyAgents(legacyAgents);
+        }
         result = await db.collection('agents').get();
       } else {
         final own = await db.collection('agents').doc(user.uid).get();

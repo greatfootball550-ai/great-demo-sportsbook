@@ -201,6 +201,9 @@ class AppStore extends ChangeNotifier {
         );
       }
 
+      if (isOwner && data['agents'] is List) {
+        await migrateLegacyAgents(data['agents'] as List);
+      }
       await loadPrivateAgents();
       ref.snapshots().listen((s) {
         if (!s.exists) return;
@@ -242,6 +245,41 @@ class AppStore extends ChangeNotifier {
         .doc('main')
         .set({'competitions': competitions}, SetOptions(merge: true));
     notifyListeners();
+  }
+
+  Future<void> migrateLegacyAgents(List legacyAgents) async {
+    final db = FirebaseFirestore.instance;
+    final batch = db.batch();
+    final usedCodes = <String>{};
+
+    for (final item in legacyAgents) {
+      if (item is! Map) continue;
+      final agent = Map<String, dynamic>.from(item);
+      final uid = agent['uid']?.toString() ?? '';
+      if (uid.isEmpty) continue;
+
+      var code = agent['agentCode']?.toString() ?? '';
+      if (code.length != 6 || int.tryParse(code) == null || usedCodes.contains(code)) {
+        do {
+          code = (100000 + Random.secure().nextInt(900000)).toString();
+        } while (usedCodes.contains(code));
+      }
+      usedCodes.add(code);
+      agent['agentCode'] = code;
+
+      batch.set(db.collection('agents').doc(uid), agent);
+      batch.set(db.collection('agentCodes').doc(code), {
+        'uid': uid,
+        'name': agent['name']?.toString() ?? '',
+        'active': agent['active'] != false,
+      });
+    }
+
+    batch.update(
+      db.collection('app_config').doc('main'),
+      {'agents': FieldValue.delete()},
+    );
+    await batch.commit();
   }
 
   Future<void> loadPrivateAgents() async {

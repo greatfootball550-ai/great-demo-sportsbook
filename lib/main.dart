@@ -581,16 +581,18 @@ class AppStore extends ChangeNotifier {
       'amount': slipType == 'Single' ? p['amount'] : stake,
     }).toList();
     final record = <String, dynamic>{
-      'betType': slipType, 'stake': stake,
+      'userId': signedInUser.uid,
+      'betType': slipType, 'type': slipType, 'stake': stake,
       'agentIdAtPlacement': agentIdAtPlacement,
       'agentNameAtPlacement': agentNameAtPlacement,
-      'selections': selections, 'status': 'Demo / Pending',
+      'selections': selections, 'status': 'pending',
       'createdAt': DateTime.now().toIso8601String(),
     };
 
     try {
       final db = FirebaseFirestore.instance;
       final accountRef = db.collection('pointsAccounts').doc(signedInUser.uid);
+      final betRef = db.collection('betRecords').doc();
       final txRef = db.collection('pointsTransactions').doc();
       var updatedBalance = 0.0;
       await db.runTransaction((transaction) async {
@@ -610,6 +612,11 @@ class AppStore extends ChangeNotifier {
           'updatedAt': FieldValue.serverTimestamp(),
           'lastTransactionId': txRef.id,
         });
+        transaction.set(betRef, {
+          ...record,
+          'createdAt': FieldValue.serverTimestamp(),
+          'pointsTransactionId': txRef.id,
+        });
         transaction.set(txRef, {
           'type': 'bet', 'actorUid': signedInUser.uid,
           'senderUid': signedInUser.uid, 'receiverUid': '',
@@ -621,6 +628,7 @@ class AppStore extends ChangeNotifier {
           'balanceBefore': before, 'balanceAfter': updatedBalance,
           'betType': slipType,
           'selections': selections,
+          'betRecordId': betRef.id,
           'createdAt': FieldValue.serverTimestamp(),
         });
       });

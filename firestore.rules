@@ -172,7 +172,15 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.amount == request.resource.data.stake
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.agentId == request.resource.data.agentIdAtPlacement
         && (
-          (isAgent() && request.resource.data.agentIdAtPlacement == request.auth.uid)
+          (
+            isAgent()
+            && request.resource.data.agentIdAtPlacement == request.auth.uid
+            && exists(/databases/$(database)/documents/agents/$(request.auth.uid))
+            && request.resource.data.stake
+              >= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.minLimit
+            && request.resource.data.stake
+              <= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.maxLimit
+          )
           || (
             !isAgent()
             && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))

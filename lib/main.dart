@@ -2164,10 +2164,14 @@ class AccountPage extends StatelessWidget {
           Icons.account_balance_wallet,
           'Points History',
           'Demo points transactions',
-          () => showMessage(
-            context,
-            'Points History ကို နောက်အဆင့်တွင် ထည့်ပါမည်။',
-          ),
+          () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const PointsHistoryPage(),
+              ),
+            );
+          },
         ),
         _accountItem(
           Icons.support_agent,
@@ -2761,6 +2765,271 @@ class _UserManagementPageState extends State<UserManagementPage> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+// POINTS HISTORY
+class PointsHistoryPage extends StatefulWidget {
+  const PointsHistoryPage({super.key});
+
+  @override
+  State<PointsHistoryPage> createState() => _PointsHistoryPageState();
+}
+
+class _PointsHistoryPageState extends State<PointsHistoryPage> {
+  String period = 'Today';
+  late Future<List<Map<String, dynamic>>> transactionsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    transactionsFuture = loadTransactions();
+  }
+
+  Future<List<Map<String, dynamic>>> loadTransactions() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return [];
+
+    final db = FirebaseFirestore.instance;
+    final collected = <String, Map<String, dynamic>>{};
+
+    if (AppStore.instance.isOwner) {
+      final snapshot = await db.collection('pointsTransactions').get();
+      for (final doc in snapshot.docs) {
+        collected[doc.id] = {...doc.data(), '_documentId': doc.id};
+      }
+    } else {
+      final own = await db.collection('pointsTransactions')
+          .where('userId', isEqualTo: user.uid).get();
+      for (final doc in own.docs) {
+        collected[doc.id] = {...doc.data(), '_documentId': doc.id};
+      }
+
+      if (AppStore.instance.currentAgent != null) {
+        final forAgent = await db.collection('pointsTransactions')
+            .where('agentId', isEqualTo: user.uid).get();
+        for (final doc in forAgent.docs) {
+          collected[doc.id] = {...doc.data(), '_documentId': doc.id};
+        }
+      }
+    }
+
+    final result = collected.values.toList();
+    result.sort((a, b) => transactionDate(b).compareTo(transactionDate(a)));
+    return result;
+  }
+
+  DateTime transactionDate(Map<String, dynamic> item) {
+    final value = item['createdAt'];
+    if (value is Timestamp) return value.toDate();
+    return DateTime.tryParse(value?.toString() ?? '') ?? DateTime(2000);
+  }
+
+  bool matchesPeriod(Map<String, dynamic> item) {
+    final date = transactionDate(item);
+    final now = DateTime.now();
+    if (period == 'Today') {
+      return date.year == now.year &&
+          date.month == now.month &&
+          date.day == now.day;
+    }
+    if (period == 'Monthly') {
+      return date.year == now.year && date.month == now.month;
+    }
+    return true;
+  }
+
+  String transactionLabel(String type) {
+    switch (type) {
+      case 'credit': return 'Points Credit';
+      case 'debit': return 'Points Debit';
+      case 'transferIn': return 'Transfer In';
+      case 'transferOut': return 'Transfer Out';
+      case 'bet': return 'Bet Points';
+      case 'win': return 'Win Points';
+      case 'loss': return 'Loss Points';
+      case 'refund': return 'Refund';
+      default: return type.isEmpty ? 'Transaction' : type;
+    }
+  }
+
+  bool isOutgoing(String type) =>
+      type == 'debit' || type == 'transferOut' || type == 'bet' || type == 'loss';
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Points History'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: () => setState(() {
+              transactionsFuture = loadTransactions();
+            }),
+            icon: const Icon(Icons.refresh, color: green),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'Today', label: Text('Today')),
+                ButtonSegment(value: 'Monthly', label: Text('Monthly')),
+                ButtonSegment(value: 'All', label: Text('All')),
+              ],
+              selected: {period},
+              onSelectionChanged: (value) =>
+                  setState(() => period = value.first),
+              style: SegmentedButton.styleFrom(
+                selectedBackgroundColor: green,
+                selectedForegroundColor: navy,
+              ),
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: transactionsFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: green),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'Points History ဖတ်မရပါ။ Firestore Rules နှင့် အင်တာနက်ကို စစ်ဆေးပါ။\n${snapshot.error}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.orangeAccent),
+                      ),
+                    ),
+                  );
+                }
+
+                final all = snapshot.data ?? [];
+                final filtered = all.where(matchesPeriod).toList();
+                if (filtered.isEmpty) {
+                  return Center(
+                    child: Text(
+                      all.isEmpty
+                          ? 'Points Transaction မှတ်တမ်း မရှိသေးပါ။'
+                          : '$period အတွင်း မှတ်တမ်းမရှိပါ။',
+                      style: const TextStyle(color: Colors.white60),
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
+                    final item = filtered[index];
+                    final type = item['type']?.toString() ?? '';
+                    final amount = (item['amount'] as num?)?.toInt() ?? 0;
+                    final balanceAfter =
+                        (item['balanceAfter'] as num?)?.toInt() ?? 0;
+                    final date = transactionDate(item);
+                    final outgoing = isOutgoing(type);
+                    final relatedName =
+                        item['relatedUserName']?.toString() ?? '';
+
+                    return Card(
+                      color: panel,
+                      margin: const EdgeInsets.only(bottom: 9),
+                      child: Padding(
+                        padding: const EdgeInsets.all(13),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  outgoing
+                                      ? Icons.south_west
+                                      : Icons.north_east,
+                                  color: outgoing
+                                      ? Colors.orangeAccent
+                                      : green,
+                                  size: 19,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    transactionLabel(type),
+                                    style: const TextStyle(
+                                      color: pale,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${outgoing ? '-' : '+'}$amount Pts',
+                                  style: TextStyle(
+                                    color: outgoing
+                                        ? Colors.orangeAccent
+                                        : green,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 7),
+                            if ((item['description']?.toString() ?? '').isNotEmpty)
+                              Text(
+                                item['description'].toString(),
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            if (relatedName.isNotEmpty)
+                              Text(
+                                'Related: $relatedName',
+                                style: const TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            const SizedBox(height: 7),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '${date.day}/${date.month}/${date.year}  '
+                                  '${date.hour.toString().padLeft(2, '0')}:'
+                                  '${date.minute.toString().padLeft(2, '0')}',
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                                Text(
+                                  'Balance: $balanceAfter Pts',
+                                  style: const TextStyle(
+                                    color: green,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

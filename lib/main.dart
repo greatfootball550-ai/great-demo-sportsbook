@@ -839,15 +839,20 @@ class _AuthGateState extends State<AuthGate> {
               );
             }
             if (roleSnapshot.data != true) {
-              return RoleMismatchPage(
-                user: user,
-                onRetry: () {
-                  setState(() {
-                    _checkingUid = null;
-                    _roleCheck = null;
-                  });
-                },
-              );
+              final retryRoleCheck = () {
+                setState(() {
+                  _checkingUid = null;
+                  _roleCheck = null;
+                });
+              };
+              if (appRole == 'user') {
+                return UserProfileRecoveryPage(
+                  user: user,
+                  onCompleted: retryRoleCheck,
+                  onLogout: () => FirebaseAuth.instance.signOut(),
+                );
+              }
+              return RoleMismatchPage(user: user, onRetry: retryRoleCheck);
             }
             return const MainShell();
           },
@@ -914,6 +919,189 @@ class RoleCheckErrorPage extends StatelessWidget {
       ),
     ),
   );
+}
+
+class UserProfileRecoveryPage extends StatefulWidget {
+  final User user;
+  final VoidCallback onCompleted;
+  final VoidCallback onLogout;
+
+  const UserProfileRecoveryPage({
+    super.key,
+    required this.user,
+    required this.onCompleted,
+    required this.onLogout,
+  });
+
+  @override
+  State<UserProfileRecoveryPage> createState() => _UserProfileRecoveryPageState();
+}
+
+class _UserProfileRecoveryPageState extends State<UserProfileRecoveryPage> {
+  final agentCode = TextEditingController();
+  bool loading = false;
+  String? errorText;
+
+  @override
+  void dispose() {
+    agentCode.dispose();
+    super.dispose();
+  }
+
+  Future<void> linkProfile() async {
+    final code = agentCode.text.trim();
+    if (code.length != 6 || int.tryParse(code) == null) {
+      setState(() => errorText = 'Agent Code ဂဏန်း ၆ လုံး ထည့်ပါ။');
+      return;
+    }
+    if (FirebaseAuth.instance.currentUser?.uid != widget.user.uid) {
+      setState(() => errorText = 'Login အကောင့် ပြောင်းလဲသွားပါသည်။ ပြန်ဝင်ပါ။');
+      return;
+    }
+
+    setState(() {
+      loading = true;
+      errorText = null;
+    });
+
+    try {
+      final db = FirebaseFirestore.instance;
+      final profileRef = db.collection('userProfiles').doc(widget.user.uid);
+      final existingProfile = await profileRef.get();
+      if (existingProfile.exists) {
+        throw StateError('ဒီအကောင့်အတွက် Profile ရှိပြီးသားဖြစ်နေပါသည်။ Agent သို့ Owner ထံ ဆက်သွယ်ပါ။');
+      }
+
+      final codeSnapshot = await db.collection('agentCodes').doc(code).get();
+      final codeData = codeSnapshot.data();
+      if (!codeSnapshot.exists ||
+          codeData == null ||
+          codeData['active'] != true ||
+          (codeData['uid']?.toString() ?? '').isEmpty) {
+        throw StateError('Agent Code မမှန်ပါ သို့မဟုတ် Agent အသုံးပြုခွင့် ပိတ်ထားပါသည်။');
+      }
+
+      final agentUid = codeData['uid'].toString();
+      final minLimit = (codeData['minLimit'] as num?)?.toDouble() ?? -1;
+      final maxLimit = (codeData['maxLimit'] as num?)?.toDouble() ?? -1;
+      if (minLimit < 0 || maxLimit <= 0 || minLimit > maxLimit) {
+        throw StateError('Agent Bet Limit အချက်အလက် မမှန်ပါ။ Agent ထံ ဆက်သွယ်ပါ။');
+      }
+
+      final email = widget.user.email ?? '';
+      final emailLocal = email.contains('@') ? email.split('@').first : '';
+      final phoneNumber = normalizePhone(emailLocal);
+      final now = DateTime.now().toUtc().toIso8601String();
+      final profile = <String, dynamic>{
+        'uid': widget.user.uid,
+        'displayName': (widget.user.displayName ?? '').trim().isEmpty
+            ? 'User'
+            : widget.user.displayName!.trim(),
+        'role': 'user',
+        'agentId': agentUid,
+        'agentName': codeData['name']?.toString() ?? '',
+        'agentCode': code,
+        'minBetLimit': minLimit,
+        'maxBetLimit': maxLimit,
+        'isActive': true,
+        'bettingEnabled': true,
+        'is3DEnabled': true,
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      if (phoneNumber.isNotEmpty) profile['phone'] = phoneNumber;
+
+      await profileRef.set(profile);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Agent နှင့် ချိတ်ဆက်ပြီးပါပြီ။ Home Page ဝင်နေပါသည်။')),
+      );
+      widget.onCompleted();
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        setState(() => errorText = e.code == 'permission-denied'
+            ? 'Profile ဖန်တီးခွင့် မရှိပါ။ လက်ရှိ Firestore Rules ကို Publish လုပ်ထားခြင်း ရှိ၊ မရှိ စစ်ဆေးပါ။'
+            : 'Firebase အမှား: ${e.message ?? e.code}');
+      }
+    } catch (e) {
+      if (mounted) {
+        final message = e is StateError ? e.message.toString() : e.toString();
+        setState(() => errorText = message);
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.link, color: green, size: 48),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'USER ACCOUNT ချိတ်ဆက်ရန်',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: green, fontSize: 21, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'ဒီ Login အကောင့်အတွက် User Profile မတွေ့သေးပါ။ မိမိကို ဖန်တီးပေးထားသော Agent ရဲ့ ၆ လုံးပါ Agent Code ကို ထည့်ပါ။',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 18),
+                  TextField(
+                    controller: agentCode,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    textAlign: TextAlign.center,
+                    decoration: const InputDecoration(
+                      labelText: 'Agent Code',
+                      hintText: 'ဥပမာ 606924',
+                      filled: true,
+                      fillColor: panel,
+                      counterText: '',
+                    ),
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 12),
+                    Text(errorText!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.orangeAccent)),
+                  ],
+                  const SizedBox(height: 18),
+                  ElevatedButton(
+                    onPressed: loading ? null : linkProfile,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: green,
+                      foregroundColor: navy,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    child: loading
+                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('AGENT နှင့် ချိတ်ဆက်မည်'),
+                  ),
+                  TextButton(
+                    onPressed: loading ? null : widget.onLogout,
+                    child: const Text('LOG OUT'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class RoleMismatchPage extends StatelessWidget {

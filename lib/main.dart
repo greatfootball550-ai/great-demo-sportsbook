@@ -3763,16 +3763,17 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     }
     setState(() => saving = true);
     final oldBalance = AppStore.instance.balance;
+    final newBet = <String, dynamic>{
+      'drawId': drawId,
+      'drawDate': draw['drawDate']?.toString() ?? '',
+      'number': number,
+      'amount': amount,
+      'createdAt': DateTime.now().toIso8601String(),
+      'settled': false,
+      'won': false,
+    };
     try {
-      bets.add({
-        'drawId': drawId,
-        'drawDate': draw['drawDate']?.toString() ?? '',
-        'number': number,
-        'amount': amount,
-        'createdAt': DateTime.now().toIso8601String(),
-        'settled': false,
-        'won': false,
-      });
+      bets.add(newBet);
       await saveBets();
       AppStore.instance.balance -= amount;
       await AppStore.instance.save();
@@ -3781,10 +3782,15 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       if (mounted) showMessage(context, '3D Demo ထိုးကြေး လက်ခံပြီးပါပြီ။');
     } catch (e) {
       AppStore.instance.balance = oldBalance;
-      bets.removeWhere((b) => b['drawId'] == drawId &&
-        b['number'] == number && b['amount'] == amount && b['settled'] == false);
-      await AppStore.instance.save();
-      await saveBets();
+      // Remove only the bet created by this attempt. Other earlier bets may
+      // have the same draw, number and amount and must remain in the history.
+      bets.remove(newBet);
+      try {
+        await AppStore.instance.save();
+        await saveBets();
+      } catch (rollbackError) {
+        debugPrint('3D bet rollback: $rollbackError');
+      }
       if (mounted) showMessage(context, 'ထိုးကြေးသိမ်းမရပါ: ' + e.toString());
     } finally {
       if (mounted) setState(() => saving = false);

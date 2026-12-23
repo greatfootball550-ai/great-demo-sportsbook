@@ -3518,7 +3518,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                           TextButton(onPressed: () => Navigator.pop(d), child: const Text('CLOSE')),
                         ],
                       )));
-                    }},
+                    },
                   ),
                 );
               }),

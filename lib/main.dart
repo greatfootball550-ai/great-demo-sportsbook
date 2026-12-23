@@ -5403,7 +5403,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
         builder: (d, setDialog) => AlertDialog(
           backgroundColor: panel,
           title: const Text(
-            'EDIT AGENT LIMIT',
+            'EDIT AGENT SETTINGS',
             style: TextStyle(color: green),
           ),
           content: Column(
@@ -5669,6 +5669,14 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
                                       fontSize: 12,
                                     ),
                                   ),
+                                  Text(
+                                    agent['bettingEnabled'] == false ? 'BETTING DISABLED' : 'BETTING ENABLED',
+                                    style: TextStyle(
+                                      color: agent['bettingEnabled'] == false ? Colors.redAccent : Colors.lightGreenAccent,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                   if ((agent['agentCode']?.toString() ?? '').isNotEmpty)
                                     SelectableText(
                                       'Agent Code: ${agent['agentCode']}',
@@ -5745,7 +5753,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
                                     ? null
                                     : () => editAgent(agent),
                                 icon: const Icon(Icons.edit, size: 17),
-                                label: const Text('EDIT LIMIT'),
+                                label: const Text('EDIT SETTINGS'),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: green,
                                   side: const BorderSide(color: green),

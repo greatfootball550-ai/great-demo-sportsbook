@@ -2024,6 +2024,10 @@ class _FixturePageState extends State<FixturePage> {
 
   void onPick(Map<String, String> p) {
     final store = AppStore.instance;
+    if (store.isOwner) {
+      showMessage(context, 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။');
+      return;
+    }
     final matchId = p['matchId'] ?? '';
     final old = store.pickFor(matchId);
 
@@ -5015,7 +5019,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                   ),
                 ),
               ),
-              if (isOpen) ...[
+              if (isOpen && !AppStore.instance.isOwner) ...[
                 TextField(controller: numberController, keyboardType: TextInputType.number,
                   maxLength: 3, onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(labelText: 'နံပါတ် (000–999)', counterText: '')),
@@ -5029,6 +5033,18 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                   onPressed: saving ? null : () => placeBet(draw),
                   child: Text(saving ? 'သိမ်းဆည်းနေသည်...' : 'ထိုးမည်'),
                 )),
+              ] else if (isOpen && AppStore.instance.isOwner) ...[
+                const Card(
+                  color: panel,
+                  child: Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text(
+                      'Owner App မှ ပွဲစဉ်နှင့် 3D ရလဒ်များကို ကြည့်ရှုနိုင်သော်လည်း Betting လုပ်ခွင့်မရှိပါ။',
+                      style: TextStyle(color: pale),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
               ] else if ((draw['winningNumber']?.toString() ?? '').isNotEmpty) ...[
                 Card(color: panel, child: ListTile(
                   title: const Text('ထွက်ဂဏန်း', style: TextStyle(color: pale)),

@@ -4080,9 +4080,15 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       return;
     }
     try {
-      final snapshot = await betsRef
-          .where('userId', isEqualTo: user.uid)
-          .get();
+      Query<Map<String, dynamic>> query = betsRef;
+      if (AppStore.instance.isOwner) {
+        // Owner can review every 3D bet record.
+      } else if (AppStore.instance.currentAgent != null) {
+        query = query.where('agentIdAtPlacement', isEqualTo: user.uid);
+      } else {
+        query = query.where('userId', isEqualTo: user.uid);
+      }
+      final snapshot = await query.get();
       bets = snapshot.docs.map((doc) => {
         ...doc.data(),
         'id': doc.id,
@@ -4110,8 +4116,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     if (checkingPendingDraws || settling || !mounted) return;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
+    // Only the signed-in account's own bets may be settled from this screen.
     final pendingDrawIds = bets
-        .where((bet) => bet['settled'] != true)
+        .where((bet) => bet['userId']?.toString() == user.uid &&
+            bet['settled'] != true)
         .map((bet) => bet['drawId']?.toString() ?? '')
         .where((id) => id.isNotEmpty)
         .toSet();
@@ -4220,6 +4228,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
         });
         transaction.set(betRef, {
           'userId': user.uid,
+          'userName': profile['displayName']?.toString()
+              ?? profile['name']?.toString()
+              ?? AppStore.instance.currentAgent?['name']?.toString()
+              ?? '',
           'agentIdAtPlacement': agentIdAtPlacement,
           'agentNameAtPlacement': agentNameAtPlacement,
           'drawId': drawId,
@@ -4402,6 +4414,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
               (draw['winningNumber']?.toString() ?? '').isNotEmpty &&
               !settling &&
               bets.any((bet) =>
+                bet['userId']?.toString() == user.uid &&
                 bet['drawId']?.toString() == draw['id']?.toString() &&
                 bet['settled'] != true)) {
             WidgetsBinding.instance.addPostFrameCallback((_) => settle(draw));
@@ -4411,7 +4424,9 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           final drawId = draw['id']?.toString() ?? '';
           final chosen = numberController.text.trim();
           final used = bets.where((b) =>
-            b['drawId']?.toString() == drawId && b['number']?.toString() == chosen
+            b['userId']?.toString() == user.uid &&
+            b['drawId']?.toString() == drawId &&
+            b['number']?.toString() == chosen
           ).fold<int>(0, (sum, b) => sum + ((b['amount'] as num?)?.toInt() ?? 0));
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -4466,8 +4481,14 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                   style: TextStyle(color: pale)),
               ],
               const SizedBox(height: 18),
-              const Text('ကျွန်ုပ်၏ 3D မှတ်တမ်း',
-                style: TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold)),
+              Text(
+                AppStore.instance.isOwner
+                    ? 'အသုံးပြုသူအားလုံး၏ 3D မှတ်တမ်း'
+                    : (AppStore.instance.currentAgent != null
+                        ? 'မိမိ Agent အောက်ရှိ User များ၏ 3D မှတ်တမ်း'
+                        : 'ကျွန်ုပ်၏ 3D မှတ်တမ်း'),
+                style: const TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold),
+              ),
               if (loading) const Center(child: CircularProgressIndicator())
               else if (bets.isEmpty) const Text('မှတ်တမ်း မရှိသေးပါ။', style: TextStyle(color: pale))
               else ...bets.take(30).map((bet) {
@@ -4475,9 +4496,19 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                 return Card(color: panel, child: ListTile(
                   title: Text(bet['number'].toString() + ' • ' + bet['amount'].toString() + ' pts',
                     style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
-                  subtitle: Text((bet['drawDate'] ?? '').toString() + ' • ' +
+                  subtitle: Text(
+                    ((AppStore.instance.isOwner || AppStore.instance.currentAgent != null)
+                        ? ((bet['userName']?.toString().isNotEmpty == true)
+                            ? bet['userName'].toString()
+                            : (bet['userId']?.toString() ?? 'User'))
+                        : (bet['drawDate'] ?? '').toString()) +
+                    ((AppStore.instance.isOwner || AppStore.instance.currentAgent != null)
+                        ? ' • ' + (bet['drawDate'] ?? '').toString()
+                        : '') +
+                    ' • ' +
                     (bet['settled'] == true ? (won ? 'အနိုင်' : 'ရှုံး') : 'စောင့်ဆိုင်းဆဲ'),
-                    style: const TextStyle(color: pale)),
+                    style: const TextStyle(color: pale),
+                  ),
                   trailing: Text(won ? '+' + (bet['payout'] ?? 0).toString() : '—',
                     style: TextStyle(color: won ? green : pale)),
                 ));

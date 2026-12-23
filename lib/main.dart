@@ -3064,7 +3064,11 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
   int signedAmount(Map<String, dynamic> item) {
     final type = item['type']?.toString() ?? '';
     final amount = (item['amount'] as num?)?.toInt() ?? 0;
-    return isOutgoing(type) ? -amount : amount;
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final outgoing = type == 'transfer'
+        ? item['senderUid']?.toString() == uid
+        : isOutgoing(type);
+    return outgoing ? -amount : amount;
   }
 
   int totalFor(List<Map<String, dynamic>> items, bool Function(String) test) {
@@ -3098,6 +3102,8 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
       case 'debit': return 'Points Debit';
       case 'transferIn': return 'Transfer In';
       case 'transferOut': return 'Transfer Out';
+      case 'transfer': return 'Points Transfer';
+      case 'ownerCredit': return 'Owner Points Credit';
       case 'bet': return 'Bet Points';
       case 'win': return 'Win Points';
       case 'loss': return 'Loss Points';
@@ -3199,10 +3205,15 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                       (((chronological.first['balanceAfter'] as num?)?.toInt() ?? 0) -
                           signedAmount(chronological.first));
                 }
+                final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
                 final recharge = totalFor(filtered, (type) =>
-                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win');
+                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit')
+                    + filtered.where((item) => item['type'] == 'transfer' && item['receiverUid']?.toString() == currentUid)
+                        .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final withdraw = totalFor(filtered, (type) =>
-                    type == 'debit' || type == 'transferOut');
+                    type == 'debit' || type == 'transferOut')
+                    + filtered.where((item) => item['type'] == 'transfer' && item['senderUid']?.toString() == currentUid)
+                        .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final betPoints = totalFor(filtered, (type) =>
                     type == 'bet');
                 final closingBalance = AppStore.instance.isOwner
@@ -3267,7 +3278,9 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                     final balanceAfter =
                         (item['balanceAfter'] as num?)?.toInt() ?? 0;
                     final date = transactionDate(item);
-                    final outgoing = isOutgoing(type);
+                    final outgoing = type == 'transfer'
+                        ? item['senderUid']?.toString() == currentUid
+                        : isOutgoing(type);
                     final relatedName =
                         item['relatedUserName']?.toString() ?? '';
 

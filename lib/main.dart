@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -1989,6 +1990,7 @@ class AdminPage extends StatefulWidget {
 class _AdminPageState extends State<AdminPage> {
   final titleController = TextEditingController();
   final messageController = TextEditingController();
+  final imageUrlController = TextEditingController();
   bool saving = false;
 
   // ပြင်ဆင်ထားသော Method
@@ -1996,6 +1998,7 @@ class _AdminPageState extends State<AdminPage> {
   Future<void> saveAnnouncement() async {
     final title = titleController.text.trim();
     final message = messageController.text.trim();
+    final imageUrl = imageUrlController.text.trim();
 
     if (title.isEmpty || message.isEmpty) {
       showMessage(context, 'ခေါင်းစဉ်နဲ့ စာသား ဖြည့်ပါ။');
@@ -2012,6 +2015,7 @@ class _AdminPageState extends State<AdminPage> {
       final announcement = {
         'title': title,
         'message': message,
+        if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
         'createdAt': DateTime.now().toIso8601String(),
       };
 
@@ -2024,6 +2028,7 @@ class _AdminPageState extends State<AdminPage> {
 
       titleController.clear();
       messageController.clear();
+      imageUrlController.clear();
 
       if (mounted) {
         showMessage(
@@ -2044,6 +2049,7 @@ class _AdminPageState extends State<AdminPage> {
   void dispose() {
     titleController.dispose();
     messageController.dispose();
+    imageUrlController.dispose();
     super.dispose();
   }
 
@@ -2089,6 +2095,17 @@ class _AdminPageState extends State<AdminPage> {
           maxLines: 4,
           decoration: const InputDecoration(
             labelText: 'Announcement Message',
+            filled: true,
+            fillColor: panel,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: imageUrlController,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'Announcement Image URL (Optional)',
+            hintText: 'https://...',
             filled: true,
             fillColor: panel,
           ),
@@ -2321,8 +2338,19 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
         password: pass,
       );
 
+      final usedCodes = AppStore.instance.agents
+        .map((a) => a['agentCode']?.toString())
+        .whereType<String>()
+        .toSet();
+    final random = Random.secure();
+    String agentCode;
+    do {
+      agentCode = (100000 + random.nextInt(900000)).toString();
+    } while (usedCodes.contains(agentCode));
+
       final agent = <String, dynamic>{
         'uid': credential.user!.uid,
+        'agentCode': agentCode,
         'name': agentName,
         'phone': number,
         'email': email,
@@ -2638,6 +2666,15 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
                                       fontSize: 12,
                                     ),
                                   ),
+                                  if ((agent['agentCode']?.toString() ?? '').isNotEmpty)
+                                    SelectableText(
+                                      'Agent Code: ${agent['agentCode']}',
+                                      style: const TextStyle(
+                                        color: green,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),

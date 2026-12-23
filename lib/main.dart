@@ -5312,6 +5312,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
     FirebaseAuth? secondaryAuth;
     UserCredential? credential;
     bool metadataSaved = false;
+    bool createdAuthAccount = false;
 
     setState(() => saving = true);
 
@@ -5327,10 +5328,38 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
 
       secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
 
-      credential = await secondaryAuth.createUserWithEmailAndPassword(
-        email: email,
-        password: pass,
-      );
+      // Reuse an existing Firebase Auth account when its phone number was
+      // created by an earlier app version. This restores the missing Agent
+      // profile without creating a second account or changing its password.
+      try {
+        credential = await secondaryAuth.createUserWithEmailAndPassword(
+          email: email,
+          password: pass,
+        );
+        createdAuthAccount = true;
+      } on FirebaseAuthException catch (authError) {
+        if (authError.code != 'email-already-in-use') rethrow;
+        try {
+          credential = await secondaryAuth.signInWithEmailAndPassword(
+            email: email,
+            password: pass,
+          );
+        } on FirebaseAuthException catch (signInError) {
+          if (mounted) {
+            final message = signInError.code == 'wrong-password' ||
+                    signInError.code == 'invalid-credential'
+                ? 'ဒီဖုန်းနံပါတ်အကောင့် ရှိပြီးသားပါ။ အရင် Agent Password အဟောင်းကို မှန်ကန်စွာ ထည့်ပါ။'
+                : 'ရှိပြီးသားအကောင့်သို့ ဝင်မရပါ: ${signInError.message ?? signInError.code}';
+            showMessage(context, message);
+          }
+          return;
+        }
+      }
+
+      final agentUid = credential?.user?.uid;
+      if (agentUid == null || agentUid.isEmpty) {
+        throw StateError('Agent အကောင့် UID မရရှိပါ။');
+      }
 
       final usedCodes = AppStore.instance.agents
           .map((a) => a['agentCode']?.toString())
@@ -5343,7 +5372,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
       } while (usedCodes.contains(agentCode));
 
       final agent = <String, dynamic>{
-        'uid': credential.user!.uid,
+        'uid': agentUid,
         'agentCode': agentCode,
         'name': agentName,
         'phone': number,
@@ -5355,22 +5384,26 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
         'createdAt': DateTime.now().toIso8601String(),
       };
 
+      AppStore.instance.agents.removeWhere(
+        (a) => a['uid']?.toString() == agentUid ||
+            normalizePhone(a['phone']?.toString() ?? '') == number,
+      );
       AppStore.instance.agents.add(agent);
       await AppStore.instance.saveAgents();
       metadataSaved = true;
 
       if (mounted) {
-        showMessage(context, 'Agent အကောင့် ဖန်တီးပြီးပါပြီ။');
+        showMessage(
+          context,
+          'Agent အကောင့်ကို ${createdAuthAccount ? 'ဖန်တီး' : 'ပြန်လည်ချိတ်ဆက်'}ပြီး စာရင်းသိမ်းပြီးပါပြီ။',
+        );
       }
     } on FirebaseAuthException catch (e) {
       if (mounted) {
-        final msg = e.code == 'email-already-in-use'
-            ? 'ဒီဖုန်းနံပါတ်ဖြင့် Agent အကောင့် ရှိပြီးသားပါ။'
-            : 'Agent ဖန်တီးမရပါ: ${e.message ?? e.code}';
-        showMessage(context, msg);
+        showMessage(context, 'Agent ဖန်တီးမရပါ: ${e.message ?? e.code}');
       }
     } catch (e) {
-      if (!metadataSaved && credential?.user != null) {
+      if (!metadataSaved && createdAuthAccount && credential?.user != null) {
         try {
           await credential!.user!.delete();
         } catch (_) {}

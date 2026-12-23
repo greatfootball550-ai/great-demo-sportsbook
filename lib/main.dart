@@ -591,14 +591,15 @@ class AppStore extends ChangeNotifier {
     Map<String, dynamic>? agent = currentAgent;
     if (agent != null) {
       final freshAgent = await FirebaseFirestore.instance.collection('agents').doc(signedInUser.uid).get();
-      agent = freshAgent.data();
-      if (!freshAgent.exists || agent?['active'] != true) {
+      final agentData = freshAgent.data();
+      if (!freshAgent.exists || agentData == null || agentData['active'] != true) {
         lastBetError = 'Agent အကောင့်သည် Active မဖြစ်ပါ။';
         return false;
       }
-      if (agent?['bettingEnabled'] == false) { lastBetError = 'Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။'; return false; }
-      final minLimit = (agent['minLimit'] as num?)?.toDouble() ?? 0;
-      final maxLimit = (agent['maxLimit'] as num?)?.toDouble() ?? 0;
+      agent = agentData;
+      if (agentData['bettingEnabled'] == false) { lastBetError = 'Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။'; return false; }
+      final minLimit = (agentData['minLimit'] as num?)?.toDouble() ?? 0;
+      final maxLimit = (agentData['maxLimit'] as num?)?.toDouble() ?? 0;
       if (stake < minLimit || stake > maxLimit) {
         lastBetError = 'Agent Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
         return false;

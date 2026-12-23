@@ -663,7 +663,7 @@ service cloud.firestore {
         && resource.data.userId == request.auth.uid
         && resource.data.settled == false
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['settled', 'won', 'winningNumber', 'payout', 'settledAt', 'settlementTransactionId'])
+          .hasOnly(['settled', 'won', 'winningNumber', 'payout', 'payoutMultiplier', 'settledAt', 'settlementTransactionId'])
         && request.resource.data.settled == true
         && exists(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId))
         && get(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId)).data.id == resource.data.drawId

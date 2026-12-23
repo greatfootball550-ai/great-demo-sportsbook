@@ -6168,226 +6168,37 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
                 final active = agent['active'] != false;
                 return Card(
                   color: panel,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const CircleAvatar(
-                              backgroundColor: navy,
-                              child: Icon(
-                                Icons.support_agent,
-                                color: green,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    agent['name']?.toString() ?? '',
-                                    style: const TextStyle(
-                                      color: pale,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                  Text(
-                                    agent['phone']?.toString() ?? '',
-                                    style: const TextStyle(
-                                      color: Colors.white60,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  Text(
-                                    agent['bettingEnabled'] == false ? 'BETTING DISABLED' : 'BETTING ENABLED',
-                                    style: TextStyle(
-                                      color: agent['bettingEnabled'] == false ? Colors.redAccent : Colors.lightGreenAccent,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  if ((agent['agentCode']?.toString() ?? '').isNotEmpty)
-                                    SelectableText(
-                                      'Agent Code: ${agent['agentCode']}',
-                                      style: const TextStyle(
-                                        color: green,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? green.withOpacity(.15)
-                                    : Colors.red.withOpacity(.15),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                active ? 'ACTIVE' : 'INACTIVE',
-                                style: TextStyle(
-                                  color: active
-                                      ? green
-                                      : Colors.redAccent,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Divider(color: Colors.white24),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Minimum Limit',
-                              style: TextStyle(color: Colors.white60),
-                            ),
-                            Text(
-                              '${agent['minLimit'] ?? 0}',
-                              style: const TextStyle(color: pale),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Owner Maximum Limit',
-                              style: TextStyle(color: Colors.white60),
-                            ),
-                            Text(
-                              '${agent['maxLimit'] ?? 0}',
-                              style: const TextStyle(
-                                color: green,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: saving
-                                    ? null
-                                    : () => editAgent(agent),
-                                icon: const Icon(Icons.edit, size: 17),
-                                label: const Text('EDIT SETTINGS'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: green,
-                                  side: const BorderSide(color: green),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: saving
-                                  ? null
-                                  : () => removeAgent(agent),
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                color: Colors.redAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                  margin: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    dense: true,
+                    title: Text(agent['name']?.toString() ?? '', style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
+                    subtitle: Text(agent['phone']?.toString() ?? '', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right, color: green),
+                    onTap: () async {
+                      final account = await FirebaseFirestore.instance.collection('pointsAccounts').doc(agent['uid']?.toString()).get();
+                      if (!context.mounted) return;
+                      showDialog<void>(context: context, builder: (d) => AlertDialog(
+                        backgroundColor: panel,
+                        title: Text(agent['name']?.toString() ?? 'Agent', style: const TextStyle(color: green)),
+                        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Name: ${agent['name'] ?? ''}', style: const TextStyle(color: pale)),
+                          Text('Phone: ${agent['phone'] ?? ''}', style: const TextStyle(color: pale)),
+                          SelectableText('Agent Code: ${agent['agentCode'] ?? ''}', style: const TextStyle(color: pale)),
+                          Text('Balance: ${(account.data()?['balance'] as num?)?.toInt() ?? 0} Points', style: const TextStyle(color: green)),
+                          Text('Status: ${active ? 'ACTIVE' : 'INACTIVE'}', style: const TextStyle(color: pale)),
+                          Text('Limits: ${agent['minLimit'] ?? 0} - ${agent['maxLimit'] ?? 0}', style: const TextStyle(color: pale)),
+                          Text('Betting: ${agent['bettingEnabled'] == false ? 'OFF' : 'ON'}', style: const TextStyle(color: pale)),
+                        ]),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(d), child: const Text('CLOSE')),
+                          ElevatedButton(onPressed: () { Navigator.pop(d); editAgent(agent); }, child: const Text('LIMITS / SETTINGS')),
+                        ],
+                      ));
+                    },
                   ),
                 );
               }),
-              const SizedBox(height: 12),
-              const Text(
-                'မှတ်ချက် - Agent ကို ဖယ်ရှားခြင်းသည် Agent စာရင်းထဲမှ Metadata ကိုသာ ဖယ်ရှားခြင်းဖြစ်ပြီး Firebase Authentication အကောင့်ကို မဖျက်ပါ။ Active/Inactive သည် လက်ရှိတွင် စာရင်းအခြေအနေကိုသာ ပြသပါသည်။',
-                style: TextStyle(
-                  color: Colors.orangeAccent,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-// COMPETITION MANAGEMENT
-class CompetitionManagementPage extends StatefulWidget {
-  const CompetitionManagementPage({super.key});
-
-  @override
-  State<CompetitionManagementPage> createState() =>
-      _CompetitionManagementPageState();
-}
-
-class _CompetitionManagementPageState
-    extends State<CompetitionManagementPage> {
-  bool saving = false;
-
-  Future<void> editCompetition({Map<String, dynamic>? old}) async {
-    final name = TextEditingController(
-      text: old?['name']?.toString() ?? '',
-    );
-    final country = TextEditingController(
-      text: old?['country']?.toString() ?? '',
-    );
-    final category = TextEditingController(
-      text: old?['category']?.toString() ?? 'League',
-    );
-    final rank = TextEditingController(
-      text: old?['rank']?.toString() ?? '99',
-    );
-
-    bool topFive = old?['topFive'] == true;
-    bool active = old?['active'] != false;
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setDialog) => AlertDialog(
-          backgroundColor: panel,
-          title: Text(
-            old == null ? 'ADD COMPETITION' : 'EDIT COMPETITION',
-            style: const TextStyle(color: green),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(
-                    labelText: 'League / Competition Name',
-                    filled: true,
-                    fillColor: navy,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: country,
-                  decoration: const InputDecoration(
-                    labelText: 'Country / Region',
-                    filled: true,
-                    fillColor: navy,
-                  ),
-                ),
-                const SizedBox(height: 10),
+zedBox(height: 10),
                 TextField(
                   controller: category,
                   decoration: const InputDecoration(

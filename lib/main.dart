@@ -2885,6 +2885,7 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
   final amountController = TextEditingController();
   String? selectedUid;
   bool saving = false;
+  bool deduct = false;
 
   @override
   void dispose() {
@@ -2896,86 +2897,193 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
     if (saving) return;
     final user = FirebaseAuth.instance.currentUser;
     final amount = int.tryParse(amountController.text.trim());
-    final receiverUid = recipient['uid']?.toString() ?? '';
-    if (user == null || receiverUid.isEmpty || amount == null || amount <= 0) {
+    final targetUid = recipient['uid']?.toString() ?? '';
+    if (user == null || targetUid.isEmpty || amount == null || amount <= 0) {
       showMessage(context, 'လက်ခံသူနဲ့ မှန်ကန်တဲ့ Points ပမာဏ ထည့်ပါ။');
       return;
     }
     if (owner && recipient['active'] == false) {
-      showMessage(context, 'Inactive Agent ကို Points ဖြည့်မပေးနိုင်ပါ။');
+      showMessage(context, 'Inactive Agent ကို Points စီမံမပေးနိုင်ပါ။');
       return;
     }
     if (!owner && recipient['agentId']?.toString() != user.uid) {
-      showMessage(context, 'ကိုယ့်အောက်က User ကိုသာ Points လွှဲနိုင်ပါသည်။');
+      showMessage(context, 'ကိုယ့်အောက်က User ကိုသာ Points စီမံနိုင်ပါသည်။');
       return;
     }
 
     setState(() => saving = true);
     try {
       final db = FirebaseFirestore.instance;
-      final receiverRef = db.collection('pointsAccounts').doc(receiverUid);
-      final senderRef = db.collection('pointsAccounts').doc(user.uid);
+      final targetRef = db.collection('pointsAccounts').doc(targetUid);
+      final actorRef = db.collection('pointsAccounts').doc(user.uid);
       final txRef = db.collection('pointsTransactions').doc();
       await db.runTransaction((transaction) async {
-        final receiverSnapshot = await transaction.get(receiverRef);
-        final receiverData = receiverSnapshot.data() ?? <String, dynamic>{};
-        final receiverBefore = (receiverData['balance'] as num?)?.toInt() ?? 0;
-        final receiverAfter = receiverBefore + amount;
+        final targetSnapshot = await transaction.get(targetRef);
+        final targetData = targetSnapshot.data() ?? <String, dynamic>{};
+        final targetBefore = (targetData['balance'] as num?)?.toInt() ?? 0;
 
         if (owner) {
-          if (!AppStore.instance.isOwner) throw StateError('Owner သာ Agent ကို Points ဖြည့်နိုင်ပါသည်။');
-          transaction.set(receiverRef, {
-            'uid': receiverUid, 'role': 'agent', 'balance': receiverAfter,
-            'updatedAt': FieldValue.serverTimestamp(), 'lastTransactionId': txRef.id,
+          if (!AppStore.instance.isOwner) {
+            throw StateError('Owner သာ Agent Points ကို စီမံနိုင်ပါသည်။');
+          }
+          if (deduct && !targetSnapshot.exists) {
+            throw StateError('Agent Points Account မရှိသေးပါ။');
+          }
+          if (targetSnapshot.exists && targetData['role'] != 'agent') {
+            throw StateError('လက်ခံသူ Account သည် Agent မဟုတ်ပါ။');
+          }
+          if (deduct && targetBefore < amount) {
+            throw StateError('Agent Points မလုံလောက်ပါ။');
+          }
+          final targetAfter = deduct ? targetBefore - amount : targetBefore + amount;
+          if (targetSnapshot.exists) {
+            transaction.update(targetRef, {
+              'balance': targetAfter,
+              'updatedAt': FieldValue.serverTimestamp(),
+              'lastTransactionId': txRef.id,
+            });
+          } else {
+            transaction.set(targetRef, {
+              'uid': targetUid,
+              'role': 'agent',
+              'balance': targetAfter,
+              'updatedAt': FieldValue.serverTimestamp(),
+              'lastTransactionId': txRef.id,
+            });
+          }
+          transaction.set(txRef, {
+            'type': deduct ? 'ownerDebit' : 'ownerCredit',
+            'actorUid': user.uid,
+            'senderUid': user.uid,
+            'senderName': 'Owner',
+            'receiverUid': targetUid,
+            'receiverName': recipient['name']?.toString() ?? 'Agent',
+            'userId': targetUid,
+            'agentId': targetUid,
+            'amount': amount,
+            'senderBefore': 0,
+            'senderAfter': 0,
+            'receiverBefore': targetBefore,
+            'receiverAfter': targetAfter,
+            'balanceBefore': targetBefore,
+            'balanceAfter': targetAfter,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+          return;
+        }
+
+        final actorSnapshot = await transaction.get(actorRef);
+        if (!actorSnapshot.exists || !targetSnapshot.exists) {
+          throw StateError('Agent သို့မဟုတ် User Points Account မရှိသေးပါ။');
+        }
+        final actorData = actorSnapshot.data()!;
+        if (actorData['role'] != 'agent' ||
+            targetData['role'] != 'user' ||
+            targetData['agentId']?.toString() != user.uid) {
+          throw StateError('ကိုယ့် Agent အောက်ရှိ User Account မဟုတ်ပါ။');
+        }
+        final agentBefore = (actorData['balance'] as num?)?.toInt() ?? 0;
+        if (deduct) {
+          if (targetBefore < amount) {
+            throw StateError('User Points မလုံလောက်ပါ။');
+          }
+          final userAfter = targetBefore - amount;
+          final agentAfter = agentBefore + amount;
+          transaction.update(targetRef, {
+            'balance': userAfter,
+            'updatedAt': FieldValue.serverTimestamp(),
+            'lastTransactionId': txRef.id,
+          });
+          transaction.update(actorRef, {
+            'balance': agentAfter,
+            'updatedAt': FieldValue.serverTimestamp(),
+            'lastTransactionId': txRef.id,
           });
           transaction.set(txRef, {
-            'type': 'ownerCredit', 'actorUid': user.uid, 'senderUid': user.uid,
-            'senderName': 'Owner', 'receiverUid': receiverUid,
-            'receiverName': recipient['name']?.toString() ?? 'Agent',
-            'userId': receiverUid, 'agentId': receiverUid, 'amount': amount,
-            'senderBefore': 0, 'senderAfter': 0,
-            'receiverBefore': receiverBefore, 'receiverAfter': receiverAfter,
-            'balanceBefore': receiverBefore, 'balanceAfter': receiverAfter,
+            'type': 'agentDebit',
+            'actorUid': user.uid,
+            'senderUid': targetUid,
+            'senderName': recipient['displayName']?.toString() ?? 'User',
+            'receiverUid': user.uid,
+            'receiverName': AppStore.instance.currentAgent?['name']?.toString() ?? 'Agent',
+            'userId': targetUid,
+            'agentId': user.uid,
+            'amount': amount,
+            'senderBefore': targetBefore,
+            'senderAfter': userAfter,
+            'receiverBefore': agentBefore,
+            'receiverAfter': agentAfter,
+            'balanceBefore': targetBefore,
+            'balanceAfter': userAfter,
             'createdAt': FieldValue.serverTimestamp(),
           });
         } else {
-          final senderSnapshot = await transaction.get(senderRef);
-          if (!senderSnapshot.exists) throw StateError('Agent Points Account မရှိသေးပါ။ Owner ထံ ဆက်သွယ်ပါ။');
-          final senderData = senderSnapshot.data()!;
-          final senderBefore = (senderData['balance'] as num?)?.toInt() ?? 0;
-          if (senderData['role'] != 'agent' || senderBefore < amount) throw StateError('Agent Points မလုံလောက်ပါ။');
-          if (receiverSnapshot.exists && receiverData['role'] != 'user') throw StateError('လက်ခံသူ Account အမျိုးအစား မမှန်ပါ။');
-          final senderAfter = senderBefore - amount;
-          transaction.update(senderRef, {
-            'balance': senderAfter, 'updatedAt': FieldValue.serverTimestamp(),
+          if (agentBefore < amount) {
+            throw StateError('Agent Points မလုံလောက်ပါ။');
+          }
+          final agentAfter = agentBefore - amount;
+          final userAfter = targetBefore + amount;
+          transaction.update(actorRef, {
+            'balance': agentAfter,
+            'updatedAt': FieldValue.serverTimestamp(),
             'lastTransactionId': txRef.id,
           });
-          transaction.set(receiverRef, {
-            'uid': receiverUid, 'role': 'user', 'agentId': user.uid,
-            'balance': receiverAfter, 'updatedAt': FieldValue.serverTimestamp(),
+          transaction.set(targetRef, {
+            'uid': targetUid,
+            'role': 'user',
+            'agentId': user.uid,
+            'balance': userAfter,
+            'updatedAt': FieldValue.serverTimestamp(),
             'lastTransactionId': txRef.id,
           });
           transaction.set(txRef, {
-            'type': 'transfer', 'actorUid': user.uid, 'senderUid': user.uid,
+            'type': 'transfer',
+            'actorUid': user.uid,
+            'senderUid': user.uid,
             'senderName': AppStore.instance.currentAgent?['name']?.toString() ?? 'Agent',
-            'receiverUid': receiverUid,
+            'receiverUid': targetUid,
             'receiverName': recipient['displayName']?.toString() ?? 'User',
-            'userId': receiverUid, 'agentId': user.uid, 'amount': amount,
-            'senderBefore': senderBefore, 'senderAfter': senderAfter,
-            'receiverBefore': receiverBefore, 'receiverAfter': receiverAfter,
-            'balanceBefore': receiverBefore, 'balanceAfter': receiverAfter,
+            'userId': targetUid,
+            'agentId': user.uid,
+            'amount': amount,
+            'senderBefore': agentBefore,
+            'senderAfter': agentAfter,
+            'receiverBefore': targetBefore,
+            'receiverAfter': userAfter,
+            'balanceBefore': targetBefore,
+            'balanceAfter': userAfter,
             'createdAt': FieldValue.serverTimestamp(),
           });
         }
       });
       amountController.clear();
-      if (mounted) showMessage(context, 'Demo Points လွှဲပြောင်းပြီးပါပြီ။');
+      if (!owner) {
+        try {
+          await AppStore.instance.loadPointsAccount();
+        } catch (refreshError) {
+          debugPrint('Points balance refresh: $refreshError');
+        }
+      }
+      if (mounted) {
+        showMessage(context, deduct
+            ? 'Demo Points နုတ်ယူပြီးပါပြီ။'
+            : 'Demo Points လွှဲပြောင်းပြီးပါပြီ။');
+      }
     } catch (e) {
-      if (mounted) showMessage(context, 'Points လွှဲမရပါ: ' + e.toString());
+      if (mounted) showMessage(context, 'Points စီမံမရပါ: ' + e.toString());
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
+
+  Widget actionSelector() => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    activeColor: green,
+    title: const Text('Points နုတ်ယူမည်', style: TextStyle(color: pale)),
+    subtitle: const Text('ပိတ်ထားလျှင် Points ဖြည့်/လွှဲမည်', style: TextStyle(color: Colors.white54, fontSize: 11)),
+    value: deduct,
+    onChanged: saving ? null : (value) => setState(() => deduct = value),
+  );
 
   Widget amountField() => TextField(
     controller: amountController,
@@ -2996,11 +3104,12 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
           items: agents.map((a) => DropdownMenuItem(value: a['uid']?.toString(), child: Text(a['name']?.toString() ?? 'Agent'))).toList(),
           onChanged: saving ? null : (v) => setState(() => selectedUid = v),
         ),
+        const SizedBox(height: 14), actionSelector(),
         const SizedBox(height: 14), amountField(), const SizedBox(height: 14),
         SizedBox(width: double.infinity, child: ElevatedButton.icon(
           onPressed: saving ? null : () => transfer(selected, true),
-          icon: const Icon(Icons.add_circle_outline),
-          label: Text(saving ? 'PLEASE WAIT...' : 'CREATE & CREDIT POINTS'),
+          icon: Icon(deduct ? Icons.remove_circle_outline : Icons.add_circle_outline),
+          label: Text(saving ? 'PLEASE WAIT...' : (deduct ? 'DEDUCT AGENT POINTS' : 'CREATE & CREDIT POINTS')),
         )),
       ]);
     },
@@ -3035,11 +3144,12 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
             items: users.map((u) => DropdownMenuItem(value: u['uid']?.toString(), child: Text(u['displayName']?.toString() ?? 'User'))).toList(),
             onChanged: saving ? null : (v) => setState(() => selectedUid = v),
           ),
+          const SizedBox(height: 14), actionSelector(),
           const SizedBox(height: 14), amountField(), const SizedBox(height: 14),
           SizedBox(width: double.infinity, child: ElevatedButton.icon(
             onPressed: saving ? null : () => transfer(selected, false),
-            icon: const Icon(Icons.send),
-            label: Text(saving ? 'PLEASE WAIT...' : 'TRANSFER POINTS'),
+            icon: Icon(deduct ? Icons.remove_circle_outline : Icons.send),
+            label: Text(saving ? 'PLEASE WAIT...' : (deduct ? 'DEDUCT USER POINTS' : 'TRANSFER POINTS')),
           )),
         ]);
       },
@@ -3157,7 +3267,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
     final type = item['type']?.toString() ?? '';
     final amount = (item['amount'] as num?)?.toInt() ?? 0;
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    final outgoing = type == 'transfer'
+    final outgoing = (type == 'transfer' || type == 'agentDebit')
         ? item['senderUid']?.toString() == uid
         : isOutgoing(type);
     return outgoing ? -amount : amount;
@@ -3196,6 +3306,8 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
       case 'transferOut': return 'Transfer Out';
       case 'transfer': return 'Points Transfer';
       case 'ownerCredit': return 'Owner Points Credit';
+      case 'ownerDebit': return 'Owner Points Deduction';
+      case 'agentDebit': return 'Agent User Points Deduction';
       case 'bet': return 'Bet Points';
       case '3dBet': return '3D Bet Points';
       case '3dPayout': return '3D Win Points';
@@ -3207,7 +3319,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
   }
 
   bool isOutgoing(String type) =>
-      type == 'debit' || type == 'transferOut' || type == 'bet' || type == '3dBet' || type == 'loss';
+      type == 'debit' || type == 'transferOut' || type == 'ownerDebit' || type == 'agentDebit' || type == 'bet' || type == '3dBet' || type == 'loss';
 
   @override
   Widget build(BuildContext context) {
@@ -3277,14 +3389,20 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                         : null);
                 int? openingBalance;
                 int balanceAfterFor(Map<String, dynamic> item) {
-                  final isSenderTransfer = item['type'] == 'transfer' &&
+                  final isSenderTransfer = (item['type'] == 'transfer' || item['type'] == 'agentDebit') &&
                       item['senderUid']?.toString() == FirebaseAuth.instance.currentUser?.uid;
-                  return ((isSenderTransfer ? item['senderAfter'] : item['balanceAfter']) as num?)?.toInt() ?? 0;
+                  final isAgentDebitReceiver = item['type'] == 'agentDebit' &&
+                      item['receiverUid']?.toString() == FirebaseAuth.instance.currentUser?.uid;
+                  return ((isSenderTransfer ? item['senderAfter'] :
+                      (isAgentDebitReceiver ? item['receiverAfter'] : item['balanceAfter'])) as num?)?.toInt() ?? 0;
                 }
                 int balanceBeforeFor(Map<String, dynamic> item) {
-                  final isSenderTransfer = item['type'] == 'transfer' &&
+                  final isSenderTransfer = (item['type'] == 'transfer' || item['type'] == 'agentDebit') &&
                       item['senderUid']?.toString() == FirebaseAuth.instance.currentUser?.uid;
-                  return ((isSenderTransfer ? item['senderBefore'] : item['balanceBefore']) as num?)?.toInt() ??
+                  final isAgentDebitReceiver = item['type'] == 'agentDebit' &&
+                      item['receiverUid']?.toString() == FirebaseAuth.instance.currentUser?.uid;
+                  return ((isSenderTransfer ? item['senderBefore'] :
+                      (isAgentDebitReceiver ? item['receiverBefore'] : item['balanceBefore'])) as num?)?.toInt() ??
                       (balanceAfterFor(item) - signedAmount(item));
                 }
                 // Agent history also includes assigned Users' activity.
@@ -3320,11 +3438,11 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                     ? periodAccountLedger
                     : filtered;
                 final recharge = totalFor(summaryItems, (type) =>
-                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == '3dPayout')
+                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == 'agentDebit' || type == '3dPayout')
                     + summaryItems.where((item) => item['type'] == 'transfer' && item['receiverUid']?.toString() == currentUid)
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final withdraw = totalFor(summaryItems, (type) =>
-                    type == 'debit' || type == 'transferOut')
+                    type == 'debit' || type == 'transferOut' || type == 'ownerDebit')
                     + summaryItems.where((item) => item['type'] == 'transfer' && item['senderUid']?.toString() == currentUid)
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final betPoints = totalFor(summaryItems, (type) =>
@@ -3401,20 +3519,21 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                           final item = filtered[index];
                     final type = item['type']?.toString() ?? '';
                     final amount = (item['amount'] as num?)?.toInt() ?? 0;
-                    final isSenderTransfer = type == 'transfer' &&
+                    final isSenderTransfer = (type == 'transfer' || type == 'agentDebit') &&
                         item['senderUid']?.toString() == currentUid;
-                    final balanceAfter = ((isSenderTransfer
-                        ? item['senderAfter'] : item['balanceAfter']) as num?)?.toInt() ?? 0;
+                    final isAgentDebitReceiver = type == 'agentDebit' && item['receiverUid']?.toString() == currentUid;
+                    final balanceAfter = ((isSenderTransfer ? item['senderAfter'] :
+                        (isAgentDebitReceiver ? item['receiverAfter'] : item['balanceAfter'])) as num?)?.toInt() ?? 0;
                     final date = transactionDate(item);
-                    final outgoing = type == 'transfer'
+                    final outgoing = (type == 'transfer' || type == 'agentDebit')
                         ? item['senderUid']?.toString() == currentUid
                         : isOutgoing(type);
                     final relatedName = item['relatedUserName']?.toString() ??
-                        (type == 'transfer'
+                        ((type == 'transfer' || type == 'agentDebit')
                             ? (isSenderTransfer
                                 ? item['receiverName']?.toString()
                                 : item['senderName']?.toString()) ?? ''
-                            : (type == 'ownerCredit' ? 'Owner' : ''));
+                            : ((type == 'ownerCredit' || type == 'ownerDebit') ? 'Owner' : ''));
                     final activityUserName = item['userName']?.toString().isNotEmpty == true
                         ? item['userName'].toString()
                         : (type == '3dPayout' ? '' : (item['senderName']?.toString() ?? ''));
@@ -3479,6 +3598,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                             if (viewingAgentHistory &&
                                 item['userId']?.toString() != currentUid &&
                                 type != 'transfer' &&
+                                type != 'agentDebit' &&
                                 activityUserName.isNotEmpty)
                               Text(
                                 'User: $activityUserName',

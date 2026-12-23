@@ -4002,9 +4002,6 @@ class ThreeDDemoPage extends StatefulWidget {
 }
 
 class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
-  // Keep local-only 3D wagering paused until its stake and settlement flows
-  // are migrated to the Firestore points ledger.
-  static const bool firestorePointsReady = false;
   final numberController = TextEditingController();
   final amountController = TextEditingController();
   List<Map<String, dynamic>> bets = [];
@@ -4012,7 +4009,8 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   bool saving = false;
   bool settling = false;
 
-  String get storageKey => 'threeDBets_' + (FirebaseAuth.instance.currentUser?.uid ?? 'guest');
+  CollectionReference<Map<String, dynamic>> get betsRef =>
+      FirebaseFirestore.instance.collection('threeDBets');
 
   @override
   void initState() {
@@ -4021,30 +4019,37 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   }
 
   Future<void> loadBets() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(storageKey);
-    if (raw != null) {
-      try {
-        final data = jsonDecode(raw);
-        if (data is List) {
-          bets = data.map((e) => Map<String, dynamic>.from(e)).toList();
-        }
-      } catch (_) {}
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => loading = false);
+      return;
     }
-    if (mounted) setState(() => loading = false);
-  }
-
-  Future<void> saveBets() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(storageKey, jsonEncode(bets));
+    try {
+      final snapshot = await betsRef
+          .where('userId', isEqualTo: user.uid)
+          .orderBy('createdAt', descending: true)
+          .limit(100)
+          .get();
+      bets = snapshot.docs.map((doc) => {
+        ...doc.data(),
+        'id': doc.id,
+        'settled': doc.data()['settled'] == true,
+      }).toList();
+    } catch (e) {
+      debugPrint('3D bets load: $e');
+      if (mounted) showMessage(context, '3D မှတ်တမ်း ဖတ်မရပါ။ Firestore Rules / Index စစ်ဆေးပါ။');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
   }
 
   Future<void> placeBet(Map<String, dynamic> draw) async {
-    if (!firestorePointsReady) {
-      showMessage(context, '3D Demo ကို Firestore Points စနစ်နှင့် ချိတ်ဆက်နေဆဲဖြစ်၍ ယာယီပိတ်ထားပါသည်။');
+    if (saving) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || AppStore.instance.isOwner) {
+      showMessage(context, 'User သို့မဟုတ် Agent အကောင့်ဖြင့် Login ဝင်ပါ။');
       return;
     }
-    if (saving) return;
     final number = numberController.text.trim();
     final amount = int.tryParse(amountController.text.trim());
     if (!RegExp(r'^\d{3}$').hasMatch(number)) {
@@ -4061,81 +4066,216 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       showMessage(context, 'လက်ရှိ 3D ထိုးကြေး လက်ခံနေခြင်း မရှိပါ။');
       return;
     }
-    final used = bets.where((b) =>
-      b['drawId']?.toString() == drawId && b['number']?.toString() == number
-    ).fold<int>(0, (sum, b) => sum + ((b['amount'] as num?)?.toInt() ?? 0));
-    if (used + amount > 5000) {
-      showMessage(context, 'နံပါတ် ' + number + ' အတွက် စုစုပေါင်း 5,000 ထက် မကျော်ရပါ။');
-      return;
-    }
-    if (AppStore.instance.balance < amount) {
-      showMessage(context, 'Demo Points မလုံလောက်ပါ။');
-      return;
-    }
+
     setState(() => saving = true);
-    final oldBalance = AppStore.instance.balance;
-    final newBet = <String, dynamic>{
-      'drawId': drawId,
-      'drawDate': draw['drawDate']?.toString() ?? '',
-      'number': number,
-      'amount': amount,
-      'createdAt': DateTime.now().toIso8601String(),
-      'settled': false,
-      'won': false,
-    };
+    final db = FirebaseFirestore.instance;
+    final accountRef = db.collection('pointsAccounts').doc(user.uid);
+    final drawRef = db.collection('app_config').doc('main');
+    final profileRef = db.collection('userProfiles').doc(user.uid);
     try {
-      bets.add(newBet);
-      await saveBets();
-      AppStore.instance.balance -= amount;
-      await AppStore.instance.save();
+      final profileSnapshot = await profileRef.get();
+      final profile = profileSnapshot.data() ?? {};
+      final assignedAgentId = profile['agentId']?.toString() ?? '';
+      final agentIdAtPlacement = assignedAgentId.isNotEmpty
+          ? assignedAgentId
+          : (AppStore.instance.currentAgent != null ? user.uid : '');
+      final agentNameAtPlacement = assignedAgentId.isNotEmpty
+          ? (profile['agentName']?.toString() ?? '')
+          : (AppStore.instance.currentAgent?['name']?.toString() ?? '');
+      final counterId = user.uid + '_' + drawId + '_' + number;
+      final counterRef = db.collection('threeDUserCounters').doc(counterId);
+      final betRef = betsRef.doc();
+      final txRef = db.collection('pointsTransactions').doc();
+
+      await db.runTransaction((transaction) async {
+        final accountSnapshot = await transaction.get(accountRef);
+        final counterSnapshot = await transaction.get(counterRef);
+        final drawSnapshot = await transaction.get(drawRef);
+        if (!accountSnapshot.exists) {
+          throw StateError('Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပါ။');
+        }
+        final account = accountSnapshot.data()!;
+        final liveConfig = drawSnapshot.data() ?? {};
+        final liveDraw = liveConfig['threeDDraw'] is Map
+            ? Map<String, dynamic>.from(liveConfig['threeDDraw'] as Map)
+            : <String, dynamic>{};
+        if (liveDraw['id']?.toString() != drawId ||
+            liveDraw['isOpen'] != true ||
+            (liveDraw['winningNumber']?.toString() ?? '').isNotEmpty) {
+          throw StateError('Draw ပိတ်သွားပါပြီ။ ပြန်စစ်ဆေးပါ။');
+        }
+        final before = (account['balance'] as num?)?.toDouble() ?? 0;
+        if (before < amount) throw StateError('Demo Points မလုံလောက်ပါ။');
+        final previousStake = counterSnapshot.exists
+            ? ((counterSnapshot.data()?['totalStake'] as num?)?.toInt() ?? 0)
+            : 0;
+        if (previousStake + amount > 5000) {
+          throw StateError('ရွေးထားသောနံပါတ်အတွက် တစ်ဦးလျှင် စုစုပေါင်း 5,000 ထက် မကျော်ရပါ။');
+        }
+        final after = before - amount;
+        transaction.update(accountRef, {
+          'balance': after,
+          'updatedAt': FieldValue.serverTimestamp(),
+          'lastTransactionId': txRef.id,
+        });
+        transaction.set(counterRef, {
+          'uid': user.uid,
+          'userId': user.uid,
+          'drawId': drawId,
+          'number': number,
+          'totalStake': previousStake + amount,
+          'lastBetId': betRef.id,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        transaction.set(betRef, {
+          'userId': user.uid,
+          'agentIdAtPlacement': agentIdAtPlacement,
+          'agentNameAtPlacement': agentNameAtPlacement,
+          'drawId': drawId,
+          'drawDate': liveDraw['drawDate']?.toString() ?? '',
+          'number': number,
+          'amount': amount,
+          'settled': false,
+          'won': false,
+          'payout': 0,
+          'counterId': counterId,
+          'pointsTransactionId': txRef.id,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        transaction.set(txRef, {
+          'type': '3dBet',
+          'actorUid': user.uid,
+          'senderUid': user.uid,
+          'receiverUid': '',
+          'senderName': profile['displayName']?.toString()
+              ?? AppStore.instance.currentAgent?['name']?.toString()
+              ?? 'Account',
+          'receiverName': '',
+          'userId': user.uid,
+          'agentId': agentIdAtPlacement,
+          'amount': amount,
+          'senderBefore': before,
+          'senderAfter': after,
+          'receiverBefore': 0,
+          'receiverAfter': 0,
+          'balanceBefore': before,
+          'balanceAfter': after,
+          'drawId': drawId,
+          'threeDBetId': betRef.id,
+          'number': number,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      });
       numberController.clear();
       amountController.clear();
+      await AppStore.instance.loadPointsAccount();
+      await loadBets();
       if (mounted) showMessage(context, '3D Demo ထိုးကြေး လက်ခံပြီးပါပြီ။');
     } catch (e) {
-      AppStore.instance.balance = oldBalance;
-      // Remove only the bet created by this attempt. Other earlier bets may
-      // have the same draw, number and amount and must remain in the history.
-      bets.remove(newBet);
-      try {
-        await AppStore.instance.save();
-        await saveBets();
-      } catch (rollbackError) {
-        debugPrint('3D bet rollback: $rollbackError');
-      }
-      if (mounted) showMessage(context, 'ထိုးကြေးသိမ်းမရပါ: ' + e.toString());
+      debugPrint('3D bet transaction: $e');
+      if (mounted) showMessage(context, e is StateError
+          ? e.message
+          : 'ထိုးကြေးသိမ်းမရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။');
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
 
   Future<void> settle(Map<String, dynamic> draw) async {
-    if (!firestorePointsReady) return;
-    final id = draw['id']?.toString() ?? '';
+    final user = FirebaseAuth.instance.currentUser;
+    final drawId = draw['id']?.toString() ?? '';
     final winner = draw['winningNumber']?.toString() ?? '';
-    if (id.isEmpty || !RegExp(r'^\d{3}$').hasMatch(winner) || settling) return;
-    final pending = bets.where((b) => b['drawId'] == id && b['settled'] != true).toList();
-    if (pending.isEmpty) return;
+    if (user == null || drawId.isEmpty ||
+        !RegExp(r'^\d{3}$').hasMatch(winner) || settling) return;
+
     settling = true;
-    var payout = 0;
-    for (final bet in pending) {
-      final amount = (bet['amount'] as num?)?.toInt() ?? 0;
-      final won = bet['number']?.toString() == winner;
-      if (won) payout += amount * 550;
-      bet['settled'] = true;
-      bet['won'] = won;
-      bet['winningNumber'] = winner;
-      bet['payout'] = won ? amount * 550 : 0;
+    var totalPayout = 0;
+    try {
+      final pending = await betsRef
+          .where('userId', isEqualTo: user.uid)
+          .where('drawId', isEqualTo: drawId)
+          .where('settled', isEqualTo: false)
+          .get();
+      for (final betDoc in pending.docs) {
+        final db = FirebaseFirestore.instance;
+        final betRef = betDoc.reference;
+        final accountRef = db.collection('pointsAccounts').doc(user.uid);
+        final drawRef = db.collection('app_config').doc('main');
+        final txRef = db.collection('pointsTransactions').doc();
+        var credited = 0;
+        await db.runTransaction((transaction) async {
+          final betSnapshot = await transaction.get(betRef);
+          final accountSnapshot = await transaction.get(accountRef);
+          final drawSnapshot = await transaction.get(drawRef);
+          if (!betSnapshot.exists || !accountSnapshot.exists) return;
+          final bet = betSnapshot.data()!;
+          if (bet['settled'] == true) return;
+          final config = drawSnapshot.data() ?? {};
+          final liveDraw = config['threeDDraw'] is Map
+              ? Map<String, dynamic>.from(config['threeDDraw'] as Map)
+              : <String, dynamic>{};
+          if (liveDraw['id']?.toString() != drawId ||
+              liveDraw['isOpen'] == true ||
+              liveDraw['winningNumber']?.toString() != winner) {
+            throw StateError('Owner ထုတ်ပြန်ထားသော Draw Result နှင့် မကိုက်ညီပါ။');
+          }
+          final stake = (bet['amount'] as num?)?.toInt() ?? 0;
+          final won = bet['number']?.toString() == winner;
+          final payout = won ? stake * 550 : 0;
+          final account = accountSnapshot.data()!;
+          final before = (account['balance'] as num?)?.toDouble() ?? 0;
+          final after = before + payout;
+          transaction.update(betRef, {
+            'settled': true,
+            'won': won,
+            'winningNumber': winner,
+            'payout': payout,
+            'settledAt': FieldValue.serverTimestamp(),
+            if (payout > 0) 'settlementTransactionId': txRef.id,
+          });
+          if (payout > 0) {
+            transaction.update(accountRef, {
+              'balance': after,
+              'updatedAt': FieldValue.serverTimestamp(),
+              'lastTransactionId': txRef.id,
+            });
+            transaction.set(txRef, {
+              'type': '3dPayout',
+              'actorUid': user.uid,
+              'senderUid': '',
+              'receiverUid': user.uid,
+              'senderName': '3D Demo',
+              'receiverName': 'Account',
+              'userId': user.uid,
+              'agentId': bet['agentIdAtPlacement']?.toString() ?? '',
+              'amount': payout,
+              'senderBefore': 0,
+              'senderAfter': 0,
+              'receiverBefore': before,
+              'receiverAfter': after,
+              'balanceBefore': before,
+              'balanceAfter': after,
+              'drawId': drawId,
+              'threeDBetId': betRef.id,
+              'number': bet['number']?.toString() ?? '',
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+          }
+          credited = payout;
+        });
+        totalPayout += credited;
+      }
+      await AppStore.instance.loadPointsAccount();
+      await loadBets();
+      if (mounted && totalPayout > 0) {
+        showMessage(context, 'အနိုင်ရ Demo Points ' + totalPayout.toString() + ' ပြန်ပေးပြီးပါပြီ။');
+      }
+    } catch (e) {
+      debugPrint('3D settlement: $e');
+      if (mounted) showMessage(context, '3D ဆုကြေးရှင်းတမ်း မပြီးသေးပါ။ နောက်တစ်ကြိမ် ပြန်စမ်းပါ။');
+    } finally {
+      settling = false;
     }
-    if (payout > 0) {
-      AppStore.instance.balance += payout;
-      await AppStore.instance.save();
-    }
-    await saveBets();
-    if (mounted) {
-      setState(() {});
-      if (payout > 0) showMessage(context, 'အနိုင်ရ Demo Points ' + payout.toString() + ' ပြန်ပေးပြီးပါပြီ။');
-    }
-    settling = false;
   }
 
   @override
@@ -4147,7 +4287,8 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (FirebaseAuth.instance.currentUser == null) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
       return const Scaffold(body: Center(child: Text('အရင် Login ဝင်ပါ။')));
     }
     return Scaffold(
@@ -4159,7 +4300,8 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           final draw = config['threeDDraw'] is Map
             ? Map<String, dynamic>.from(config['threeDDraw'] as Map)
             : <String, dynamic>{};
-          if (draw.isNotEmpty) {
+          if (draw.isNotEmpty &&
+              (draw['winningNumber']?.toString() ?? '').isNotEmpty) {
             WidgetsBinding.instance.addPostFrameCallback((_) => settle(draw));
           }
           final isOpen = draw['isOpen'] == true &&
@@ -4181,8 +4323,13 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                     children: [
                       const Text('လက်ကျန် Demo Points', style: TextStyle(color: pale)),
                       const SizedBox(height: 5),
-                      Text(AppStore.instance.balance.toStringAsFixed(0),
-                        style: const TextStyle(color: green, fontSize: 26, fontWeight: FontWeight.bold)),
+                      AnimatedBuilder(
+                        animation: AppStore.instance,
+                        builder: (context, _) => Text(
+                          AppStore.instance.balance.toStringAsFixed(0),
+                          style: const TextStyle(color: green, fontSize: 26, fontWeight: FontWeight.bold),
+                        ),
+                      ),
                       const SizedBox(height: 10),
                       Text('Draw ရက်စွဲ: ' + (draw['drawDate']?.toString() ?? 'မရှိသေးပါ'),
                         style: const TextStyle(color: pale)),
@@ -4220,7 +4367,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                 style: TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold)),
               if (loading) const Center(child: CircularProgressIndicator())
               else if (bets.isEmpty) const Text('မှတ်တမ်း မရှိသေးပါ။', style: TextStyle(color: pale))
-              else ...bets.reversed.take(30).map((bet) {
+              else ...bets.take(30).map((bet) {
                 final won = bet['won'] == true;
                 return Card(color: panel, child: ListTile(
                   title: Text(bet['number'].toString() + ' • ' + bet['amount'].toString() + ' pts',
@@ -4233,7 +4380,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                 ));
               }),
               const SizedBox(height: 12),
-              const Text('Demo Points သီးသန့်ဖြစ်ပြီး ထိုးကြေးနှင့် လက်ကျန်ကို ဤစက်တွင်သာ သိမ်းဆည်းထားပါသည်။',
+              const Text('Demo Points သီးသန့်ဖြစ်ပြီး ထိုးကြေး၊ ဆုကြေးနှင့် မှတ်တမ်းများကို Firestore တွင် သိမ်းဆည်းထားပါသည်။',
                 style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
             ],
           );
@@ -4242,7 +4389,6 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     );
   }
 }
-
 class ThreeDDrawManagementPage extends StatefulWidget {
   const ThreeDDrawManagementPage({super.key});
   @override

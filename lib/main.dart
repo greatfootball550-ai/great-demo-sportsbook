@@ -3174,6 +3174,8 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
       case 'transfer': return 'Points Transfer';
       case 'ownerCredit': return 'Owner Points Credit';
       case 'bet': return 'Bet Points';
+      case '3dBet': return '3D Bet Points';
+      case '3dPayout': return '3D Win Points';
       case 'win': return 'Win Points';
       case 'loss': return 'Loss Points';
       case 'refund': return 'Refund';
@@ -3182,7 +3184,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
   }
 
   bool isOutgoing(String type) =>
-      type == 'debit' || type == 'transferOut' || type == 'bet' || type == 'loss';
+      type == 'debit' || type == 'transferOut' || type == 'bet' || type == '3dBet' || type == 'loss';
 
   @override
   Widget build(BuildContext context) {
@@ -3283,7 +3285,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                 }
                 final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
                 final recharge = totalFor(filtered, (type) =>
-                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit')
+                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == '3dPayout')
                     + filtered.where((item) => item['type'] == 'transfer' && item['receiverUid']?.toString() == currentUid)
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final withdraw = totalFor(filtered, (type) =>
@@ -3291,7 +3293,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                     + filtered.where((item) => item['type'] == 'transfer' && item['senderUid']?.toString() == currentUid)
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final betPoints = totalFor(filtered, (type) =>
-                    type == 'bet');
+                    type == 'bet' || type == '3dBet');
                 final closingBalance = AppStore.instance.isOwner
                     ? null
                     : AppStore.instance.balance.round();

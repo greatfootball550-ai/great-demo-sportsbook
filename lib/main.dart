@@ -2256,6 +2256,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
     final name = TextEditingController();
     final phone = TextEditingController();
     final password = TextEditingController();
+    final minLimit = TextEditingController(text: '0');
     final maxLimit = TextEditingController(text: '100000');
 
     final result = await showDialog<bool>(
@@ -2300,6 +2301,16 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
               ),
               const SizedBox(height: 10),
               TextField(
+                controller: minLimit,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Agent Minimum Limit',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
                 controller: maxLimit,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
@@ -2332,6 +2343,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
       name.dispose();
       phone.dispose();
       password.dispose();
+      minLimit.dispose();
       maxLimit.dispose();
       return;
     }
@@ -2339,11 +2351,13 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
     final agentName = name.text.trim();
     final number = normalizePhone(phone.text);
     final pass = password.text;
+    final minimum = double.tryParse(minLimit.text.trim()) ?? -1;
     final limit = double.tryParse(maxLimit.text.trim()) ?? 0;
 
     name.dispose();
     phone.dispose();
     password.dispose();
+    minLimit.dispose();
     maxLimit.dispose();
 
     if (agentName.isEmpty) {
@@ -2358,8 +2372,8 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
       showMessage(context, 'Password အနည်းဆုံး ၆ လုံး ထည့်ပါ။');
       return;
     }
-    if (limit <= 0) {
-      showMessage(context, 'Maximum Limit မှန်ကန်စွာ ထည့်ပါ။');
+    if (minimum < 0 || limit <= 0 || minimum > limit) {
+      showMessage(context, 'Minimum / Maximum Limit တန်ဖိုး မှန်ကန်စွာ ထည့်ပါ။');
       return;
     }
 
@@ -2389,14 +2403,14 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
       );
 
       final usedCodes = AppStore.instance.agents
-        .map((a) => a['agentCode']?.toString())
-        .whereType<String>()
-        .toSet();
-    final random = Random.secure();
-    String agentCode;
-    do {
-      agentCode = (100000 + random.nextInt(900000)).toString();
-    } while (usedCodes.contains(agentCode));
+          .map((a) => a['agentCode']?.toString())
+          .whereType<String>()
+          .toSet();
+      final random = Random.secure();
+      String agentCode;
+      do {
+        agentCode = (100000 + random.nextInt(900000)).toString();
+      } while (usedCodes.contains(agentCode));
 
       final agent = <String, dynamic>{
         'uid': credential.user!.uid,
@@ -2404,7 +2418,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
         'name': agentName,
         'phone': number,
         'email': email,
-        'minLimit': 0,
+        'minLimit': minimum,
         'maxLimit': limit,
         'active': true,
         'createdAt': DateTime.now().toIso8601String(),

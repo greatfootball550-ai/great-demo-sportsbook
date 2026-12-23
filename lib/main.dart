@@ -3193,17 +3193,24 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                         ? DateTime(now.year, now.month, 1)
                         : null);
                 int? openingBalance;
+                int balanceAfterFor(Map<String, dynamic> item) {
+                  final isSenderTransfer = item['type'] == 'transfer' &&
+                      item['senderUid']?.toString() == FirebaseAuth.instance.currentUser?.uid;
+                  return ((isSenderTransfer ? item['senderAfter'] : item['balanceAfter']) as num?)?.toInt() ?? 0;
+                }
+                int balanceBeforeFor(Map<String, dynamic> item) {
+                  final isSenderTransfer = item['type'] == 'transfer' &&
+                      item['senderUid']?.toString() == FirebaseAuth.instance.currentUser?.uid;
+                  return ((isSenderTransfer ? item['senderBefore'] : item['balanceBefore']) as num?)?.toInt() ??
+                      (balanceAfterFor(item) - signedAmount(item));
+                }
                 if (periodStart != null) {
                   final prior = all.where((item) =>
                     transactionDate(item).isBefore(periodStart)).toList()
                     ..sort((a, b) => transactionDate(b).compareTo(transactionDate(a)));
-                  if (prior.isNotEmpty) {
-                    openingBalance = (prior.first['balanceAfter'] as num?)?.toInt();
-                  }
+                  if (prior.isNotEmpty) openingBalance = balanceAfterFor(prior.first);
                 } else if (chronological.isNotEmpty) {
-                  openingBalance = (chronological.first['balanceBefore'] as num?)?.toInt() ??
-                      (((chronological.first['balanceAfter'] as num?)?.toInt() ?? 0) -
-                          signedAmount(chronological.first));
+                  openingBalance = balanceBeforeFor(chronological.first);
                 }
                 final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
                 final recharge = totalFor(filtered, (type) =>
@@ -3275,14 +3282,20 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                           final item = filtered[index];
                     final type = item['type']?.toString() ?? '';
                     final amount = (item['amount'] as num?)?.toInt() ?? 0;
-                    final balanceAfter =
-                        (item['balanceAfter'] as num?)?.toInt() ?? 0;
+                    final isSenderTransfer = type == 'transfer' &&
+                        item['senderUid']?.toString() == currentUid;
+                    final balanceAfter = ((isSenderTransfer
+                        ? item['senderAfter'] : item['balanceAfter']) as num?)?.toInt() ?? 0;
                     final date = transactionDate(item);
                     final outgoing = type == 'transfer'
                         ? item['senderUid']?.toString() == currentUid
                         : isOutgoing(type);
-                    final relatedName =
-                        item['relatedUserName']?.toString() ?? '';
+                    final relatedName = item['relatedUserName']?.toString() ??
+                        (type == 'transfer'
+                            ? (isSenderTransfer
+                                ? item['receiverName']?.toString()
+                                : item['senderName']?.toString()) ?? ''
+                            : (type == 'ownerCredit' ? 'Owner' : ''));
 
                     return Card(
                       color: panel,

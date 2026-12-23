@@ -467,12 +467,18 @@ class AppStore extends ChangeNotifier {
         final profile = profileSnapshot.data();
         final assignedAgentId = profile?['agentId']?.toString() ?? '';
         if (assignedAgentId.isNotEmpty) {
-          final agentSnapshot = await FirebaseFirestore.instance
-              .collection('agents')
-              .doc(assignedAgentId)
-              .get();
-          final linkedAgent = agentSnapshot.data();
-          if (!agentSnapshot.exists || linkedAgent?['active'] != true) {
+          final assignedAgentCode = profile?['agentCode']?.toString() ?? '';
+          final agentCodeSnapshot = assignedAgentCode.isEmpty
+              ? null
+              : await FirebaseFirestore.instance
+                  .collection('agentCodes')
+                  .doc(assignedAgentCode)
+                  .get();
+          final linkedAgentCode = agentCodeSnapshot?.data();
+          if (agentCodeSnapshot == null ||
+              !agentCodeSnapshot.exists ||
+              linkedAgentCode?['uid'] != assignedAgentId ||
+              linkedAgentCode?['active'] != true) {
             lastBetError = 'ချိတ်ဆက်ထားသော Agent သည် Active မဖြစ်တော့ပါ။';
             return false;
           }

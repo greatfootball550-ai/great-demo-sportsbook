@@ -3887,6 +3887,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
   String period = 'Today';
   double? firestoreClosingBalance;
   bool viewingAgentHistory = false;
+  String? selectedAgentHistoryUid;
   late Future<List<Map<String, dynamic>>> transactionsFuture;
 
   @override
@@ -4053,6 +4054,19 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
               ),
             ),
           ),
+          if (AppStore.instance.isOwner)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: DropdownButtonFormField<String>(
+                value: selectedAgentHistoryUid,
+                decoration: const InputDecoration(labelText: 'Agent တစ်ဦးချင်း စာရင်း', filled: true, fillColor: panel),
+                items: [
+                  const DropdownMenuItem<String>(value: '', child: Text('Agent အားလုံး')),
+                  ...AppStore.instance.agents.map((agent) => DropdownMenuItem<String>(value: agent['uid']?.toString(), child: Text(agent['name']?.toString() ?? 'Agent'))),
+                ],
+                onChanged: (value) => setState(() => selectedAgentHistoryUid = value),
+              ),
+            ),
           Expanded(
             child: FutureBuilder<List<Map<String, dynamic>>>(
               future: transactionsFuture,
@@ -4076,7 +4090,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                 }
 
                 final all = snapshot.data ?? [];
-                final filtered = all.where(matchesPeriod).toList();
+                final filtered = all.where(matchesPeriod).where((item) => !AppStore.instance.isOwner || selectedAgentHistoryUid == null || selectedAgentHistoryUid!.isEmpty || item['receiverUid']?.toString() == selectedAgentHistoryUid).toList();
                 final chronological = [...filtered]
                   ..sort((a, b) => transactionDate(a).compareTo(transactionDate(b)));
                 final now = DateTime.now();

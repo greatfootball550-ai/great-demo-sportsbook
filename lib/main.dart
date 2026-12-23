@@ -6595,7 +6595,6 @@ class _CompetitionManagementPageState
     );
   }
 }
-).hasMatch(bet) || !RegExp(r'^\d{3}
     final parts = value.trim().split(' ');
     final hm = parts[0].split(':');
     var hour = int.parse(hm[0]);

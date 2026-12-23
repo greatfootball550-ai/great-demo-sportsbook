@@ -33,7 +33,7 @@ service cloud.firestore {
       allow create, update, delete: if isOwner();
     }
 
-    // Six-digit code lookup exposes only the Agent UID, display name and active flag.
+    // Six-digit code lookup exposes Agent UID, display name, limit ceiling and active flag only.
     // Any signed-in user may resolve a code, but cannot enumerate this collection.
     match /agentCodes/{code} {
       allow get: if signedIn();

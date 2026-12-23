@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -161,23 +162,41 @@ class AppStore extends ChangeNotifier {
   bool isTopFive(String name) => rankOf(name) <= 5;
 
   bool pointsAccountLoaded = false;
-  bool pointsAccountListening = false;
+  String? pointsAccountListeningUid;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+      pointsAccountSubscription;
   String? pointsAccountError;
 
   Future<void> loadPointsAccount() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     try {
+      if (pointsAccountListeningUid != user.uid) {
+        await pointsAccountSubscription?.cancel();
+        pointsAccountSubscription = null;
+        pointsAccountListeningUid = user.uid;
+        pointsAccountLoaded = false;
+        balance = 0;
+        pointsAccountError = null;
+        notifyListeners();
+      }
+
       if (isOwner) {
+        await pointsAccountSubscription?.cancel();
+        pointsAccountSubscription = null;
         balance = 0;
         pointsAccountLoaded = true;
         pointsAccountError = null;
         notifyListeners();
         return;
       }
+
       final accountRef = FirebaseFirestore.instance
           .collection('pointsAccounts').doc(user.uid);
       final snapshot = await accountRef.get();
+      if (FirebaseAuth.instance.currentUser?.uid != user.uid ||
+          pointsAccountListeningUid != user.uid) return;
+
       balance = snapshot.exists
           ? ((snapshot.data()?['balance'] as num?)?.toDouble() ?? 0)
           : 0;
@@ -185,9 +204,11 @@ class AppStore extends ChangeNotifier {
       pointsAccountError = snapshot.exists
           ? null
           : 'Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပြီးမှ အသုံးပြုနိုင်ပါသည်။';
-      if (!pointsAccountListening) {
-        pointsAccountListening = true;
-        accountRef.snapshots().listen((liveSnapshot) {
+
+      if (pointsAccountSubscription == null) {
+        pointsAccountSubscription = accountRef.snapshots().listen((liveSnapshot) {
+          if (FirebaseAuth.instance.currentUser?.uid != user.uid ||
+              pointsAccountListeningUid != user.uid) return;
           balance = liveSnapshot.exists
               ? ((liveSnapshot.data()?['balance'] as num?)?.toDouble() ?? 0)
               : 0;
@@ -197,6 +218,8 @@ class AppStore extends ChangeNotifier {
           pointsAccountLoaded = true;
           notifyListeners();
         }, onError: (Object error) {
+          if (FirebaseAuth.instance.currentUser?.uid != user.uid ||
+              pointsAccountListeningUid != user.uid) return;
           pointsAccountError = 'Demo Points လက်ကျန် Update မရပါ။';
           debugPrint('Points account listener: $error');
           notifyListeners();
@@ -204,10 +227,12 @@ class AppStore extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      pointsAccountLoaded = false;
-      pointsAccountError = 'Demo Points လက်ကျန် ဖတ်မရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။';
-      debugPrint('Points account load: $e');
-      notifyListeners();
+      if (FirebaseAuth.instance.currentUser?.uid == user.uid) {
+        pointsAccountLoaded = false;
+        pointsAccountError = 'Demo Points လက်ကျန် ဖတ်မရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။';
+        debugPrint('Points account load: $e');
+        notifyListeners();
+      }
       rethrow;
     }
   }

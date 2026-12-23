@@ -57,7 +57,18 @@ service cloud.firestore {
           'agentName', 'agentCode', 'isActive', 'is3DEnabled',
           'createdAt', 'updatedAt'
         ])
-        && request.resource.data.isActive == true;
+        && request.resource.data.isActive == true
+        && (
+          request.resource.data.agentCode == null
+          ? request.resource.data.agentId == null
+          : (
+            exists(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode))
+            && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.uid
+              == request.resource.data.agentId
+            && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.active
+              == true
+          )
+        );
 
       allow update: if isOwner()
         || (
@@ -67,7 +78,8 @@ service cloud.firestore {
             .hasOnly(['displayName', 'agentId', 'agentName', 'agentCode', 'updatedAt'])
           && (
             request.resource.data.agentCode == null
-            || (
+            ? request.resource.data.agentId == null
+            : (
               exists(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode))
               && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.uid
                 == request.resource.data.agentId

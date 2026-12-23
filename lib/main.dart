@@ -582,6 +582,7 @@ class AppStore extends ChangeNotifier {
     }).toList();
     final record = <String, dynamic>{
       'userId': signedInUser.uid,
+      'userName': accountDisplayName,
       'betType': slipType, 'type': slipType, 'stake': stake,
       'agentIdAtPlacement': agentIdAtPlacement,
       'agentNameAtPlacement': agentNameAtPlacement,

@@ -429,6 +429,7 @@ class AppStore extends ChangeNotifier {
             'minLimit': agent['minLimit'] ?? 0,
             'maxLimit': agent['maxLimit'] ?? 0,
             'active': agent['active'] != false,
+            'bettingEnabled': agent['bettingEnabled'] != false,
           });
           codeUpdates++;
         }
@@ -482,6 +483,7 @@ class AppStore extends ChangeNotifier {
         'minLimit': agent['minLimit'] ?? 0,
         'maxLimit': agent['maxLimit'] ?? 0,
         'active': agent['active'] != false,
+        'bettingEnabled': agent['bettingEnabled'] != false,
       });
     }
 

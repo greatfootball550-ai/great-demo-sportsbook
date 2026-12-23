@@ -446,7 +446,18 @@ class AppStore extends ChangeNotifier {
             .doc(signedInUser.uid)
             .get();
         final profile = profileSnapshot.data();
-        agentIdAtPlacement = profile?['agentId']?.toString() ?? '';
+        final assignedAgentId = profile?['agentId']?.toString() ?? '';
+        if (assignedAgentId.isNotEmpty) {
+          final minLimit = (profile?['minBetLimit'] as num?)?.toDouble() ?? 0;
+          final maxLimit = (profile?['maxBetLimit'] as num?)?.toDouble() ?? 0;
+          if (maxLimit <= 0 || stake < minLimit || stake > maxLimit) {
+            lastBetError = maxLimit <= 0
+                ? 'Agent မှ User Bet Limit မသတ်မှတ်ရသေးပါ။'
+                : 'User Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
+            return false;
+          }
+        }
+        agentIdAtPlacement = assignedAgentId;
         agentNameAtPlacement = profile?['agentName']?.toString() ?? '';
       } catch (e) {
         debugPrint('Bet Agent attribution read: $e');
@@ -674,6 +685,8 @@ class _UserLoginPageState extends State<UserLoginPage> {
             'agentId': assignedAgentId,
             'agentName': assignedAgentName,
             'agentCode': assignedAgentCode,
+            'minBetLimit': 0,
+            'maxBetLimit': 0,
             'isActive': true,
             'is3DEnabled': true,
             'createdAt': now,
@@ -2090,6 +2103,19 @@ class AccountPage extends StatelessWidget {
           },
         ),
         _accountItem(
+          Icons.groups_outlined,
+          'My Users',
+          'Manage users and their betting limits',
+          () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const UserManagementPage(),
+              ),
+            );
+          },
+        ),
+        _accountItem(
           Icons.language,
           'Language',
           AppStore.instance.english ? 'English' : 'မြန်မာ',
@@ -2153,6 +2179,293 @@ class AccountPage extends StatelessWidget {
     ),
     onTap: tap,
   );
+}
+
+// USER MANAGEMENT / AGENT-ASSIGNED USER BET LIMITS
+class UserManagementPage extends StatefulWidget {
+  const UserManagementPage({super.key});
+
+  @override
+  State<UserManagementPage> createState() => _UserManagementPageState();
+}
+
+class _UserManagementPageState extends State<UserManagementPage> {
+  bool saving = false;
+
+  Future<void> editUserLimits(
+    Map<String, dynamic> user,
+    Map<String, dynamic> agent,
+  ) async {
+    final minController = TextEditingController(
+      text: (user['minBetLimit'] ?? agent['minLimit'] ?? 0).toString(),
+    );
+    final maxController = TextEditingController(
+      text: (user['maxBetLimit'] ?? agent['maxLimit'] ?? 0).toString(),
+    );
+    final agentMin = (agent['minLimit'] as num?)?.toDouble() ?? 0;
+    final agentMax = (agent['maxLimit'] as num?)?.toDouble() ?? 0;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text(
+          'USER BET LIMIT',
+          style: TextStyle(color: green),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                user['displayName']?.toString() ?? 'User',
+                style: const TextStyle(
+                  color: pale,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Agent ခွင့်ပြုထားသော Range: $agentMin - $agentMax',
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: minController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'User Minimum Bet',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: maxController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'User Maximum Bet',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: green,
+              foregroundColor: navy,
+            ),
+            child: const Text('SAVE LIMIT'),
+          ),
+        ],
+      ),
+    );
+
+    if (result == true) {
+      final minimum = double.tryParse(minController.text.trim());
+      final maximum = double.tryParse(maxController.text.trim());
+      if (minimum == null ||
+          maximum == null ||
+          minimum < agentMin ||
+          maximum > agentMax ||
+          minimum > maximum ||
+          maximum <= 0) {
+        showMessage(
+          context,
+          'User Limit သည် Agent ခွင့်ပြုထားသော $agentMin မှ $agentMax အတွင်း ဖြစ်ရပါမည်။',
+        );
+      } else {
+        setState(() => saving = true);
+        try {
+          await FirebaseFirestore.instance
+              .collection('userProfiles')
+              .doc(user['uid'].toString())
+              .update({
+            'minBetLimit': minimum,
+            'maxBetLimit': maximum,
+            'updatedAt': DateTime.now().toUtc().toIso8601String(),
+          });
+          if (mounted) {
+            showMessage(context, 'User Bet Limit သိမ်းပြီးပါပြီ။');
+          }
+        } catch (e) {
+          if (mounted) showMessage(context, 'Limit သိမ်းမရပါ: $e');
+        } finally {
+          if (mounted) setState(() => saving = false);
+        }
+      }
+    }
+
+    minController.dispose();
+    maxController.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    final store = AppStore.instance;
+    final owner = store.isOwner;
+    final agent = store.currentAgent;
+
+    if (user == null || (!owner && agent == null)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('User Management')),
+        body: const Center(
+          child: Text(
+            'Active Agent သာ User Management ကို အသုံးပြုနိုင်ပါသည်။',
+            style: TextStyle(color: pale),
+          ),
+        ),
+      );
+    }
+
+    final query = owner
+        ? FirebaseFirestore.instance.collection('userProfiles')
+        : FirebaseFirestore.instance
+            .collection('userProfiles')
+            .where('agentId', isEqualTo: user.uid);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('User Management')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: query.snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'User စာရင်း ဖတ်မရပါ။ Firestore Rules ကို စစ်ဆေးပါ။\n${snapshot.error}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.orangeAccent),
+                ),
+              ),
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Center(
+              child: CircularProgressIndicator(color: green),
+            );
+          }
+
+          final docs = snapshot.data!.docs.where((doc) {
+            final data = doc.data();
+            return data['role'] == 'user' &&
+                (owner || data['agentId'] == user.uid);
+          }).toList();
+
+          if (docs.isEmpty) {
+            return const Center(
+              child: Text(
+                'သက်ဆိုင်ရာ User မရှိသေးပါ။ User များကို Agent Code ဖြင့် ချိတ်ဆက်နိုင်ပါသည်။',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white60),
+              ),
+            );
+          }
+
+          return ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              if (!owner && agent != null)
+                Card(
+                  color: panel,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      'သင့် Agent Limit: ${agent['minLimit'] ?? 0} - ${agent['maxLimit'] ?? 0}',
+                      style: const TextStyle(
+                        color: green,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              Card(
+                color: panel,
+                child: ListTile(
+                  title: const Text(
+                    'TOTAL USERS',
+                    style: TextStyle(color: Colors.white60, fontSize: 11),
+                  ),
+                  subtitle: Text(
+                    '${docs.length}',
+                    style: const TextStyle(
+                      color: green,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+              ...docs.map((doc) {
+                final data = doc.data();
+                final minimum = data['minBetLimit'] ?? 0;
+                final maximum = data['maxBetLimit'] ?? 0;
+                final active = data['isActive'] != false;
+                return Card(
+                  color: panel,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: navy,
+                      child: const Icon(Icons.person, color: green),
+                    ),
+                    title: Text(
+                      data['displayName']?.toString() ?? 'User',
+                      style: const TextStyle(color: pale),
+                    ),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Text(
+                        '${data['phone'] ?? ''}\nBet Limit: $minimum - $maximum\n${active ? 'ACTIVE' : 'INACTIVE'}',
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                    isThreeLine: true,
+                    trailing: !owner
+                        ? IconButton(
+                            onPressed: saving
+                                ? null
+                                : () => editUserLimits(data, agent!),
+                            icon: const Icon(Icons.tune, color: green),
+                            tooltip: 'Set User Limits',
+                          )
+                        : const Icon(Icons.visibility_outlined, color: green),
+                    onTap: !owner && !saving
+                        ? () => editUserLimits(data, agent!)
+                        : null,
+                  ),
+                );
+              }),
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Agent သည် Owner သတ်မှတ်ထားသော Min/Max Range အတွင်း၌သာ User Limit သတ်မှတ်နိုင်ပါသည်။',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 // HISTORY
@@ -2638,8 +2951,19 @@ class _AdminPageState extends State<AdminPage> {
             );
           },
         ),
-        for (final title in [
+        _adminTile(
           'User Management',
+          Icons.people_outline,
+          () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const UserManagementPage(),
+              ),
+            );
+          },
+        ),
+        for (final title in [
           'Limit Settings',
           'Demo Points Management',
           '3D Draw Management',

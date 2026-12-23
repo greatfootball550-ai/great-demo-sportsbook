@@ -146,6 +146,7 @@ service cloud.firestore {
         || (
           isAgent()
           && resource.data.agentId == request.auth.uid
+          && resource.data.get('ownerBanned', false) == false
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['minBetLimit', 'maxBetLimit', 'updatedAt'])
           && request.resource.data.minBetLimit is number
@@ -160,6 +161,7 @@ service cloud.firestore {
         )
         || (
           isAgent() && resource.data.agentId == request.auth.uid
+          && resource.data.get('ownerBanned', false) == false
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bettingEnabled', 'updatedAt'])
           && request.resource.data.bettingEnabled is bool
         );
@@ -262,6 +264,7 @@ service cloud.firestore {
         && request.resource.data.balance > 0
         && exists(/databases/$(database)/documents/userProfiles/$(accountUid))
         && get(/databases/$(database)/documents/userProfiles/$(accountUid)).data.agentId == request.auth.uid
+        && get(/databases/$(database)/documents/userProfiles/$(accountUid)).data.get('ownerBanned', false) == false
         && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == 'transfer'
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverUid == accountUid
@@ -470,6 +473,7 @@ service cloud.firestore {
         && request.resource.data.receiverAfter == request.resource.data.receiverBefore + request.resource.data.amount
         && exists(/databases/$(database)/documents/userProfiles/$(request.resource.data.senderUid))
         && get(/databases/$(database)/documents/userProfiles/$(request.resource.data.senderUid)).data.agentId == request.auth.uid
+        && get(/databases/$(database)/documents/userProfiles/$(request.resource.data.senderUid)).data.get('ownerBanned', false) == false
         && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.senderUid))
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.senderUid)).data.balance == request.resource.data.senderAfter
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.senderUid)).data.lastTransactionId == transactionId
@@ -490,6 +494,7 @@ service cloud.firestore {
         && request.resource.data.receiverAfter == request.resource.data.receiverBefore + request.resource.data.amount
         && exists(/databases/$(database)/documents/userProfiles/$(request.resource.data.receiverUid))
         && get(/databases/$(database)/documents/userProfiles/$(request.resource.data.receiverUid)).data.agentId == request.auth.uid
+        && get(/databases/$(database)/documents/userProfiles/$(request.resource.data.receiverUid)).data.get('ownerBanned', false) == false
         && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.senderAfter
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId

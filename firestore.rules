@@ -594,14 +594,19 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId == request.resource.data.drawId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.agentIdAtPlacement == request.resource.data.agentId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payout == request.resource.data.amount
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number
-          == get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber
+        && (
+          (getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payoutMultiplier == 550
+            && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number == get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber)
+          || (getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payoutMultiplier == 10
+            && (get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.permutationNumbers.hasAny([getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number])
+              || get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.adjacentNumbers.hasAny([getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number])))
+        )
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId
           == request.resource.data.drawId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.won == true
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == false
         && request.resource.data.amount
-          == getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount * 550
+          == getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount * getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payoutMultiplier
       );
 
       allow update, delete: if false;
@@ -667,6 +672,7 @@ service cloud.firestore {
         && (
           (
             request.resource.data.won == true
+            && request.resource.data.payoutMultiplier == 550
             && request.resource.data.winningNumber == resource.data.number
             && request.resource.data.payout == resource.data.amount * 550
             && request.resource.data.settlementTransactionId is string
@@ -675,10 +681,23 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.settlementTransactionId)).data.threeDBetId == betId
           )
           || (
+            request.resource.data.won == true
+            && request.resource.data.payoutMultiplier == 10
+            && request.resource.data.payout == resource.data.amount * 10
+            && request.resource.data.settlementTransactionId is string
+            && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.settlementTransactionId))
+            && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.settlementTransactionId)).data.type == '3dPayout'
+            && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.settlementTransactionId)).data.threeDBetId == betId
+            && (get(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId)).data.permutationNumbers.hasAny([resource.data.number]) || get(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId)).data.adjacentNumbers.hasAny([resource.data.number]))
+          )
+          || (
             request.resource.data.won == false
-            && request.resource.data.winningNumber != resource.data.number
             && request.resource.data.payout == 0
+            && request.resource.data.payoutMultiplier == 0
             && !('settlementTransactionId' in request.resource.data)
+            && !get(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId)).data.permutationNumbers.hasAny([resource.data.number])
+            && !get(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId)).data.adjacentNumbers.hasAny([resource.data.number])
+            && request.resource.data.winningNumber != resource.data.number
           )
         );
 

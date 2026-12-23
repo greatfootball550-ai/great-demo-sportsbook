@@ -1025,7 +1025,7 @@ class _UserProfileRecoveryPageState extends State<UserProfileRecoveryPage> {
       }
     } catch (e) {
       if (mounted) {
-        final message = e is StateError ? e.message : e.toString();
+        final message = e is StateError ? e.message.toString() : e.toString();
         setState(() => errorText = message);
       }
     } finally {

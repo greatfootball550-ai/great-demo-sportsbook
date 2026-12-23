@@ -3438,12 +3438,17 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                     ? periodAccountLedger
                     : filtered;
                 final recharge = totalFor(summaryItems, (type) =>
-                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == 'agentDebit' || type == '3dPayout')
-                    + summaryItems.where((item) => item['type'] == 'transfer' && item['receiverUid']?.toString() == currentUid)
+                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == '3dPayout')
+                    + summaryItems.where((item) =>
+                        (item['type'] == 'transfer' && item['receiverUid']?.toString() == currentUid) ||
+                        (item['type'] == 'agentDebit' && item['receiverUid']?.toString() == currentUid))
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final withdraw = totalFor(summaryItems, (type) =>
-                    type == 'debit' || type == 'transferOut' || type == 'ownerDebit')
-                    + summaryItems.where((item) => item['type'] == 'transfer' && item['senderUid']?.toString() == currentUid)
+                    type == 'debit' || type == 'transferOut')
+                    + summaryItems.where((item) =>
+                        (item['type'] == 'transfer' && item['senderUid']?.toString() == currentUid) ||
+                        (item['type'] == 'agentDebit' && item['senderUid']?.toString() == currentUid) ||
+                        (item['type'] == 'ownerDebit' && item['receiverUid']?.toString() == currentUid))
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final betPoints = totalFor(summaryItems, (type) =>
                     type == 'bet' || type == '3dBet');

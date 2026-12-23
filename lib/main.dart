@@ -539,7 +539,12 @@ class _UserLoginPageState extends State<UserLoginPage> {
       return;
     }
     if (registerMode && code.isNotEmpty &&
-        !RegExp(r'^\\d{6}
+        (code.length != 6 || int.tryParse(code) == null)) {
+      showMessage(context, 'Agent Code သည် ဂဏန်း ၆ လုံး ဖြစ်ရပါမည်။');
+      return;
+    }
+
+    String loginEmail;
 
     if (registerMode) {
       final number = normalizePhone(entered);
@@ -1136,19 +1141,179 @@ class HomePage extends StatelessWidget {
   }
 }
 
-class MyAgentPage extends StatelessWidget {
+class MyAgentPage extends StatefulWidget {
   const MyAgentPage({super.key});
 
   @override
+  State<MyAgentPage> createState() => _MyAgentPageState();
+}
+
+class _MyAgentPageState extends State<MyAgentPage> {
+  final codeController = TextEditingController();
+  bool loading = true;
+  bool saving = false;
+  Map<String, dynamic>? profile;
+
+  @override
+  void initState() {
+    super.initState();
+    loadProfile();
+  }
+
+  @override
+  void dispose() {
+    codeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> loadProfile() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => loading = false);
+      return;
+    }
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('userProfiles')
+          .doc(user.uid)
+          .get();
+      profile = snapshot.data();
+      codeController.text = profile?['agentCode']?.toString() ?? '';
+    } catch (e) {
+      if (mounted) showMessage(context, 'Agent အချက်အလက် ဖတ်မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> saveAgentCode() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final code = codeController.text.trim();
+    if (user == null) return;
+    if (code.isNotEmpty && (code.length != 6 || int.tryParse(code) == null)) {
+      showMessage(context, 'Agent Code သည် ဂဏန်း ၆ လုံး ဖြစ်ရပါမည်။');
+      return;
+    }
+
+    setState(() => saving = true);
+    try {
+      String? agentId;
+      String? agentCode;
+      if (code.isNotEmpty) {
+        final snapshot = await FirebaseFirestore.instance
+            .collection('agentCodes')
+            .doc(code)
+            .get();
+        final data = snapshot.data();
+        if (!snapshot.exists ||
+            data == null ||
+            data['active'] != true ||
+            (data['uid']?.toString() ?? '').isEmpty) {
+          throw StateError('Agent Code မမှန်ပါ သို့မဟုတ် အသုံးပြုခွင့်မရှိပါ။');
+        }
+        agentId = data['uid'].toString();
+        agentCode = code;
+      }
+
+      await FirebaseFirestore.instance
+          .collection('userProfiles')
+          .doc(user.uid)
+          .update({
+        'agentId': agentId,
+        'agentName': null,
+        'agentCode': agentCode,
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      });
+      await loadProfile();
+      if (mounted) {
+        showMessage(
+          context,
+          code.isEmpty
+              ? 'Agent ချိတ်ဆက်မှု ဖြုတ်ပြီးပါပြီ။'
+              : 'Agent Code ချိတ်ဆက်ပြီးပါပြီ။',
+        );
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, 'သိမ်းမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final linked = (profile?['agentId']?.toString() ?? '').isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: const Text('My Agent')),
-      body: const Center(
-        child: Text(
-          'Agent ချိတ်ဆက်မှုကို နောက်အဆင့်တွင် ထည့်သွင်းပါမည်။',
-          style: TextStyle(color: pale),
-        ),
-      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator(color: green))
+          : profile == null
+              ? const Center(
+                  child: Text(
+                    'User Profile မရှိသေးပါ။ အကောင့်အသစ်ဖွင့်ပြီး ပြန်ဝင်ပါ။',
+                    style: TextStyle(color: pale),
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Card(
+                      color: panel,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'CURRENT AGENT',
+                              style: TextStyle(
+                                color: green,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              linked
+                                  ? 'Agent Code: ' + (profile?['agentCode']?.toString() ?? '')
+                                  : 'Agent မချိတ်ဆက်ရသေးပါ။',
+                              style: const TextStyle(color: pale),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: codeController,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      decoration: const InputDecoration(
+                        labelText: 'Agent Code (၆ လုံး)',
+                        prefixIcon: Icon(Icons.support_agent),
+                        filled: true,
+                        fillColor: panel,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ElevatedButton(
+                      onPressed: saving ? null : saveAgentCode,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: green,
+                        foregroundColor: navy,
+                        minimumSize: const Size(double.infinity, 48),
+                      ),
+                      child: Text(
+                        saving ? 'PLEASE WAIT...' : 'SAVE AGENT CODE',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Agent ပြောင်းလဲပါက ယခင် Bet History မှတ်တမ်းများကို မပြောင်းလဲပါ။ နောက်ထပ် Bet များတွင် Agent အသစ်ကို အသုံးပြုမည်ဖြစ်သည်။',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                  ],
+                ),
     );
   }
 }

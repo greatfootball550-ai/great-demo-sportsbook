@@ -165,6 +165,11 @@ class AppStore extends ChangeNotifier {
   String? pointsAccountListeningUid;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
       pointsAccountSubscription;
+  String? agentsListeningUid;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      agentsCollectionSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+      ownAgentSubscription;
   String? pointsAccountError;
 
   Future<void> loadPointsAccount() async {
@@ -367,23 +372,42 @@ class AppStore extends ChangeNotifier {
     final db = FirebaseFirestore.instance;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
+    final owner = isOwner;
+
+    if (agentsListeningUid != user.uid) {
+      await agentsCollectionSubscription?.cancel();
+      await ownAgentSubscription?.cancel();
+      agentsCollectionSubscription = null;
+      ownAgentSubscription = null;
+      agentsListeningUid = user.uid;
+      agents = [];
+      notifyListeners();
+    }
+
+    bool isCurrentLoad() =>
+        FirebaseAuth.instance.currentUser?.uid == user.uid &&
+        agentsListeningUid == user.uid;
 
     try {
       QuerySnapshot<Map<String, dynamic>>? result;
-      if (isOwner) {
+      if (owner) {
         final configSnapshot =
             await db.collection('app_config').doc('main').get();
+        if (!isCurrentLoad()) return;
         final legacyAgents = configSnapshot.data()?['agents'];
         if (legacyAgents is List && legacyAgents.isNotEmpty) {
           await migrateLegacyAgents(legacyAgents);
+          if (!isCurrentLoad()) return;
         }
         result = await db.collection('agents').get();
       } else {
         final own = await db.collection('agents').doc(user.uid).get();
+        if (!isCurrentLoad()) return;
         agents = own.exists ? [own.data()!] : [];
         notifyListeners();
       }
 
+      if (!isCurrentLoad()) return;
       if (result != null) {
         agents = result.docs.map((doc) => doc.data()).toList();
         agents.sort((a, b) =>
@@ -406,24 +430,34 @@ class AppStore extends ChangeNotifier {
           codeUpdates++;
         }
         if (codeUpdates > 0) await codeBatch.commit();
+        if (!isCurrentLoad()) return;
         notifyListeners();
       }
 
-      if (isOwner) {
-        db.collection('agents').snapshots().listen((snapshot) {
-          agents = snapshot.docs.map((doc) => doc.data()).toList();
-          agents.sort((a, b) =>
-              (a['name'] ?? '').toString().compareTo((b['name'] ?? '').toString()));
-          notifyListeners();
-        });
-      } else {
-        db.collection('agents').doc(user.uid).snapshots().listen((snapshot) {
+      if (!isCurrentLoad()) return;
+      if (owner) {
+        if (agentsCollectionSubscription == null) {
+          agentsCollectionSubscription =
+              db.collection('agents').snapshots().listen((snapshot) {
+            if (!isCurrentLoad() || !isOwner) return;
+            agents = snapshot.docs.map((doc) => doc.data()).toList();
+            agents.sort((a, b) =>
+                (a['name'] ?? '').toString().compareTo((b['name'] ?? '').toString()));
+            notifyListeners();
+          });
+        }
+      } else if (ownAgentSubscription == null) {
+        ownAgentSubscription =
+            db.collection('agents').doc(user.uid).snapshots().listen((snapshot) {
+          if (!isCurrentLoad() || isOwner) return;
           agents = snapshot.exists ? [snapshot.data()!] : [];
           notifyListeners();
         });
       }
     } catch (e) {
-      debugPrint('Private Agent load: $e');
+      if (isCurrentLoad()) {
+        debugPrint('Private Agent load: $e');
+      }
     }
   }
 

@@ -1991,6 +1991,8 @@ class _AdminPageState extends State<AdminPage> {
   final messageController = TextEditingController();
   bool saving = false;
 
+  // ပြင်ဆင်ထားသော Method
+  // Announcement အသစ်သိမ်းတိုင်း အဟောင်းကို အစားထိုးမည်။
   Future<void> saveAnnouncement() async {
     final title = titleController.text.trim();
     final message = messageController.text.trim();
@@ -2001,34 +2003,38 @@ class _AdminPageState extends State<AdminPage> {
     }
 
     setState(() => saving = true);
+
     try {
       final ref = FirebaseFirestore.instance
           .collection('app_config')
           .doc('main');
 
-      final snapshot = await ref.get();
-      final data = snapshot.data() ?? {};
-      final list = List<Map<String, dynamic>>.from(
-        (data['announcements'] ?? [])
-            .map((e) => Map<String, dynamic>.from(e)),
-      );
-
-      list.insert(0, {
+      final announcement = {
         'title': title,
         'message': message,
         'createdAt': DateTime.now().toIso8601String(),
-      });
+      };
 
       await ref.set(
-        {'announcements': list},
+        {
+          'announcements': [announcement],
+        },
         SetOptions(merge: true),
       );
 
       titleController.clear();
       messageController.clear();
-      if (mounted) showMessage(context, 'Announcement သိမ်းပြီးပါပြီ။');
+
+      if (mounted) {
+        showMessage(
+          context,
+          'Announcement အသစ် အစားထိုးသိမ်းပြီးပါပြီ။',
+        );
+      }
     } catch (e) {
-      if (mounted) showMessage(context, 'သိမ်းမရပါ: $e');
+      if (mounted) {
+        showMessage(context, 'သိမ်းမရပါ: $e');
+      }
     } finally {
       if (mounted) setState(() => saving = false);
     }

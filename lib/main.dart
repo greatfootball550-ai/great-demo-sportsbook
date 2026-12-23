@@ -9,7 +9,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 const navy = Color(0xFF07152F);
 const panel = Color(0xFF10264D);
-const green = Color(0xFF08C66A);
+const appRole = String.fromEnvironment('APP_ROLE', defaultValue: 'user');
+const appAccent = appRole == 'owner' ? Color(0xFFDC2626) : appRole == 'agent' ? Color(0xFF2563EB) : Color(0xFF08C66A);
+const green = appAccent;
 const pale = Color(0xFFEAF0FA);
 const adminUid = 'hdUBFrU7loZ6Xm9tqven5xq11WD2';
 const phoneDomain = '@greatsportsbook.app';
@@ -357,6 +359,7 @@ class AppStore extends ChangeNotifier {
         'minLimit': agent['minLimit'] ?? 0,
         'maxLimit': agent['maxLimit'] ?? 0,
         'active': agent['active'] != false,
+        'bettingEnabled': agent['bettingEnabled'] != false,
       });
     }
 
@@ -560,8 +563,8 @@ class AppStore extends ChangeNotifier {
   Future<bool> confirmBet(double stake, {String? singleMatchId}) async {
     lastBetError = null;
     final signedInUser = FirebaseAuth.instance.currentUser;
-    if (signedInUser == null || isOwner) {
-      lastBetError = 'Demo Bet အတွက် User သို့မဟုတ် Agent အကောင့်ဖြင့် Login ဝင်ပါ။';
+    if (signedInUser == null || isOwner || appRole == 'owner') {
+      lastBetError = 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။';
       return false;
     }
     if (!pointsAccountLoaded) {
@@ -584,10 +587,13 @@ class AppStore extends ChangeNotifier {
 
     Map<String, dynamic>? agent = currentAgent;
     if (agent != null) {
-      if (agent['active'] != true) {
+      final freshAgent = await FirebaseFirestore.instance.collection('agents').doc(signedInUser.uid).get();
+      agent = freshAgent.data();
+      if (!freshAgent.exists || agent?['active'] != true) {
         lastBetError = 'Agent အကောင့်သည် Active မဖြစ်ပါ။';
         return false;
       }
+      if (agent?['bettingEnabled'] == false) { lastBetError = 'Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။'; return false; }
       final minLimit = (agent['minLimit'] as num?)?.toDouble() ?? 0;
       final maxLimit = (agent['maxLimit'] as num?)?.toDouble() ?? 0;
       if (stake < minLimit || stake > maxLimit) {
@@ -605,6 +611,9 @@ class AppStore extends ChangeNotifier {
       final profile = profileSnapshot.data();
       accountDisplayName = profile?['displayName']?.toString()
           ?? agent?['name']?.toString() ?? 'Account';
+      if (agent == null && (profile == null || profile['role'] != 'user' || profile['isActive'] == false || profile['bettingEnabled'] == false)) {
+        lastBetError = 'User အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။'; return false;
+      }
       final assignedAgentId = profile?['agentId']?.toString() ?? '';
       if (assignedAgentId.isNotEmpty) {
         final code = profile?['agentCode']?.toString() ?? '';
@@ -612,7 +621,7 @@ class AppStore extends ChangeNotifier {
             .collection('agentCodes').doc(code).get();
         final linked = codeSnapshot?.data();
         if (codeSnapshot == null || !codeSnapshot.exists ||
-            linked?['uid'] != assignedAgentId || linked?['active'] != true) {
+            linked?['uid'] != assignedAgentId || linked?['active'] != true || linked?['bettingEnabled'] == false) {
           lastBetError = 'ချိတ်ဆက်ထားသော Agent သည် Active မဖြစ်တော့ပါ။';
           return false;
         }
@@ -734,7 +743,7 @@ class GreatApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Great SPORTSBOOK',
+      title: appRole == 'owner' ? 'Great Owner' : appRole == 'agent' ? 'Great Agent' : 'Great User',
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: navy,
@@ -768,11 +777,30 @@ class AuthGate extends StatelessWidget {
           );
         }
 
-        if (snapshot.hasData) return const MainShell();
+        if (snapshot.hasData) {
+          return FutureBuilder<bool>(future: _accountMatchesAppRole(snapshot.data!), builder: (context, roleSnapshot) {
+            if (!roleSnapshot.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator(color: green)));
+            if (roleSnapshot.data != true) return const RoleMismatchPage();
+            return appRole == 'owner' ? const AdminPage() : const MainShell();
+          });
+        }
         return const UserLoginPage();
       },
     );
   }
+}
+
+Future<bool> _accountMatchesAppRole(User user) async {
+  if (appRole == 'owner') return user.uid == adminUid;
+  if (user.uid == adminUid) return false;
+  if (appRole == 'agent') { final d = await FirebaseFirestore.instance.collection('agents').doc(user.uid).get(); return d.exists && d.data()?['active'] == true; }
+  final d = await FirebaseFirestore.instance.collection('userProfiles').doc(user.uid).get();
+  return d.exists && d.data()?['role'] == 'user';
+}
+
+class RoleMismatchPage extends StatelessWidget {
+  const RoleMismatchPage({super.key});
+  @override Widget build(BuildContext context) => Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const Text('ဒီ App အတွက် ခွင့်ပြုထားသော Account မဟုတ်ပါ။', style: TextStyle(color: pale)), ElevatedButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('LOG OUT'))])));
 }
 
 // USER LOGIN / REGISTER
@@ -910,6 +938,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
             'minBetLimit': assignedMinLimit,
             'maxBetLimit': assignedMaxLimit,
             'isActive': true,
+            'bettingEnabled': true,
             'is3DEnabled': true,
             'createdAt': now,
             'updatedAt': now,
@@ -2472,7 +2501,7 @@ class AccountPage extends StatelessWidget {
             );
           },
         ),
-        AnimatedBuilder(
+        if (appRole == 'agent') AnimatedBuilder(
           animation: AppStore.instance,
           builder: (context, _) {
             if (AppStore.instance.currentAgent == null) return const SizedBox.shrink();
@@ -2486,7 +2515,7 @@ class AccountPage extends StatelessWidget {
             );
           },
         ),
-        AnimatedBuilder(
+        if (appRole == 'agent') AnimatedBuilder(
           animation: AppStore.instance,
           builder: (context, _) {
             if (AppStore.instance.currentAgent == null) {
@@ -2513,7 +2542,7 @@ class AccountPage extends StatelessWidget {
           AppStore.instance.english ? 'English' : 'မြန်မာ',
           () => AppStore.instance.toggleLanguage(),
         ),
-        _accountItem(
+        if (appRole == 'owner') _accountItem(
           Icons.admin_panel_settings,
           'Admin Panel',
           'Owner Login',
@@ -3037,15 +3066,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                       ),
                     ),
                     isThreeLine: true,
-                    trailing: !owner
-                        ? IconButton(
-                            onPressed: saving
-                                ? null
-                                : () => editUserLimits(data, agent!),
-                            icon: const Icon(Icons.tune, color: green),
-                            tooltip: 'Set User Limits',
-                          )
-                        : const Icon(Icons.visibility_outlined, color: green),
+                    trailing: !owner ? Row(mainAxisSize: MainAxisSize.min, children: [Switch(value: data['bettingEnabled'] != false, activeColor: green, onChanged: saving ? null : (enabled) async { try { await FirebaseFirestore.instance.collection('userProfiles').doc(doc.id).update({'bettingEnabled': enabled, 'updatedAt': DateTime.now().toUtc().toIso8601String()}); } catch (e) { if (context.mounted) showMessage(context, 'Betting ခွင့်ပြင်မရပါ: $e'); } }), IconButton(onPressed: saving ? null : () => editUserLimits(data, agent!), icon: const Icon(Icons.tune, color: green), tooltip: 'Set User Limits')]) : const Icon(Icons.visibility_outlined, color: green),
                     onTap: !owner && !saving
                         ? () => editUserLimits(data, agent!)
                         : null,
@@ -5291,6 +5312,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
         'minLimit': minimum,
         'maxLimit': limit,
         'active': true,
+        'bettingEnabled': true,
         'createdAt': DateTime.now().toIso8601String(),
       };
 
@@ -5339,6 +5361,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
       text: (agent['maxLimit'] ?? 0).toString(),
     );
     bool active = agent['active'] != false;
+    bool bettingEnabled = agent['bettingEnabled'] != false;
 
     final result = await showDialog<bool>(
       context: context,
@@ -5379,6 +5402,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
                   fillColor: navy,
                 ),
               ),
+              SwitchListTile(value: bettingEnabled, activeColor: green, title: const Text('Agent Betting ခွင့်ပြု', style: TextStyle(color: pale)), subtitle: const Text('ပိတ်ပါက Agent ကိုယ်တိုင် Betting မလုပ်နိုင်ပါ', style: TextStyle(color: Colors.white54, fontSize: 11)), onChanged: (v) => setDialog(() => bettingEnabled = v)),
               SwitchListTile(
                 value: active,
                 activeColor: green,
@@ -5429,6 +5453,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
             AppStore.instance.agents[index]['minLimit'] = minValue;
             AppStore.instance.agents[index]['maxLimit'] = maxValue;
             AppStore.instance.agents[index]['active'] = active;
+            AppStore.instance.agents[index]['bettingEnabled'] = bettingEnabled;
             await AppStore.instance.saveAgents();
           }
 

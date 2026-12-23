@@ -573,7 +573,6 @@ class AppStore extends ChangeNotifier {
       final db = FirebaseFirestore.instance;
       final accountRef = db.collection('pointsAccounts').doc(signedInUser.uid);
       final txRef = db.collection('pointsTransactions').doc();
-      final betRef = db.collection('betRecords').doc();
       var updatedBalance = 0.0;
       await db.runTransaction((transaction) async {
         final accountSnapshot = await transaction.get(accountRef);
@@ -601,19 +600,8 @@ class AppStore extends ChangeNotifier {
           'senderBefore': before, 'senderAfter': updatedBalance,
           'receiverBefore': 0, 'receiverAfter': 0,
           'balanceBefore': before, 'balanceAfter': updatedBalance,
-          'betRecordId': betRef.id,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-        transaction.set(betRef, {
-          'userId': signedInUser.uid,
-          'agentIdAtPlacement': agentIdAtPlacement,
-          'agentNameAtPlacement': agentNameAtPlacement,
-          'type': slipType.toLowerCase(),
           'betType': slipType,
           'selections': selections,
-          'stake': stake,
-          'status': 'pending',
-          'pointsTransactionId': txRef.id,
           'createdAt': FieldValue.serverTimestamp(),
         });
       });

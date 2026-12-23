@@ -61,6 +61,16 @@ class AppStore extends ChangeNotifier {
   List<Map<String, dynamic>> announcements = [];
   List<Map<String, dynamic>> competitions = [];
   List<Map<String, dynamic>> agents = [];
+  String? lastBetError;
+
+  Map<String, dynamic>? get currentAgent {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return null;
+    for (final agent in agents) {
+      if (agent['uid']?.toString() == uid) return agent;
+    }
+    return null;
+  }
 
   final List<Map<String, dynamic>> matches = [
     {
@@ -322,7 +332,23 @@ class AppStore extends ChangeNotifier {
   );
 
   Future<bool> confirmBet(double stake) async {
-    if (slip.isEmpty || stake <= 0 || stake > balance) return false;
+    lastBetError = null;
+    if (slip.isEmpty || stake <= 0 || stake > balance) {
+      lastBetError = 'Bet ပမာဏ သို့မဟုတ် Points လက်ကျန်ကို စစ်ဆေးပါ။';
+      return false;
+    }
+
+    // Agent ကိုယ်တိုင်လောင်းသည့် Slip ကို Owner သတ်မှတ်ထားသော
+    // Agent Min/Max Limit အတွင်းသာ ခွင့်ပြုသည်။
+    final agent = currentAgent;
+    if (agent != null) {
+      final minLimit = (agent['minLimit'] as num?)?.toDouble() ?? 0;
+      final maxLimit = (agent['maxLimit'] as num?)?.toDouble() ?? 0;
+      if (stake < minLimit || stake > maxLimit) {
+        lastBetError = 'Agent Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
+        return false;
+      }
+    }
 
     final selections = slip.map((p) => <String, dynamic>{
       'matchId': p['matchId'],
@@ -349,6 +375,7 @@ class AppStore extends ChangeNotifier {
     } catch (e) {
       balance += stake;
       betHistory.remove(record);
+      lastBetError = 'Bet မှတ်တမ်း သိမ်းဆည်းမရပါ။';
       notifyListeners();
       return false;
     }
@@ -1140,7 +1167,7 @@ class _FixturePageState extends State<FixturePage> {
     if (mounted) {
       showMessage(
         context,
-        ok ? 'Single Bet အတည်ပြုပြီးပါပြီ။' : 'Bet သိမ်းမရပါ။',
+        ok ? 'Single Bet အတည်ပြုပြီးပါပြီ။' : (store.lastBetError ?? 'Bet သိမ်းမရပါ။'),
       );
     }
   }
@@ -1225,7 +1252,7 @@ class _FixturePageState extends State<FixturePage> {
     if (mounted) {
       showMessage(
         context,
-        ok ? 'Parley Bet အတည်ပြုပြီးပါပြီ။' : 'Bet သိမ်းမရပါ။',
+        ok ? 'Parley Bet အတည်ပြုပြီးပါပြီ။' : (store.lastBetError ?? 'Bet သိမ်းမရပါ။'),
       );
     }
   }

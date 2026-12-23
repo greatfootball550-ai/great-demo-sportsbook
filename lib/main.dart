@@ -3483,44 +3483,42 @@ class _UserManagementPageState extends State<UserManagementPage> {
                       data['displayName']?.toString() ?? 'User',
                       style: const TextStyle(color: pale),
                     ),
-                    trailing: owner
-                        ? Switch(
-                            value: data['ownerBanned'] == true,
-                            activeColor: Colors.redAccent,
-                            onChanged: saving ? null : (banned) async {
-                              try {
-                                await FirebaseFirestore.instance.collection('userProfiles').doc(doc.id).update({
-                                  'ownerBanned': banned,
-                                  'isActive': !banned,
-                                  'updatedAt': DateTime.now().toUtc().toIso8601String(),
-                                });
-                              } catch (e) { if (context.mounted) showMessage(context, 'User Ban အခြေအနေ ပြင်မရပါ: $e'); }
-                            },
-                          )
-                        : Row(mainAxisSize: MainAxisSize.min, children: [
-                            Switch(value: data['ownerBanned'] != true && data['bettingEnabled'] != false, activeColor: green, onChanged: saving || data['ownerBanned'] == true ? null : (enabled) async {
-                              try { await FirebaseFirestore.instance.collection('userProfiles').doc(doc.id).update({'bettingEnabled': enabled, 'updatedAt': DateTime.now().toUtc().toIso8601String()}); }
-                              catch (e) { if (context.mounted) showMessage(context, 'Betting ခွင့်ပြင်မရပါ: $e'); }
-                            }),
-                            IconButton(onPressed: saving ? null : () => editUserLimits(data, agent!), icon: const Icon(Icons.tune, color: green), tooltip: 'Set User Limits'),
-                          ]),
+                    trailing: const Icon(Icons.chevron_right, color: green),
                     onTap: () async {
                       final account = await FirebaseFirestore.instance.collection('pointsAccounts').doc(doc.id).get();
                       if (!context.mounted) return;
-                      showDialog<void>(context: context, builder: (d) => AlertDialog(
+                      bool banned = data['ownerBanned'] == true;
+                      bool bettingEnabled = data['bettingEnabled'] != false;
+                      showDialog<void>(context: context, builder: (d) => StatefulBuilder(builder: (d, setDialog) => AlertDialog(
                         backgroundColor: panel,
                         title: Text(data['displayName']?.toString() ?? 'User', style: const TextStyle(color: green)),
-                        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('User Name: ${data['displayName'] ?? ''}', style: const TextStyle(color: pale)),
                           Text('Phone: ${data['phone'] ?? ''}', style: const TextStyle(color: pale)),
                           Text('Balance: ${(account.data()?['balance'] as num?)?.toInt() ?? 0} Points', style: const TextStyle(color: green)),
                           Text('Limit: $minimum - $maximum', style: const TextStyle(color: pale)),
-                          Text('Status: ${data['ownerBanned'] == true ? 'OWNER BANNED' : (active ? 'ACTIVE' : 'INACTIVE')}', style: const TextStyle(color: pale)),
-                          Text('Betting: ${data['bettingEnabled'] == false || data['ownerBanned'] == true ? 'OFF' : 'ON'}', style: const TextStyle(color: pale)),
-                        ]),
-                        actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('CLOSE'))],
-                      ));
-                    },
+                          Text('Status: ${banned ? 'OWNER BANNED' : (active ? 'ACTIVE' : 'INACTIVE')}', style: const TextStyle(color: pale)),
+                          if (owner)
+                            SwitchListTile(contentPadding: EdgeInsets.zero, value: banned, activeColor: Colors.redAccent, title: const Text('Owner Ban', style: TextStyle(color: pale)), onChanged: (value) async {
+                              try {
+                                await FirebaseFirestore.instance.collection('userProfiles').doc(doc.id).update({'ownerBanned': value, 'isActive': !value, 'updatedAt': DateTime.now().toUtc().toIso8601String()});
+                                setDialog(() => banned = value);
+                              } catch (e) { if (context.mounted) showMessage(context, 'User Ban အခြေအနေ ပြင်မရပါ: $e'); }
+                            })
+                          else
+                            SwitchListTile(contentPadding: EdgeInsets.zero, value: !banned && bettingEnabled, activeColor: green, title: const Text('Betting On / Off', style: TextStyle(color: pale)), onChanged: banned ? null : (value) async {
+                              try {
+                                await FirebaseFirestore.instance.collection('userProfiles').doc(doc.id).update({'bettingEnabled': value, 'updatedAt': DateTime.now().toUtc().toIso8601String()});
+                                setDialog(() => bettingEnabled = value);
+                              } catch (e) { if (context.mounted) showMessage(context, 'Betting ခွင့်ပြင်မရပါ: $e'); }
+                            }),
+                        ])),
+                        actions: [
+                          if (!owner) TextButton(onPressed: () { Navigator.pop(d); editUserLimits(data, agent!); }, child: const Text('LIMIT SETTING')),
+                          TextButton(onPressed: () => Navigator.pop(d), child: const Text('CLOSE')),
+                        ],
+                      )));
+                    }},
                   ),
                 );
               }),

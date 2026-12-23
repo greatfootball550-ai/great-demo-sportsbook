@@ -1010,7 +1010,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
                 ),
                 const SizedBox(height: 5),
                 const Text(
-                  'GREAT SPORTSBOOK',
+                  appRole == 'owner' ? 'GREAT OWNER' : appRole == 'agent' ? 'GREAT AGENT' : 'GREAT USER',
                   style: TextStyle(
                     color: pale,
                     fontSize: 21,
@@ -1020,7 +1020,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'WELCOME TO GREAT SPORTSBOOK',
+                  appRole == 'owner' ? 'OWNER MANAGEMENT APP' : appRole == 'agent' ? 'AGENT MANAGEMENT APP' : 'USER SPORTSBOOK APP',
                   style: TextStyle(color: Colors.white54, fontSize: 11),
                 ),
                 const SizedBox(height: 35),
@@ -1059,13 +1059,9 @@ class _UserLoginPageState extends State<UserLoginPage> {
                       ],
                       TextField(
                         controller: phone,
-                        keyboardType: registerMode
-                            ? TextInputType.phone
-                            : TextInputType.emailAddress,
+                        keyboardType: appRole == 'owner' ? TextInputType.emailAddress : TextInputType.phone,
                         decoration: InputDecoration(
-                          labelText: registerMode
-                              ? 'Phone Number'
-                              : 'Phone Number / Owner Email',
+                          labelText: appRole == 'owner' ? 'Owner Email' : 'Phone Number',
                           prefixIcon: Icon(
                             registerMode ? Icons.phone : Icons.person,
                           ),

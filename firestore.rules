@@ -415,9 +415,9 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId))
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId)).data.lastBetId == request.resource.data.threeDBetId
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId)).data.totalStake <= 5000
-        && exists(/databases/$(database)/documents/app_config/main)
-        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.id == request.resource.data.drawId
-        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.isOpen == true
+        && exists(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId))
+        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
+        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
       ) || (
         signedIn()
         && request.resource.data.type == '3dPayout'
@@ -435,12 +435,21 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.settlementTransactionId == transactionId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payout == request.resource.data.amount
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number
-          == get(/databases/$(database)/documents/app_config/main).data.threeDDraw.winningNumber
+          == get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId
+          == request.resource.data.drawId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.won == true
+        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == false
         && request.resource.data.amount
           == getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount * 550
       );
 
       allow update, delete: if false;
+    }
+
+    match /threeDDraws/{drawId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isOwner();
     }
 
     match /threeDBets/{betId} {
@@ -471,9 +480,9 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId))
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.lastBetId == betId
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.totalStake <= 5000
-        && exists(/databases/$(database)/documents/app_config/main)
-        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.id == request.resource.data.drawId
-        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.isOpen == true
+        && exists(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId))
+        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
+        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
         && (
           (isAgent() && request.resource.data.agentIdAtPlacement == request.auth.uid)
           || (
@@ -490,10 +499,10 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['settled', 'won', 'winningNumber', 'payout', 'settledAt', 'settlementTransactionId'])
         && request.resource.data.settled == true
-        && exists(/databases/$(database)/documents/app_config/main)
-        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.id == resource.data.drawId
-        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.isOpen == false
-        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.winningNumber == request.resource.data.winningNumber
+        && exists(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId))
+        && get(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId)).data.id == resource.data.drawId
+        && get(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId)).data.isOpen == false
+        && get(/databases/$(database)/documents/threeDDraws/$(resource.data.drawId)).data.winningNumber == request.resource.data.winningNumber
         && (
           (
             request.resource.data.won == true

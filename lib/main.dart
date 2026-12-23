@@ -3286,7 +3286,11 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                   final prior = all.where((item) =>
                     transactionDate(item).isBefore(periodStart)).toList()
                     ..sort((a, b) => transactionDate(b).compareTo(transactionDate(a)));
-                  if (prior.isNotEmpty) openingBalance = balanceAfterFor(prior.first);
+                  if (prior.isNotEmpty) {
+                    openingBalance = balanceAfterFor(prior.first);
+                  } else if (chronological.isNotEmpty) {
+                    openingBalance = balanceBeforeFor(chronological.first);
+                  }
                 } else if (chronological.isNotEmpty) {
                   openingBalance = balanceBeforeFor(chronological.first);
                 }

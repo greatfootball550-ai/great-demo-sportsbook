@@ -4002,6 +4002,9 @@ class ThreeDDemoPage extends StatefulWidget {
 }
 
 class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
+  // Keep local-only 3D wagering paused until its stake and settlement flows
+  // are migrated to the Firestore points ledger.
+  static const bool firestorePointsReady = false;
   final numberController = TextEditingController();
   final amountController = TextEditingController();
   List<Map<String, dynamic>> bets = [];
@@ -4037,6 +4040,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   }
 
   Future<void> placeBet(Map<String, dynamic> draw) async {
+    if (!firestorePointsReady) {
+      showMessage(context, '3D Demo ကို Firestore Points စနစ်နှင့် ချိတ်ဆက်နေဆဲဖြစ်၍ ယာယီပိတ်ထားပါသည်။');
+      return;
+    }
     if (saving) return;
     final number = numberController.text.trim();
     final amount = int.tryParse(amountController.text.trim());
@@ -4102,6 +4109,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   }
 
   Future<void> settle(Map<String, dynamic> draw) async {
+    if (!firestorePointsReady) return;
     final id = draw['id']?.toString() ?? '';
     final winner = draw['winningNumber']?.toString() ?? '';
     if (id.isEmpty || !RegExp(r'^\d{3}$').hasMatch(winner) || settling) return;

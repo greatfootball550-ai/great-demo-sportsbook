@@ -275,9 +275,10 @@ class AppStore extends ChangeNotifier {
       });
     }
 
-    batch.update(
+    batch.set(
       db.collection('app_config').doc('main'),
       {'agents': FieldValue.delete()},
+      SetOptions(merge: true),
     );
     await batch.commit();
   }
@@ -341,9 +342,10 @@ class AppStore extends ChangeNotifier {
       });
     }
 
-    batch.update(
+    batch.set(
       db.collection('app_config').doc('main'),
       {'agents': FieldValue.delete()},
+      SetOptions(merge: true),
     );
     await batch.commit();
     notifyListeners();
@@ -3046,9 +3048,10 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
       if (uid.isNotEmpty) batch.delete(db.collection('agents').doc(uid));
       if (code.isNotEmpty) batch.delete(db.collection('agentCodes').doc(code));
       AppStore.instance.agents.removeWhere((a) => a['uid'] == uid);
-      batch.update(
+      batch.set(
         db.collection('app_config').doc('main'),
         {'agents': FieldValue.delete()},
+        SetOptions(merge: true),
       );
       await batch.commit();
       AppStore.instance.notifyListeners();

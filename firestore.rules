@@ -406,6 +406,7 @@ service cloud.firestore {
         && request.resource.data.senderAfter == request.resource.data.senderBefore - request.resource.data.amount
         && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
+        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.senderAfter
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.pointsTransactionId == transactionId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.userId == request.auth.uid
@@ -420,6 +421,28 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId))
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
+      ) || (
+        signedIn()
+        && accountUid == request.auth.uid
+        && (resource.data.role == 'user' || resource.data.role == 'agent')
+        && request.resource.data.uid == accountUid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.balance is number
+        && request.resource.data.balance >= 0
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['balance', 'updatedAt', 'lastTransactionId'])
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == '3dBet'
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.actorUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderBefore == resource.data.balance
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderAfter == request.resource.data.balance
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount > 0
+        && request.resource.data.balance
+          == resource.data.balance - getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.threeDBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.threeDBetId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/threeDBets/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.threeDBetId)).data.pointsTransactionId == request.resource.data.lastTransactionId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.threeDBetId)).data.amount == getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
       ) || (
         signedIn()
         && request.resource.data.type == '3dPayout'

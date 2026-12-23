@@ -2287,6 +2287,123 @@ class BetSlipPage extends StatelessWidget {
   Widget build(BuildContext context) => const BetHistoryPage();
 }
 
+// MY PROFILE
+class MyProfilePage extends StatelessWidget {
+  const MyProfilePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return Scaffold(
+        backgroundColor: bg,
+        appBar: AppBar(title: const Text('My Profile')),
+        body: const Center(child: Text('အကောင့်ဝင်ထားခြင်း မရှိပါ။')),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(
+        title: const Text('My Profile'),
+        backgroundColor: panel,
+      ),
+      body: FutureBuilder<List<DocumentSnapshot<Map<String, dynamic>>>>(
+        future: Future.wait([
+          FirebaseFirestore.instance.collection('userProfiles').doc(user.uid).get(),
+          FirebaseFirestore.instance.collection('pointsAccounts').doc(user.uid).get(),
+        ]),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Profile အချက်အလက် ဖတ်မရပါ။ Internet / Firestore Rules ကို စစ်ဆေးပါ။',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: pale)),
+              ),
+            );
+          }
+          final profile = snapshot.data?[0].data() ?? <String, dynamic>{};
+          final points = snapshot.data?[1].data() ?? <String, dynamic>{};
+          final role = (profile['role'] ?? points['role'] ??
+              (AppStore.instance.isOwner ? 'owner' : 'user'))
+              .toString().toLowerCase();
+          final roleLabel = role == 'owner' ? 'Owner'
+              : role == 'agent' ? 'Agent' : 'User';
+          final name = profile['displayName']?.toString() ??
+              profile['name']?.toString() ?? user.displayName ?? 'မသတ်မှတ်ရသေးပါ';
+          final rows = <MapEntry<String, String>>[
+            MapEntry('အမည်', name),
+            MapEntry('Account အမျိုးအစား', roleLabel),
+            MapEntry('Email', user.email ?? 'မရှိပါ'),
+            MapEntry('ဖုန်းနံပါတ်', profile['phone']?.toString() ?? 'မရှိပါ'),
+            if ((profile['agentCode']?.toString() ?? '').isNotEmpty)
+              MapEntry('Agent Code', profile['agentCode'].toString()),
+            if ((profile['agentName']?.toString() ?? '').isNotEmpty)
+              MapEntry('ချိတ်ဆက်ထားသော Agent', profile['agentName'].toString()),
+            MapEntry('Account UID', user.uid),
+          ];
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: panel,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: green.withOpacity(.35)),
+                ),
+                child: Column(
+                  children: [
+                    CircleAvatar(
+                      radius: 30,
+                      backgroundColor: green.withOpacity(.15),
+                      child: const Icon(Icons.person, color: green, size: 32),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(name, style: const TextStyle(
+                      color: pale, fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: green.withOpacity(.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(roleLabel, style: const TextStyle(
+                        color: green, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              ...rows.map((entry) => Card(
+                color: panel,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(entry.key, style: const TextStyle(
+                        color: Colors.white54, fontSize: 12)),
+                      const SizedBox(height: 5),
+                      SelectableText(entry.value, style: const TextStyle(color: pale)),
+                    ],
+                  ),
+                ),
+              )),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 // ACCOUNT
 class AccountPage extends StatelessWidget {
   const AccountPage({super.key});
@@ -2303,7 +2420,19 @@ class AccountPage extends StatelessWidget {
           child: balanceCard(),
         ),
         const SizedBox(height: 15),
-        _accountItem(Icons.person, 'My Profile', user?.email ?? 'User', () {}),
+        _accountItem(
+          Icons.person,
+          'My Profile',
+          user?.email ?? 'User',
+          () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const MyProfilePage(),
+              ),
+            );
+          },
+        ),
         _accountItem(
           Icons.history,
           'My Bet History',

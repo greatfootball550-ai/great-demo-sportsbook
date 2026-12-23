@@ -854,6 +854,20 @@ class HomePage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if ((item['imageUrl']?.toString() ?? '').startsWith('https://') ||
+                        (item['imageUrl']?.toString() ?? '').startsWith('http://')) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          item['imageUrl'].toString(),
+                          width: double.infinity,
+                          height: 150,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     Text(
                       item['title']?.toString() ?? '',
                       style: const TextStyle(
@@ -1993,7 +2007,31 @@ class _AdminPageState extends State<AdminPage> {
   final imageUrlController = TextEditingController();
   bool saving = false;
 
-  // ပြင်ဆင်ထားသော Method
+  Future<void> deleteAnnouncement() async {
+    if (!AppStore.instance.isOwner) return;
+    setState(() => saving = true);
+    try {
+      await FirebaseFirestore.instance.collection('app_config').doc('main').set(
+        {'announcements': <Map<String, dynamic>>[]},
+        SetOptions(merge: true),
+      );
+      if (mounted) showMessage(context, 'Announcement ဖျက်ပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'ဖျက်မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  void loadAnnouncementForEdit() {
+    final list = AppStore.instance.announcements;
+    if (list.isEmpty) return;
+    final item = list.first;
+    titleController.text = item['title']?.toString() ?? '';
+    messageController.text = item['message']?.toString() ?? '';
+    imageUrlController.text = item['imageUrl']?.toString() ?? '';
+  }
+
   // Announcement အသစ်သိမ်းတိုင်း အဟောင်းကို အစားထိုးမည်။
   Future<void> saveAnnouncement() async {
     final title = titleController.text.trim();
@@ -2111,13 +2149,25 @@ class _AdminPageState extends State<AdminPage> {
           ),
         ),
         const SizedBox(height: 12),
-        ElevatedButton(
-          onPressed: saving ? null : saveAnnouncement,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: green,
-            foregroundColor: navy,
-          ),
-          child: Text(saving ? 'Saving...' : 'SAVE ANNOUNCEMENT'),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: saving ? null : loadAnnouncementForEdit,
+                icon: const Icon(Icons.edit),
+                label: const Text('LOAD CURRENT'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: saving ? null : deleteAnnouncement,
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('DELETE'),
+                style: OutlinedButton.styleFrom(foregroundColor: Colors.redAccent),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 25),
         const Divider(color: Colors.white24),

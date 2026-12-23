@@ -160,9 +160,43 @@ class AppStore extends ChangeNotifier {
 
   bool isTopFive(String name) => rankOf(name) <= 5;
 
+  bool pointsAccountLoaded = false;
+  String? pointsAccountError;
+
+  Future<void> loadPointsAccount() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      if (isOwner) {
+        balance = 0;
+        pointsAccountLoaded = true;
+        pointsAccountError = null;
+        notifyListeners();
+        return;
+      }
+      final snapshot = await FirebaseFirestore.instance
+          .collection('pointsAccounts').doc(user.uid).get();
+      balance = snapshot.exists
+          ? ((snapshot.data()?['balance'] as num?)?.toDouble() ?? 0)
+          : 0;
+      pointsAccountLoaded = true;
+      pointsAccountError = snapshot.exists
+          ? null
+          : 'Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပြီးမှ အသုံးပြုနိုင်ပါသည်။';
+      notifyListeners();
+    } catch (e) {
+      pointsAccountLoaded = false;
+      pointsAccountError = 'Demo Points လက်ကျန် ဖတ်မရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။';
+      debugPrint('Points account load: $e');
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
-    balance = p.getDouble('balance') ?? 1000;
+    balance = 0;
+    pointsAccountLoaded = false;
     english = p.getBool('english') ?? false;
 
     final saved = p.getString('betHistory');
@@ -234,7 +268,7 @@ class AppStore extends ChangeNotifier {
 
   Future<void> save() async {
     final p = await SharedPreferences.getInstance();
-    await p.setDouble('balance', balance);
+    // Demo Points are Firestore-authoritative; only preferences/history stay local.
     await p.setBool('english', english);
     await p.setString('betHistory', jsonEncode(betHistory));
   }
@@ -447,30 +481,25 @@ class AppStore extends ChangeNotifier {
 
   Future<bool> confirmBet(double stake) async {
     lastBetError = null;
+    final signedInUser = FirebaseAuth.instance.currentUser;
+    if (signedInUser == null || isOwner) {
+      lastBetError = 'Demo Bet အတွက် User သို့မဟုတ် Agent အကောင့်ဖြင့် Login ဝင်ပါ။';
+      return false;
+    }
+    if (!pointsAccountLoaded) {
+      try {
+        await loadPointsAccount();
+      } catch (_) {
+        lastBetError = pointsAccountError ?? 'Demo Points လက်ကျန် ဖတ်မရပါ။';
+        return false;
+      }
+    }
     if (slip.isEmpty || stake <= 0 || stake > balance) {
       lastBetError = 'Bet ပမာဏ သို့မဟုတ် Points လက်ကျန်ကို စစ်ဆေးပါ။';
       return false;
     }
 
-    final signedInUser = FirebaseAuth.instance.currentUser;
     Map<String, dynamic>? agent = currentAgent;
-
-    // Agent account များအတွက် local cache မရသေးလျှင် Firestore မှ တိုက်ရိုက်စစ်ဆေးသည်။
-    if (signedInUser != null && !isOwner && agent == null) {
-      try {
-        final agentSnapshot = await FirebaseFirestore.instance
-            .collection('agents')
-            .doc(signedInUser.uid)
-            .get();
-        if (agentSnapshot.exists) agent = agentSnapshot.data();
-      } catch (e) {
-        lastBetError = 'Agent Limit စစ်ဆေးမရပါ။ အင်တာနက်နှင့် Firestore Rules ကို စစ်ဆေးပါ။';
-        return false;
-      }
-    }
-
-    // Agent ကိုယ်တိုင်လောင်းသည့် Slip ကို Owner သတ်မှတ်ထားသော
-    // Agent Min/Max Limit အတွင်းသာ ခွင့်ပြုသည်။
     if (agent != null) {
       if (agent['active'] != true) {
         lastBetError = 'Agent အကောင့်သည် Active မဖြစ်ပါ။';
@@ -486,96 +515,130 @@ class AppStore extends ChangeNotifier {
 
     String agentIdAtPlacement = '';
     String agentNameAtPlacement = '';
-    if (signedInUser != null && !isOwner) {
-      try {
-        final profileSnapshot = await FirebaseFirestore.instance
-            .collection('userProfiles')
-            .doc(signedInUser.uid)
-            .get();
-        final profile = profileSnapshot.data();
-        final assignedAgentId = profile?['agentId']?.toString() ?? '';
-        if (assignedAgentId.isNotEmpty) {
-          final assignedAgentCode = profile?['agentCode']?.toString() ?? '';
-          final agentCodeSnapshot = assignedAgentCode.isEmpty
-              ? null
-              : await FirebaseFirestore.instance
-                  .collection('agentCodes')
-                  .doc(assignedAgentCode)
-                  .get();
-          final linkedAgentCode = agentCodeSnapshot?.data();
-          if (agentCodeSnapshot == null ||
-              !agentCodeSnapshot.exists ||
-              linkedAgentCode?['uid'] != assignedAgentId ||
-              linkedAgentCode?['active'] != true) {
-            lastBetError = 'ချိတ်ဆက်ထားသော Agent သည် Active မဖြစ်တော့ပါ။';
-            return false;
-          }
-          final minLimit = (profile?['minBetLimit'] as num?)?.toDouble() ?? 0;
-          final maxLimit = (profile?['maxBetLimit'] as num?)?.toDouble() ?? 0;
-          final agentMin = (linkedAgentCode?['minLimit'] as num?)?.toDouble() ?? 0;
-          final agentMax = (linkedAgentCode?['maxLimit'] as num?)?.toDouble() ?? 0;
-          if (maxLimit <= 0 ||
-              stake < minLimit ||
-              stake > maxLimit ||
-              stake < agentMin ||
-              stake > agentMax) {
-            lastBetError = maxLimit <= 0
-                ? 'Agent မှ User Bet Limit မသတ်မှတ်ရသေးပါ။'
-                : 'User Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
-            return false;
-          }
+    try {
+      final profileSnapshot = await FirebaseFirestore.instance
+          .collection('userProfiles').doc(signedInUser.uid).get();
+      final profile = profileSnapshot.data();
+      final assignedAgentId = profile?['agentId']?.toString() ?? '';
+      if (assignedAgentId.isNotEmpty) {
+        final code = profile?['agentCode']?.toString() ?? '';
+        final codeSnapshot = code.isEmpty ? null : await FirebaseFirestore.instance
+            .collection('agentCodes').doc(code).get();
+        final linked = codeSnapshot?.data();
+        if (codeSnapshot == null || !codeSnapshot.exists ||
+            linked?['uid'] != assignedAgentId || linked?['active'] != true) {
+          lastBetError = 'ချိတ်ဆက်ထားသော Agent သည် Active မဖြစ်တော့ပါ။';
+          return false;
+        }
+        final minLimit = (profile?['minBetLimit'] as num?)?.toDouble() ?? 0;
+        final maxLimit = (profile?['maxBetLimit'] as num?)?.toDouble() ?? 0;
+        final agentMin = (linked?['minLimit'] as num?)?.toDouble() ?? 0;
+        final agentMax = (linked?['maxLimit'] as num?)?.toDouble() ?? 0;
+        if (maxLimit <= 0 || stake < minLimit || stake > maxLimit ||
+            stake < agentMin || stake > agentMax) {
+          lastBetError = maxLimit <= 0
+              ? 'Agent မှ User Bet Limit မသတ်မှတ်ရသေးပါ။'
+              : 'User Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
+          return false;
         }
         agentIdAtPlacement = assignedAgentId;
         agentNameAtPlacement = profile?['agentName']?.toString() ?? '';
-
-        // Agent ကိုယ်တိုင် လောင်းသော Bet ဖြစ်ပါက မိမိ Agent အချက်အလက်ကို
-        // အဲဒီ Bet မှတ်တမ်းထဲမှာ snapshot အဖြစ် သိမ်းထားသည်။
-        if (agent != null && agentIdAtPlacement.isEmpty) {
-          agentIdAtPlacement = signedInUser.uid;
-          agentNameAtPlacement = agent['name']?.toString() ?? '';
-        }
-      } catch (e) {
-        debugPrint('Bet Agent attribution read: $e');
-        lastBetError = 'User / Agent Limit စစ်ဆေးမရပါ။ အင်တာနက်နှင့် Firestore Rules ကို စစ်ဆေးပါ။';
-        return false;
+      } else if (agent != null) {
+        agentIdAtPlacement = signedInUser.uid;
+        agentNameAtPlacement = agent['name']?.toString() ?? '';
       }
-    }
-
-    final selections = slip.map((p) => <String, dynamic>{
-      'matchId': p['matchId'],
-      'match': p['match'],
-      'team': p['team'],
-      'odds': p['odds'],
-      'type': p['type'],
-      'amount': slipType == 'Single' ? p['amount'] : stake,
-    }).toList();
-
-    final record = <String, dynamic>{
-      'betType': slipType,
-      'stake': stake,
-      'agentIdAtPlacement': agentIdAtPlacement,
-      'agentNameAtPlacement': agentNameAtPlacement,
-      'selections': selections,
-      'status': 'Demo / Pending',
-      'createdAt': DateTime.now().toIso8601String(),
-    };
-
-    balance -= stake;
-    betHistory.insert(0, record);
-
-    try {
-      await save();
     } catch (e) {
-      balance += stake;
-      betHistory.remove(record);
-      lastBetError = 'Bet မှတ်တမ်း သိမ်းဆည်းမရပါ။';
-      notifyListeners();
+      debugPrint('Bet Agent attribution read: $e');
+      lastBetError = 'User / Agent Limit စစ်ဆေးမရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။';
       return false;
     }
 
-    slip.clear();
-    notifyListeners();
-    return true;
+    final selections = slip.map((p) => <String, dynamic>{
+      'matchId': p['matchId'], 'match': p['match'], 'team': p['team'],
+      'odds': p['odds'], 'type': p['type'],
+      'amount': slipType == 'Single' ? p['amount'] : stake,
+    }).toList();
+    final record = <String, dynamic>{
+      'betType': slipType, 'stake': stake,
+      'agentIdAtPlacement': agentIdAtPlacement,
+      'agentNameAtPlacement': agentNameAtPlacement,
+      'selections': selections, 'status': 'Demo / Pending',
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+
+    try {
+      final db = FirebaseFirestore.instance;
+      final accountRef = db.collection('pointsAccounts').doc(signedInUser.uid);
+      final txRef = db.collection('pointsTransactions').doc();
+      final betRef = db.collection('betRecords').doc();
+      var updatedBalance = 0.0;
+      await db.runTransaction((transaction) async {
+        final accountSnapshot = await transaction.get(accountRef);
+        if (!accountSnapshot.exists) {
+          throw StateError('Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပါ။');
+        }
+        final account = accountSnapshot.data()!;
+        final before = (account['balance'] as num?)?.toDouble() ?? 0;
+        if (before < stake) throw StateError('Demo Points မလုံလောက်ပါ။');
+        if (account['role'] != 'user' && account['role'] != 'agent') {
+          throw StateError('Demo Points Account အမျိုးအစား မမှန်ပါ။');
+        }
+        updatedBalance = before - stake;
+        transaction.update(accountRef, {
+          'balance': updatedBalance,
+          'updatedAt': FieldValue.serverTimestamp(),
+          'lastTransactionId': txRef.id,
+        });
+        transaction.set(txRef, {
+          'type': 'bet', 'actorUid': signedInUser.uid,
+          'senderUid': signedInUser.uid, 'receiverUid': '',
+          'senderName': profileNameForPoints(profileSnapshot.data(), agent),
+          'receiverName': '', 'userId': signedInUser.uid,
+          'agentId': agentIdAtPlacement, 'amount': stake,
+          'senderBefore': before, 'senderAfter': updatedBalance,
+          'receiverBefore': 0, 'receiverAfter': 0,
+          'balanceBefore': before, 'balanceAfter': updatedBalance,
+          'betRecordId': betRef.id,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        transaction.set(betRef, {
+          'userId': signedInUser.uid,
+          'agentIdAtPlacement': agentIdAtPlacement,
+          'agentNameAtPlacement': agentNameAtPlacement,
+          'type': slipType.toLowerCase(),
+          'betType': slipType,
+          'selections': selections,
+          'stake': stake,
+          'status': 'pending',
+          'pointsTransactionId': txRef.id,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      });
+
+      balance = updatedBalance;
+      pointsAccountLoaded = true;
+      betHistory.insert(0, record);
+      try {
+        await save();
+      } catch (e) {
+        debugPrint('Local bet history cache save: $e');
+      }
+      slip.clear();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      lastBetError = e is StateError
+          ? e.message
+          : 'Bet သိမ်းမရပါ။ Internet / Firestore Rules ကို စစ်ဆေးပါ။';
+      debugPrint('Firestore bet transaction: $e');
+      return false;
+    }
+  }
+
+  String profileNameForPoints(Map<String, dynamic>? profile, Map<String, dynamic>? agent) {
+    return profile?['displayName']?.toString()
+        ?? agent?['name']?.toString()
+        ?? 'Account';
   }
 
   void toggleLanguage() {
@@ -1011,6 +1074,7 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     AppStore.instance.loadPrivateAgents();
+    AppStore.instance.loadPointsAccount();
   }
 
   final pages = const [

@@ -6198,7 +6198,83 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
                   ),
                 );
               }),
-zedBox(height: 10),
+              const SizedBox(height: 12),
+              const Text(
+                'မှတ်ချက် - Agent ကို ဖယ်ရှားခြင်းသည် Agent စာရင်းထဲမှ Metadata ကိုသာ ဖယ်ရှားခြင်းဖြစ်ပြီး Firebase Authentication အကောင့်ကို မဖျက်ပါ။ Active/Inactive သည် လက်ရှိတွင် စာရင်းအခြေအနေကိုသာ ပြသပါသည်။',
+                style: TextStyle(
+                  color: Colors.orangeAccent,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// COMPETITION MANAGEMENT
+class CompetitionManagementPage extends StatefulWidget {
+  const CompetitionManagementPage({super.key});
+
+  @override
+  State<CompetitionManagementPage> createState() =>
+      _CompetitionManagementPageState();
+}
+
+class _CompetitionManagementPageState
+    extends State<CompetitionManagementPage> {
+  bool saving = false;
+
+  Future<void> editCompetition({Map<String, dynamic>? old}) async {
+    final name = TextEditingController(
+      text: old?['name']?.toString() ?? '',
+    );
+    final country = TextEditingController(
+      text: old?['country']?.toString() ?? '',
+    );
+    final category = TextEditingController(
+      text: old?['category']?.toString() ?? 'League',
+    );
+    final rank = TextEditingController(
+      text: old?['rank']?.toString() ?? '99',
+    );
+
+    bool topFive = old?['topFive'] == true;
+    bool active = old?['active'] != false;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setDialog) => AlertDialog(
+          backgroundColor: panel,
+          title: Text(
+            old == null ? 'ADD COMPETITION' : 'EDIT COMPETITION',
+            style: const TextStyle(color: green),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(
+                    labelText: 'League / Competition Name',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: country,
+                  decoration: const InputDecoration(
+                    labelText: 'Country / Region',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
                 TextField(
                   controller: category,
                   decoration: const InputDecoration(

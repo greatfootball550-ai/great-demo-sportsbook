@@ -2201,6 +2201,20 @@ class AccountPage extends StatelessWidget {
         AnimatedBuilder(
           animation: AppStore.instance,
           builder: (context, _) {
+            if (AppStore.instance.currentAgent == null) return const SizedBox.shrink();
+            return _accountItem(
+              Icons.account_balance_wallet,
+              'Distribute Demo Points',
+              'Transfer Points to your assigned Users',
+              () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => const PointsManagementPage(),
+              )),
+            );
+          },
+        ),
+        AnimatedBuilder(
+          animation: AppStore.instance,
+          builder: (context, _) {
             if (AppStore.instance.currentAgent == null) {
               return const SizedBox.shrink();
             }
@@ -2778,6 +2792,200 @@ class _UserManagementPageState extends State<UserManagementPage> {
           );
         },
       ),
+    );
+  }
+}
+
+// DEMO POINTS MANAGEMENT — Owner mints to Agents; Agents distribute to assigned Users.
+class PointsManagementPage extends StatefulWidget {
+  const PointsManagementPage({super.key});
+  @override
+  State<PointsManagementPage> createState() => _PointsManagementPageState();
+}
+
+class _PointsManagementPageState extends State<PointsManagementPage> {
+  final amountController = TextEditingController();
+  String? selectedUid;
+  bool saving = false;
+
+  @override
+  void dispose() {
+    amountController.dispose();
+    super.dispose();
+  }
+
+  Future<void> transfer(Map<String, dynamic> recipient, bool owner) async {
+    if (saving) return;
+    final user = FirebaseAuth.instance.currentUser;
+    final amount = int.tryParse(amountController.text.trim());
+    final receiverUid = recipient['uid']?.toString() ?? '';
+    if (user == null || receiverUid.isEmpty || amount == null || amount <= 0) {
+      showMessage(context, 'လက်ခံသူနဲ့ မှန်ကန်တဲ့ Points ပမာဏ ထည့်ပါ။');
+      return;
+    }
+    if (owner && recipient['active'] == false) {
+      showMessage(context, 'Inactive Agent ကို Points ဖြည့်မပေးနိုင်ပါ။');
+      return;
+    }
+    if (!owner && recipient['agentId']?.toString() != user.uid) {
+      showMessage(context, 'ကိုယ့်အောက်က User ကိုသာ Points လွှဲနိုင်ပါသည်။');
+      return;
+    }
+
+    setState(() => saving = true);
+    try {
+      final db = FirebaseFirestore.instance;
+      final receiverRef = db.collection('pointsAccounts').doc(receiverUid);
+      final senderRef = db.collection('pointsAccounts').doc(user.uid);
+      final txRef = db.collection('pointsTransactions').doc();
+      await db.runTransaction((transaction) async {
+        final receiverSnapshot = await transaction.get(receiverRef);
+        final receiverData = receiverSnapshot.data() ?? <String, dynamic>{};
+        final receiverBefore = (receiverData['balance'] as num?)?.toInt() ?? 0;
+        final receiverAfter = receiverBefore + amount;
+
+        if (owner) {
+          if (!AppStore.instance.isOwner) throw StateError('Owner သာ Agent ကို Points ဖြည့်နိုင်ပါသည်။');
+          transaction.set(receiverRef, {
+            'uid': receiverUid, 'role': 'agent', 'balance': receiverAfter,
+            'updatedAt': FieldValue.serverTimestamp(), 'lastTransactionId': txRef.id,
+          });
+          transaction.set(txRef, {
+            'type': 'ownerCredit', 'actorUid': user.uid, 'senderUid': user.uid,
+            'senderName': 'Owner', 'receiverUid': receiverUid,
+            'receiverName': recipient['name']?.toString() ?? 'Agent',
+            'userId': receiverUid, 'agentId': receiverUid, 'amount': amount,
+            'senderBefore': 0, 'senderAfter': 0,
+            'receiverBefore': receiverBefore, 'receiverAfter': receiverAfter,
+            'balanceBefore': receiverBefore, 'balanceAfter': receiverAfter,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          final senderSnapshot = await transaction.get(senderRef);
+          if (!senderSnapshot.exists) throw StateError('Agent Points Account မရှိသေးပါ။ Owner ထံ ဆက်သွယ်ပါ။');
+          final senderData = senderSnapshot.data()!;
+          final senderBefore = (senderData['balance'] as num?)?.toInt() ?? 0;
+          if (senderData['role'] != 'agent' || senderBefore < amount) throw StateError('Agent Points မလုံလောက်ပါ။');
+          if (receiverSnapshot.exists && receiverData['role'] != 'user') throw StateError('လက်ခံသူ Account အမျိုးအစား မမှန်ပါ။');
+          final senderAfter = senderBefore - amount;
+          transaction.update(senderRef, {
+            'balance': senderAfter, 'updatedAt': FieldValue.serverTimestamp(),
+            'lastTransactionId': txRef.id,
+          });
+          transaction.set(receiverRef, {
+            'uid': receiverUid, 'role': 'user', 'agentId': user.uid,
+            'balance': receiverAfter, 'updatedAt': FieldValue.serverTimestamp(),
+            'lastTransactionId': txRef.id,
+          });
+          transaction.set(txRef, {
+            'type': 'transfer', 'actorUid': user.uid, 'senderUid': user.uid,
+            'senderName': AppStore.instance.currentAgent?['name']?.toString() ?? 'Agent',
+            'receiverUid': receiverUid,
+            'receiverName': recipient['displayName']?.toString() ?? 'User',
+            'userId': receiverUid, 'agentId': user.uid, 'amount': amount,
+            'senderBefore': senderBefore, 'senderAfter': senderAfter,
+            'receiverBefore': receiverBefore, 'receiverAfter': receiverAfter,
+            'balanceBefore': receiverBefore, 'balanceAfter': receiverAfter,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        }
+      });
+      amountController.clear();
+      if (mounted) showMessage(context, 'Demo Points လွှဲပြောင်းပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'Points လွှဲမရပါ: ' + e.toString());
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Widget amountField() => TextField(
+    controller: amountController,
+    keyboardType: TextInputType.number,
+    decoration: const InputDecoration(labelText: 'Demo Points ပမာဏ', hintText: 'ဥပမာ - 10000', filled: true, fillColor: panel),
+  );
+
+  Widget ownerPicker() => AnimatedBuilder(
+    animation: AppStore.instance,
+    builder: (context, _) {
+      final agents = AppStore.instance.agents.where((a) => a['active'] != false).toList();
+      if (agents.isEmpty) return const Text('Active Agent မရှိသေးပါ။', style: TextStyle(color: pale));
+      final value = agents.any((a) => a['uid']?.toString() == selectedUid) ? selectedUid : agents.first['uid']?.toString();
+      final selected = agents.firstWhere((a) => a['uid']?.toString() == value);
+      return Column(children: [
+        DropdownButtonFormField<String>(
+          value: value, decoration: const InputDecoration(labelText: 'Points ဖြည့်မည့် Agent'),
+          items: agents.map((a) => DropdownMenuItem(value: a['uid']?.toString(), child: Text(a['name']?.toString() ?? 'Agent'))).toList(),
+          onChanged: saving ? null : (v) => setState(() => selectedUid = v),
+        ),
+        const SizedBox(height: 14), amountField(), const SizedBox(height: 14),
+        SizedBox(width: double.infinity, child: ElevatedButton.icon(
+          onPressed: saving ? null : () => transfer(selected, true),
+          icon: const Icon(Icons.add_circle_outline),
+          label: Text(saving ? 'PLEASE WAIT...' : 'CREATE & CREDIT POINTS'),
+        )),
+      ]);
+    },
+  );
+
+  Widget agentPicker() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const SizedBox.shrink();
+    final query = FirebaseFirestore.instance.collection('userProfiles').where('agentId', isEqualTo: user.uid);
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: query.snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return Text('User စာရင်းဖတ်မရပါ: ' + snapshot.error.toString(), style: const TextStyle(color: Colors.orangeAccent));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: green));
+        final users = snapshot.data!.docs.map((d) => d.data()).where((u) => u['isActive'] != false).toList();
+        if (users.isEmpty) return const Text('ကိုယ့်အောက်မှာ Active User မရှိသေးပါ။', style: TextStyle(color: pale));
+        final value = users.any((u) => u['uid']?.toString() == selectedUid) ? selectedUid : users.first['uid']?.toString();
+        final selected = users.firstWhere((u) => u['uid']?.toString() == value);
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance.collection('pointsAccounts').doc(user.uid).snapshots(),
+            builder: (context, account) {
+              final balance = (account.data?.data()?['balance'] as num?)?.toInt() ?? 0;
+              return Card(color: panel, child: ListTile(
+                title: const Text('YOUR AVAILABLE POINTS', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                subtitle: Text(balance.toString() + ' PTS', style: const TextStyle(color: green, fontSize: 22, fontWeight: FontWeight.bold)),
+              ));
+            },
+          ),
+          DropdownButtonFormField<String>(
+            value: value, decoration: const InputDecoration(labelText: 'Points ဖြည့်မည့် User'),
+            items: users.map((u) => DropdownMenuItem(value: u['uid']?.toString(), child: Text(u['displayName']?.toString() ?? 'User'))).toList(),
+            onChanged: saving ? null : (v) => setState(() => selectedUid = v),
+          ),
+          const SizedBox(height: 14), amountField(), const SizedBox(height: 14),
+          SizedBox(width: double.infinity, child: ElevatedButton.icon(
+            onPressed: saving ? null : () => transfer(selected, false),
+            icon: const Icon(Icons.send),
+            label: Text(saving ? 'PLEASE WAIT...' : 'TRANSFER POINTS'),
+          )),
+        ]);
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final owner = AppStore.instance.isOwner;
+    if (!owner && AppStore.instance.currentAgent == null) {
+      return const Scaffold(body: Center(child: Text('Active Agent သာ Points လွှဲနိုင်ပါသည်။')));
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(owner ? 'DEMO POINTS MANAGEMENT' : 'DISTRIBUTE POINTS')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text(owner
+          ? 'Owner သည် Points ကို အကန့်အသတ်မရှိ ဖန်တီးပြီး Agent များကိုသာ ဖြည့်ပေးနိုင်သည်။'
+          : 'ကိုယ့် Agent လက်ကျန်ထဲမှ ကိုယ့်အောက်ရှိ User များကိုသာ လွှဲပေးနိုင်သည်။',
+          style: const TextStyle(color: pale, height: 1.5)),
+        const SizedBox(height: 18),
+        if (owner) ownerPicker() else agentPicker(),
+        const SizedBox(height: 18),
+        const Text('Demo Points သီးသန့်ဖြစ်ပြီး ငွေသားတန်ဖိုး မရှိပါ။', style: TextStyle(color: Colors.white54, fontSize: 11)),
+      ]),
     );
   }
 }
@@ -3668,12 +3876,13 @@ class _AdminPageState extends State<AdminPage> {
             builder: (_) => const PointsHistoryPage(),
           )),
         ),
-        for (final title in ['Limit Settings', 'Demo Points Management'])
-          _adminTile(
-            title,
-            Icons.settings,
-            () => showMessage(context, '$title ကို နောက်အဆင့်တွင် ချိတ်ဆက်ပါမည်။'),
-          ),
+        _adminTile(
+          'Demo Points Management',
+          Icons.account_balance_wallet,
+          () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => const PointsManagementPage(),
+          )),
+        ),
       ],
     ),
   );

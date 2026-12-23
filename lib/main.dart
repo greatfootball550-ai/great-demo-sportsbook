@@ -161,6 +161,7 @@ class AppStore extends ChangeNotifier {
   bool isTopFive(String name) => rankOf(name) <= 5;
 
   bool pointsAccountLoaded = false;
+  bool pointsAccountListening = false;
   String? pointsAccountError;
 
   Future<void> loadPointsAccount() async {
@@ -174,8 +175,9 @@ class AppStore extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      final snapshot = await FirebaseFirestore.instance
-          .collection('pointsAccounts').doc(user.uid).get();
+      final accountRef = FirebaseFirestore.instance
+          .collection('pointsAccounts').doc(user.uid);
+      final snapshot = await accountRef.get();
       balance = snapshot.exists
           ? ((snapshot.data()?['balance'] as num?)?.toDouble() ?? 0)
           : 0;
@@ -183,6 +185,23 @@ class AppStore extends ChangeNotifier {
       pointsAccountError = snapshot.exists
           ? null
           : 'Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပြီးမှ အသုံးပြုနိုင်ပါသည်။';
+      if (!pointsAccountListening) {
+        pointsAccountListening = true;
+        accountRef.snapshots().listen((liveSnapshot) {
+          balance = liveSnapshot.exists
+              ? ((liveSnapshot.data()?['balance'] as num?)?.toDouble() ?? 0)
+              : 0;
+          pointsAccountError = liveSnapshot.exists
+              ? null
+              : 'Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပြီးမှ အသုံးပြုနိုင်ပါသည်။';
+          pointsAccountLoaded = true;
+          notifyListeners();
+        }, onError: (Object error) {
+          pointsAccountError = 'Demo Points လက်ကျန် Update မရပါ။';
+          debugPrint('Points account listener: $error');
+          notifyListeners();
+        });
+      }
       notifyListeners();
     } catch (e) {
       pointsAccountLoaded = false;

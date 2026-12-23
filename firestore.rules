@@ -20,6 +20,19 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data;
     }
 
+    function canPlaceBet() {
+      return signedIn() && !isOwner() && (
+        (isAgent() && get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.get('bettingEnabled', true) == true)
+        || (exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+          && myProfile().role == 'user' && myProfile().isActive == true
+          && myProfile().get('bettingEnabled', true) == true
+          && (myProfile().agentId == null || myProfile().agentId == ''
+            || (exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
+              && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
+              && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.get('bettingEnabled', true) == true)))
+      );
+    }
+
     // Public app content only. Do not store private agent/user data here.
     match /app_config/{document} {
       allow read: if true;
@@ -55,9 +68,10 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'uid', 'displayName', 'phone', 'role', 'agentId',
           'agentName', 'agentCode', 'minBetLimit', 'maxBetLimit',
-          'isActive', 'is3DEnabled', 'createdAt', 'updatedAt'
+          'isActive', 'bettingEnabled', 'is3DEnabled', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.isActive == true
+        && request.resource.data.get('bettingEnabled', true) == true
         && (
           request.resource.data.agentCode == null
           ? (
@@ -142,6 +156,11 @@ service cloud.firestore {
             >= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.minLimit
           && request.resource.data.maxBetLimit
             <= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.maxLimit
+        )
+        || (
+          isAgent() && resource.data.agentId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bettingEnabled', 'updatedAt'])
+          && request.resource.data.bettingEnabled is bool
         );
 
       allow delete: if isOwner();
@@ -154,7 +173,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.userId == request.auth.uid)
         || (isAgent() && resource.data.agentIdAtPlacement == request.auth.uid);
 
-      allow create: if signedIn()
+      allow create: if canPlaceBet()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.keys().hasAll([
           'userId', 'agentIdAtPlacement', 'agentNameAtPlacement',
@@ -340,7 +359,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderBefore == resource.data.balance
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderAfter == request.resource.data.balance
       ) || (
-        signedIn()
+        canPlaceBet()
         && accountUid == request.auth.uid
         && (resource.data.role == 'user' || resource.data.role == 'agent')
         && request.resource.data.uid == accountUid
@@ -357,7 +376,7 @@ service cloud.firestore {
         && request.resource.data.balance
           == resource.data.balance - getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
       ) || (
-        signedIn()
+        canPlaceBet()
         && accountUid == request.auth.uid
         && (resource.data.role == 'user' || resource.data.role == 'agent')
         && request.resource.data.uid == accountUid
@@ -477,7 +496,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.balance == request.resource.data.receiverAfter
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.lastTransactionId == transactionId
       ) || (
-        signedIn()
+        canPlaceBet()
         && request.resource.data.type == 'bet'
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.senderUid == request.auth.uid
@@ -506,7 +525,7 @@ service cloud.firestore {
           )
         )
       ) || (
-        signedIn()
+        canPlaceBet()
         && request.resource.data.type == '3dBet'
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.senderUid == request.auth.uid
@@ -598,7 +617,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.userId == request.auth.uid)
         || (isAgent() && resource.data.agentIdAtPlacement == request.auth.uid);
 
-      allow create: if signedIn()
+      allow create: if canPlaceBet()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.number is string
         && request.resource.data.number.matches('^[0-9]{3}$')

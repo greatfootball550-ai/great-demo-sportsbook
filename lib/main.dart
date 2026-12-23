@@ -1176,12 +1176,23 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int current = 0;
+  bool initializing = true;
 
   @override
   void initState() {
     super.initState();
-    AppStore.instance.loadPrivateAgents();
-    AppStore.instance.loadPointsAccount();
+    _initializeAccount();
+  }
+
+  Future<void> _initializeAccount() async {
+    try {
+      await AppStore.instance.loadPrivateAgents();
+      await AppStore.instance.loadPointsAccount();
+    } catch (e) {
+      debugPrint('Account initialization: $e');
+    } finally {
+      if (mounted) setState(() => initializing = false);
+    }
   }
 
   final pages = const [
@@ -1193,6 +1204,11 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (initializing) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator(color: green)),
+      );
+    }
     return Scaffold(
       body: SafeArea(child: pages[current]),
       bottomNavigationBar: NavigationBar(

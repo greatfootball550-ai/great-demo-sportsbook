@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - chatgpt-feature-updates
 
 jobs:
   build:

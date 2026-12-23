@@ -4620,9 +4620,14 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       }
       final assignedAgentId = profile['agentId']?.toString() ?? '';
       if (assignedAgentId.isNotEmpty) {
-        final linkedAgentSnapshot = await db.collection('agents').doc(assignedAgentId).get();
-        final linkedAgent = linkedAgentSnapshot.data();
-        if (!linkedAgentSnapshot.exists || linkedAgent == null || linkedAgent['active'] != true || linkedAgent['bettingEnabled'] == false) {
+        final agentCode = profile['agentCode']?.toString() ?? '';
+        final linkedAgentSnapshot = agentCode.isEmpty
+            ? null
+            : await db.collection('agentCodes').doc(agentCode).get();
+        final linkedAgent = linkedAgentSnapshot?.data();
+        if (linkedAgentSnapshot == null || !linkedAgentSnapshot.exists ||
+            linkedAgent == null || linkedAgent['uid'] != assignedAgentId ||
+            linkedAgent['active'] != true || linkedAgent['bettingEnabled'] == false) {
           throw StateError('သင့် Agent က Betting ခွင့်ကို ပိတ်ထားပါသည်။');
         }
       }

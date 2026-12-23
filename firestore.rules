@@ -207,6 +207,8 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == 'ownerCredit'
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverUid == accountUid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.userId == accountUid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.agentId == accountUid
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverBefore == 0
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverAfter == request.resource.data.balance
       ) || (
@@ -298,6 +300,7 @@ service cloud.firestore {
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.agentId == request.auth.uid
+        && request.resource.data.userId == request.resource.data.receiverUid
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.senderBefore >= request.resource.data.amount

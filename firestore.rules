@@ -77,7 +77,18 @@ service cloud.firestore {
           signedIn()
           && request.auth.uid == userUid
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['displayName', 'agentId', 'agentName', 'agentCode', 'updatedAt'])
+            .hasOnly([
+              'displayName', 'agentId', 'agentName', 'agentCode',
+              'minBetLimit', 'maxBetLimit', 'updatedAt'
+            ])
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['minBetLimit', 'maxBetLimit'])
+            || (
+              request.resource.data.minBetLimit == 0
+              && request.resource.data.maxBetLimit == 0
+            )
+          )
           && (
             request.resource.data.agentCode == null
             ? request.resource.data.agentId == null
@@ -128,7 +139,19 @@ service cloud.firestore {
         && request.resource.data.stake is number
         && request.resource.data.stake > 0
         && request.resource.data.agentIdAtPlacement
-          == (myProfile().agentId == null ? '' : myProfile().agentId);
+          == (myProfile().agentId == null ? '' : myProfile().agentId)
+        && (
+          myProfile().agentId == null
+          || myProfile().agentId == ''
+          || (
+            myProfile().minBetLimit is number
+            && myProfile().maxBetLimit is number
+            && request.resource.data.stake >= myProfile().minBetLimit
+            && request.resource.data.stake <= myProfile().maxBetLimit
+            && exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
+            && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
+          )
+        );
 
       allow update, delete: if isOwner();
     }

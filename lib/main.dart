@@ -2296,14 +2296,14 @@ class MyProfilePage extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       return Scaffold(
-        backgroundColor: bg,
+        backgroundColor: panel,
         appBar: AppBar(title: const Text('My Profile')),
         body: const Center(child: Text('အကောင့်ဝင်ထားခြင်း မရှိပါ။')),
       );
     }
 
     return Scaffold(
-      backgroundColor: bg,
+      backgroundColor: panel,
       appBar: AppBar(
         title: const Text('My Profile'),
         backgroundColor: panel,

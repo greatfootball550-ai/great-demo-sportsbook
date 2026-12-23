@@ -304,6 +304,24 @@ class AppStore extends ChangeNotifier {
         agents = result.docs.map((doc) => doc.data()).toList();
         agents.sort((a, b) =>
             (a['name'] ?? '').toString().compareTo((b['name'] ?? '').toString()));
+
+        // Upgrade existing lookup documents with current Owner-set limit ceilings.
+        final codeBatch = db.batch();
+        var codeUpdates = 0;
+        for (final agent in agents) {
+          final code = agent['agentCode']?.toString() ?? '';
+          final uid = agent['uid']?.toString() ?? '';
+          if (code.length != 6 || uid.isEmpty) continue;
+          codeBatch.set(db.collection('agentCodes').doc(code), {
+            'uid': uid,
+            'name': agent['name']?.toString() ?? '',
+            'minLimit': agent['minLimit'] ?? 0,
+            'maxLimit': agent['maxLimit'] ?? 0,
+            'active': agent['active'] != false,
+          });
+          codeUpdates++;
+        }
+        if (codeUpdates > 0) await codeBatch.commit();
         notifyListeners();
       }
 

@@ -4078,7 +4078,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     setState(() => saving = true);
     final db = FirebaseFirestore.instance;
     final accountRef = db.collection('pointsAccounts').doc(user.uid);
-    final drawRef = db.collection('app_config').doc('main');
+    final drawRef = db.collection('threeDDraws').doc(drawId);
     final profileRef = db.collection('userProfiles').doc(user.uid);
     try {
       final profileSnapshot = await profileRef.get();
@@ -4103,10 +4103,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           throw StateError('Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပါ။');
         }
         final account = accountSnapshot.data()!;
-        final liveConfig = drawSnapshot.data() ?? {};
-        final liveDraw = liveConfig['threeDDraw'] is Map
-            ? Map<String, dynamic>.from(liveConfig['threeDDraw'] as Map)
-            : <String, dynamic>{};
+        final liveDraw = drawSnapshot.data() ?? <String, dynamic>{};
         if (liveDraw['id']?.toString() != drawId ||
             liveDraw['isOpen'] != true ||
             (liveDraw['winningNumber']?.toString() ?? '').isNotEmpty) {
@@ -4170,6 +4167,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           'balanceAfter': after,
           'drawId': drawId,
           'threeDBetId': betRef.id,
+          'counterId': counterId,
           'number': number,
           'createdAt': FieldValue.serverTimestamp(),
         });
@@ -4209,7 +4207,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
         final db = FirebaseFirestore.instance;
         final betRef = betDoc.reference;
         final accountRef = db.collection('pointsAccounts').doc(user.uid);
-        final drawRef = db.collection('app_config').doc('main');
+        final drawRef = db.collection('threeDDraws').doc(drawId);
         final txRef = db.collection('pointsTransactions').doc();
         var credited = 0;
         await db.runTransaction((transaction) async {
@@ -4219,10 +4217,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           if (!betSnapshot.exists || !accountSnapshot.exists) return;
           final bet = betSnapshot.data()!;
           if (bet['settled'] == true) return;
-          final config = drawSnapshot.data() ?? {};
-          final liveDraw = config['threeDDraw'] is Map
-              ? Map<String, dynamic>.from(config['threeDDraw'] as Map)
-              : <String, dynamic>{};
+          final liveDraw = drawSnapshot.data() ?? <String, dynamic>{};
           if (liveDraw['id']?.toString() != drawId ||
               liveDraw['isOpen'] == true ||
               liveDraw['winningNumber']?.toString() != winner) {
@@ -4428,7 +4423,17 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
     try {
       final updated = Map<String, dynamic>.from(current)..addAll(changes);
       updated['updatedAt'] = DateTime.now().toIso8601String();
-      await drawRef.set({'threeDDraw': updated}, SetOptions(merge: true));
+      final batch = FirebaseFirestore.instance.batch();
+      batch.set(drawRef, {'threeDDraw': updated}, SetOptions(merge: true));
+      final drawId = updated['id']?.toString() ?? '';
+      if (drawId.isNotEmpty) {
+        batch.set(
+          FirebaseFirestore.instance.collection('threeDDraws').doc(drawId),
+          updated,
+          SetOptions(merge: true),
+        );
+      }
+      await batch.commit();
       if (mounted) showMessage(context, '3D Draw ပြင်ဆင်ပြီးပါပြီ။');
     } catch (e) {
       if (mounted) showMessage(context, 'သိမ်းမရပါ: ' + e.toString());

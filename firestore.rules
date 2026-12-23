@@ -12,7 +12,8 @@ service cloud.firestore {
 
     function isAgent() {
       return signedIn()
-        && exists(/databases/$(database)/documents/agents/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/agents/$(request.auth.uid))
+        && get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.active == true;
     }
 
     function myProfile() {
@@ -32,9 +33,8 @@ service cloud.firestore {
       allow create, update, delete: if isOwner();
     }
 
-    // Six-digit code lookup contains only the Agent UID and active flag.
-    // Any signed-in user may resolve a code, but cannot enumerate this collection
-    // unless the query is authorized by the rules.
+    // Six-digit code lookup exposes only the Agent UID, display name and active flag.
+    // Any signed-in user may resolve a code, but cannot enumerate this collection.
     match /agentCodes/{code} {
       allow get: if signedIn();
       allow list: if false;

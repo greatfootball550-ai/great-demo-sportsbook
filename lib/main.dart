@@ -911,6 +911,12 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int current = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    AppStore.instance.loadPrivateAgents();
+  }
+
   final pages = const [
     HomePage(),
     FootballPage(),

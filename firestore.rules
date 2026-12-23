@@ -451,12 +451,9 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.number is string
-        && request.resource.data.number.matches('^[0-9]{3}
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && request.resource.data.number.matches('^[0-9]{3}$')
+        && request.resource.data.counterId
+          == request.auth.uid + '_' + request.resource.data.drawId + '_' + request.resource.data.number
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.amount <= 5000
@@ -528,17 +525,16 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.drawId is string
         && request.resource.data.number is string
-        && request.resource.data.number.matches('^[0-9]{3}
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && request.resource.data.number.matches('^[0-9]{3}$')
+        && counterId == request.auth.uid + '_' + request.resource.data.drawId + '_' + request.resource.data.number
         && request.resource.data.totalStake is number
         && request.resource.data.totalStake > 0
         && request.resource.data.totalStake <= 5000
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == request.resource.data.drawId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == request.resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
 
       allow update: if signedIn()
@@ -555,6 +551,9 @@ service cloud.firestore {
           .hasOnly(['totalStake', 'lastBetId', 'updatedAt'])
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == resource.data.drawId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount
           == request.resource.data.totalStake - resource.data.totalStake;
 

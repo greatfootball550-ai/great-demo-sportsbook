@@ -4310,7 +4310,11 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
             ? Map<String, dynamic>.from(config['threeDDraw'] as Map)
             : <String, dynamic>{};
           if (draw.isNotEmpty &&
-              (draw['winningNumber']?.toString() ?? '').isNotEmpty) {
+              (draw['winningNumber']?.toString() ?? '').isNotEmpty &&
+              !settling &&
+              bets.any((bet) =>
+                bet['drawId']?.toString() == draw['id']?.toString() &&
+                bet['settled'] != true)) {
             WidgetsBinding.instance.addPostFrameCallback((_) => settle(draw));
           }
           final isOpen = draw['isOpen'] == true &&
@@ -4351,7 +4355,8 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
               ),
               if (isOpen) ...[
                 TextField(controller: numberController, keyboardType: TextInputType.number,
-                  maxLength: 3, decoration: const InputDecoration(labelText: 'နံပါတ် (000–999)', counterText: '')),
+                  maxLength: 3, onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(labelText: 'နံပါတ် (000–999)', counterText: '')),
                 TextField(controller: amountController, keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'ထိုးမည့် Demo Points (အများဆုံး 5,000)')),
                 const SizedBox(height: 6),

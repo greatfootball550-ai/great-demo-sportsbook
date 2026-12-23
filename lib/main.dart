@@ -3996,7 +3996,7 @@ class _AdminPageState extends State<AdminPage> {
       );
 }
 
-// 3D DEMO — demo-only local stakes with an Owner-published result.
+// 3D DEMO — Firestore-backed demo stakes and Owner-published results.
 class ThreeDDemoPage extends StatefulWidget {
   const ThreeDDemoPage({super.key});
   @override

@@ -4063,6 +4063,8 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   bool saving = false;
   bool settling = false;
   bool checkingPendingDraws = false;
+  bool viewingAllBets = false;
+  bool viewingAgentBets = false;
 
   CollectionReference<Map<String, dynamic>> get betsRef =>
       FirebaseFirestore.instance.collection('threeDBets');
@@ -4081,12 +4083,23 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     }
     try {
       Query<Map<String, dynamic>> query = betsRef;
-      if (AppStore.instance.isOwner) {
+      viewingAllBets = AppStore.instance.isOwner;
+      viewingAgentBets = false;
+      if (viewingAllBets) {
         // Owner can review every 3D bet record.
-      } else if (AppStore.instance.currentAgent != null) {
-        query = query.where('agentIdAtPlacement', isEqualTo: user.uid);
       } else {
-        query = query.where('userId', isEqualTo: user.uid);
+        // Read the account role as well as AppStore state because the Agent
+        // list may still be loading when this page first opens.
+        final accountSnapshot = await FirebaseFirestore.instance
+            .collection('pointsAccounts').doc(user.uid).get();
+        final isAgentAccount = AppStore.instance.currentAgent != null ||
+            accountSnapshot.data()?['role'] == 'agent';
+        if (isAgentAccount) {
+          viewingAgentBets = true;
+          query = query.where('agentIdAtPlacement', isEqualTo: user.uid);
+        } else {
+          query = query.where('userId', isEqualTo: user.uid);
+        }
       }
       final snapshot = await query.get();
       bets = snapshot.docs.map((doc) => {
@@ -4482,9 +4495,9 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
               ],
               const SizedBox(height: 18),
               Text(
-                AppStore.instance.isOwner
+                viewingAllBets
                     ? 'အသုံးပြုသူအားလုံး၏ 3D မှတ်တမ်း'
-                    : (AppStore.instance.currentAgent != null
+                    : (viewingAgentBets
                         ? 'မိမိ Agent အောက်ရှိ User များ၏ 3D မှတ်တမ်း'
                         : 'ကျွန်ုပ်၏ 3D မှတ်တမ်း'),
                 style: const TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold),
@@ -4497,12 +4510,12 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                   title: Text(bet['number'].toString() + ' • ' + bet['amount'].toString() + ' pts',
                     style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
                   subtitle: Text(
-                    ((AppStore.instance.isOwner || AppStore.instance.currentAgent != null)
+                    ((viewingAllBets || viewingAgentBets)
                         ? ((bet['userName']?.toString().isNotEmpty == true)
                             ? bet['userName'].toString()
                             : (bet['userId']?.toString() ?? 'User'))
                         : (bet['drawDate'] ?? '').toString()) +
-                    ((AppStore.instance.isOwner || AppStore.instance.currentAgent != null)
+                    ((viewingAllBets || viewingAgentBets)
                         ? ' • ' + (bet['drawDate'] ?? '').toString()
                         : '') +
                     ' • ' +

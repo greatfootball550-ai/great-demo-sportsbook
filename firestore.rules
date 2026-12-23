@@ -65,6 +65,8 @@ service cloud.firestore {
             exists(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode))
             && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.uid
               == request.resource.data.agentId
+            && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.name
+              == request.resource.data.agentName
             && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.active
               == true
           )
@@ -83,6 +85,8 @@ service cloud.firestore {
               exists(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode))
               && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.uid
                 == request.resource.data.agentId
+              && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.name
+                == request.resource.data.agentName
               && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.active
                 == true
             )

@@ -284,6 +284,44 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderAfter == request.resource.data.balance
         && request.resource.data.balance
           == resource.data.balance - getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
+      ) || (
+        signedIn()
+        && accountUid == request.auth.uid
+        && (resource.data.role == 'user' || resource.data.role == 'agent')
+        && request.resource.data.uid == accountUid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.balance is number
+        && request.resource.data.balance >= 0
+        && request.resource.data.balance < resource.data.balance
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['balance', 'updatedAt', 'lastTransactionId'])
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == '3dBet'
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.actorUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderBefore == resource.data.balance
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderAfter == request.resource.data.balance
+        && request.resource.data.balance
+          == resource.data.balance - getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
+      ) || (
+        signedIn()
+        && accountUid == request.auth.uid
+        && (resource.data.role == 'user' || resource.data.role == 'agent')
+        && request.resource.data.uid == accountUid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.balance is number
+        && request.resource.data.balance > resource.data.balance
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['balance', 'updatedAt', 'lastTransactionId'])
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == '3dPayout'
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.actorUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverBefore == resource.data.balance
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverAfter == request.resource.data.balance
+        && request.resource.data.balance
+          == resource.data.balance + getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.threeDBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.threeDBetId)).data.settlementTransactionId == request.resource.data.lastTransactionId
       );
 
       allow delete: if false;
@@ -354,9 +392,166 @@ service cloud.firestore {
               == (myProfile().agentId == null ? '' : myProfile().agentId)
           )
         )
+      ) || (
+        signedIn()
+        && request.resource.data.type == '3dBet'
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.receiverUid == ''
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 5000
+        && request.resource.data.senderBefore >= request.resource.data.amount
+        && request.resource.data.senderAfter == request.resource.data.senderBefore - request.resource.data.amount
+        && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.pointsTransactionId == transactionId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.userId == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId))
+        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId)).data.lastBetId == request.resource.data.threeDBetId
+        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId)).data.totalStake <= 5000
+        && exists(/databases/$(database)/documents/app_config/main)
+        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.id == request.resource.data.drawId
+        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.isOpen == true
+      ) || (
+        signedIn()
+        && request.resource.data.type == '3dPayout'
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.receiverUid == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.receiverAfter == request.resource.data.receiverBefore + request.resource.data.amount
+        && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
+        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.receiverAfter
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.settled == true
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.settlementTransactionId == transactionId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payout == request.resource.data.amount
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number
+          == get(/databases/$(database)/documents/app_config/main).data.threeDDraw.winningNumber
+        && request.resource.data.amount
+          == getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount * 550
       );
 
       allow update, delete: if false;
+    }
+
+    match /threeDBets/{betId} {
+      allow read: if isOwner()
+        || (signedIn() && resource.data.userId == request.auth.uid)
+        || (isAgent() && resource.data.agentIdAtPlacement == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.number is string
+        && request.resource.data.number.matches('^[0-9]{3}
+      allow read, write: if false;
+    }
+  }
+}
+)
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 5000
+        && request.resource.data.settled == false
+        && request.resource.data.won == false
+        && request.resource.data.payout == 0
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.type == '3dBet'
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.threeDBetId == betId
+        && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == request.resource.data.pointsTransactionId
+        && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId))
+        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.lastBetId == betId
+        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.totalStake <= 5000
+        && exists(/databases/$(database)/documents/app_config/main)
+        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.id == request.resource.data.drawId
+        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.isOpen == true
+        && (
+          (isAgent() && request.resource.data.agentIdAtPlacement == request.auth.uid)
+          || (
+            !isAgent()
+            && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+            && request.resource.data.agentIdAtPlacement
+              == (myProfile().agentId == null ? '' : myProfile().agentId)
+          )
+        );
+
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.settled == false
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['settled', 'won', 'winningNumber', 'payout', 'settledAt', 'settlementTransactionId'])
+        && request.resource.data.settled == true
+        && exists(/databases/$(database)/documents/app_config/main)
+        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.id == resource.data.drawId
+        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.isOpen == false
+        && get(/databases/$(database)/documents/app_config/main).data.threeDDraw.winningNumber == request.resource.data.winningNumber
+        && (
+          (
+            request.resource.data.won == true
+            && request.resource.data.winningNumber == resource.data.number
+            && request.resource.data.payout == resource.data.amount * 550
+            && request.resource.data.settlementTransactionId is string
+            && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.settlementTransactionId))
+            && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.settlementTransactionId)).data.type == '3dPayout'
+            && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.settlementTransactionId)).data.threeDBetId == betId
+          )
+          || (
+            request.resource.data.won == false
+            && request.resource.data.winningNumber != resource.data.number
+            && request.resource.data.payout == 0
+            && !('settlementTransactionId' in request.resource.data)
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    match /threeDUserCounters/{counterId} {
+      allow read: if isOwner()
+        || (signedIn() && resource.data.uid == request.auth.uid)
+        || (isAgent() && resource.data.agentId == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.drawId is string
+        && request.resource.data.number is string
+        && request.resource.data.number.matches('^[0-9]{3}
+      allow read, write: if false;
+    }
+  }
+}
+)
+        && request.resource.data.totalStake is number
+        && request.resource.data.totalStake > 0
+        && request.resource.data.totalStake <= 5000
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
+
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.drawId == resource.data.drawId
+        && request.resource.data.number == resource.data.number
+        && request.resource.data.totalStake is number
+        && request.resource.data.totalStake > resource.data.totalStake
+        && request.resource.data.totalStake <= 5000
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['totalStake', 'lastBetId', 'updatedAt'])
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount
+          == request.resource.data.totalStake - resource.data.totalStake;
+
+      allow delete: if false;
     }
 
     match /{document=**} {

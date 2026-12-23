@@ -527,6 +527,13 @@ class AppStore extends ChangeNotifier {
         }
         agentIdAtPlacement = assignedAgentId;
         agentNameAtPlacement = profile?['agentName']?.toString() ?? '';
+
+        // Agent ကိုယ်တိုင် လောင်းသော Bet ဖြစ်ပါက မိမိ Agent အချက်အလက်ကို
+        // အဲဒီ Bet မှတ်တမ်းထဲမှာ snapshot အဖြစ် သိမ်းထားသည်။
+        if (agent != null && agentIdAtPlacement.isEmpty) {
+          agentIdAtPlacement = signedInUser.uid;
+          agentNameAtPlacement = agent['name']?.toString() ?? '';
+        }
       } catch (e) {
         debugPrint('Bet Agent attribution read: $e');
         lastBetError = 'User / Agent Limit စစ်ဆေးမရပါ။ အင်တာနက်နှင့် Firestore Rules ကို စစ်ဆေးပါ။';
@@ -3106,17 +3113,16 @@ class BetHistoryPage extends StatelessWidget {
                             fontSize: 11,
                           ),
                         ),
-                      if ((r['agentNameAtPlacement']?.toString() ?? '').isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(
-                            'Agent: ${r['agentNameAtPlacement']}',
-                            style: const TextStyle(
-                              color: Colors.white54,
-                              fontSize: 11,
-                            ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          'Agent: ${(r['agentNameAtPlacement']?.toString() ?? '').isNotEmpty ? r['agentNameAtPlacement'] : '—'}',
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 11,
                           ),
                         ),
+                      ),
                       const Divider(color: Colors.white24),
                       ...selections.map((s) {
                         final item = Map<String, dynamic>.from(s);

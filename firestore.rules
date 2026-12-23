@@ -60,7 +60,11 @@ service cloud.firestore {
         && request.resource.data.isActive == true
         && (
           request.resource.data.agentCode == null
-          ? request.resource.data.agentId == null
+          ? (
+            request.resource.data.agentId == null
+            && request.resource.data.minBetLimit == 0
+            && request.resource.data.maxBetLimit == 0
+          )
           : (
             exists(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode))
             && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.uid
@@ -69,6 +73,10 @@ service cloud.firestore {
               == request.resource.data.agentName
             && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.active
               == true
+            && request.resource.data.minBetLimit
+              == get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.minLimit
+            && request.resource.data.maxBetLimit
+              == get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.maxLimit
           )
         );
 

@@ -2404,7 +2404,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
       );
 
       final userUid = credential.user!.uid;
-      final userDb = FirebaseFirestore.instanceFor(app: secondaryApp);
+      final userDb = FirebaseFirestore.instanceFor(app: secondaryApp!);
       final codeSnapshot = await userDb
           .collection('agentCodes')
           .doc(agentCode)

@@ -3069,6 +3069,7 @@ class PointsHistoryPage extends StatefulWidget {
 
 class _PointsHistoryPageState extends State<PointsHistoryPage> {
   String period = 'Today';
+  double? firestoreClosingBalance;
   late Future<List<Map<String, dynamic>>> transactionsFuture;
 
   @override
@@ -3082,6 +3083,14 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
     if (user == null) return [];
 
     final db = FirebaseFirestore.instance;
+    if (!AppStore.instance.isOwner) {
+      final accountSnapshot = await db.collection('pointsAccounts').doc(user.uid).get();
+      firestoreClosingBalance = accountSnapshot.exists
+          ? ((accountSnapshot.data()?['balance'] as num?)?.toDouble() ?? 0).roundToDouble()
+          : null;
+    } else {
+      firestoreClosingBalance = null;
+    }
     final collected = <String, Map<String, dynamic>>{};
 
     if (AppStore.instance.isOwner) {
@@ -3294,9 +3303,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final betPoints = totalFor(filtered, (type) =>
                     type == 'bet' || type == '3dBet');
-                final closingBalance = AppStore.instance.isOwner
-                    ? null
-                    : AppStore.instance.balance.round();
+                final closingBalance = firestoreClosingBalance?.round();
 
                 return Column(
                   children: [
@@ -3315,7 +3322,9 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                               const SizedBox(width: 8),
                               Expanded(child: _summaryTile(
                                 'လက်ရှိလက်ကျန်',
-                                closingBalance == null ? 'Owner စုစုပေါင်း မဟုတ်ပါ' : '$closingBalance Pts',
+                                closingBalance == null
+                                    ? (AppStore.instance.isOwner ? 'Owner စုစုပေါင်း မဟုတ်ပါ' : 'Points Account မရှိသေးပါ')
+                                    : '$closingBalance Pts',
                                 green,
                               )),
                             ],

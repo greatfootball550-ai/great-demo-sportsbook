@@ -2892,7 +2892,7 @@ class AccountPage extends StatelessWidget {
         ),
         _accountItem(
           Icons.history,
-          'Users Bet History',
+          appRole == 'owner' ? 'Users Bet History' : 'My Bet History',
           'View prediction history',
           () {
             Navigator.push(
@@ -4205,11 +4205,14 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          _summaryTile(viewingAgentHistory ? 'My Bets Points / မိမိလောင်းကြေး' : 'Bet Points / လောင်းကြေး', '$betPoints Pts', pale),
-                          if (viewingAgentHistory) ...[
-                            const SizedBox(height: 8),
-                            _summaryTile('User Withdraw', '${totalFor(summaryItems, (type) => type == 'agentDebit')} Pts', Colors.orangeAccent),
-                          ],
+                          if (viewingAgentHistory)
+                            Row(children: [
+                              Expanded(child: _summaryTile('My Bets Points / မိမိလောင်းကြေး', '$betPoints Pts', pale)),
+                              const SizedBox(width: 8),
+                              Expanded(child: _summaryTile('User Withdraw', '${totalFor(summaryItems, (type) => type == 'agentDebit')} Pts', Colors.orangeAccent)),
+                            ])
+                          else
+                            _summaryTile('Bet Points / လောင်းကြေး', '$betPoints Pts', pale),
                           if (openingBalance == null && !AppStore.instance.isOwner)
                             const Padding(
                               padding: EdgeInsets.only(top: 5),

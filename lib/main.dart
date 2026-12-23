@@ -396,6 +396,23 @@ class AppStore extends ChangeNotifier {
       }
     }
 
+    String agentIdAtPlacement = '';
+    String agentNameAtPlacement = '';
+    final signedInUser = FirebaseAuth.instance.currentUser;
+    if (signedInUser != null && !isOwner) {
+      try {
+        final profileSnapshot = await FirebaseFirestore.instance
+            .collection('userProfiles')
+            .doc(signedInUser.uid)
+            .get();
+        final profile = profileSnapshot.data();
+        agentIdAtPlacement = profile?['agentId']?.toString() ?? '';
+        agentNameAtPlacement = profile?['agentName']?.toString() ?? '';
+      } catch (e) {
+        debugPrint('Bet Agent attribution read: $e');
+      }
+    }
+
     final selections = slip.map((p) => <String, dynamic>{
       'matchId': p['matchId'],
       'match': p['match'],
@@ -408,6 +425,8 @@ class AppStore extends ChangeNotifier {
     final record = <String, dynamic>{
       'betType': slipType,
       'stake': stake,
+      'agentIdAtPlacement': agentIdAtPlacement,
+      'agentNameAtPlacement': agentNameAtPlacement,
       'selections': selections,
       'status': 'Demo / Pending',
       'createdAt': DateTime.now().toIso8601String(),
@@ -2159,6 +2178,17 @@ class BetHistoryPage extends StatelessWidget {
                           style: const TextStyle(
                             color: Colors.white54,
                             fontSize: 11,
+                          ),
+                        ),
+                      if ((r['agentNameAtPlacement']?.toString() ?? '').isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            'Agent: ${r['agentNameAtPlacement']}',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 11,
+                            ),
                           ),
                         ),
                       const Divider(color: Colors.white24),

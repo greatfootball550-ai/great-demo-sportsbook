@@ -69,14 +69,94 @@ jobs:
           print("Firebase Android configuration added.")
           PY
 
+      - name: Configure role-specific APK flavors
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          app_files = list(Path("android/app").glob("build.gradle*"))
+          if not app_files:
+              raise SystemExit("Android app Gradle file not found")
+          app = app_files[0]
+          content = app.read_text()
+
+          if "create(\"owner\")" not in content and "owner {" not in content:
+              if app.suffix == ".kts":
+                  flavors = '''
+              flavorDimensions += "role"
+              productFlavors {
+                  create("owner") {
+                      dimension = "role"
+                      applicationIdSuffix = ".owner"
+                      resValue("string", "app_name", "Great Owner")
+                  }
+                  create("agent") {
+                      dimension = "role"
+                      applicationIdSuffix = ".agent"
+                      resValue("string", "app_name", "Great Agent")
+                  }
+                  create("user") {
+                      dimension = "role"
+                      applicationIdSuffix = ".user"
+                      resValue("string", "app_name", "Great User")
+                  }
+              }
+          '''
+              else:
+                  flavors = '''
+              flavorDimensions "role"
+              productFlavors {
+                  owner {
+                      dimension "role"
+                      applicationIdSuffix ".owner"
+                      resValue "string", "app_name", "Great Owner"
+                  }
+                  agent {
+                      dimension "role"
+                      applicationIdSuffix ".agent"
+                      resValue "string", "app_name", "Great Agent"
+                  }
+                  user {
+                      dimension "role"
+                      applicationIdSuffix ".user"
+                      resValue "string", "app_name", "Great User"
+                  }
+              }
+          '''
+              content, count = re.subn(r'(?m)^\\s*buildTypes\\s*\\{', lambda m: flavors + "\\n" + m.group(0), content, count=1)
+              if count != 1:
+                  raise SystemExit("Could not insert Android product flavors")
+              app.write_text(content)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise SystemExit("AndroidManifest.xml not found")
+          manifest_text = manifest.read_text()
+          manifest_text, count = re.subn(r'android:label="[^"]+"', 'android:label="@string/app_name"', manifest_text, count=1)
+          if count != 1:
+              raise SystemExit("Could not set flavor-specific app label")
+          manifest.write_text(manifest_text)
+          print("Owner, Agent and User APK flavors configured.")
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build APK
-        run: flutter build apk --release
+      - name: Build Owner APK
+        run: flutter build apk --release --flavor owner --dart-define=APP_ROLE=owner
 
-      - name: Upload APK
+      - name: Build Agent APK
+        run: flutter build apk --release --flavor agent --dart-define=APP_ROLE=agent
+
+      - name: Build User APK
+        run: flutter build apk --release --flavor user --dart-define=APP_ROLE=user
+
+      - name: Upload three role APKs
         uses: actions/upload-artifact@v4
         with:
-          name: Great-Android-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: Great-SPORTSBOOK-Owner-Agent-User-APKs
+          path: |
+            build/app/outputs/flutter-apk/app-owner-release.apk
+            build/app/outputs/flutter-apk/app-agent-release.apk
+            build/app/outputs/flutter-apk/app-user-release.apk

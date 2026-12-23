@@ -221,6 +221,7 @@ service cloud.firestore {
         isOwner()
         && request.resource.data.uid == accountUid
         && request.resource.data.role == 'agent'
+        && request.resource.data.keys().hasOnly(['uid', 'role', 'balance', 'updatedAt', 'lastTransactionId'])
         && request.resource.data.balance is number
         && request.resource.data.balance > 0
         && existsAfter(/databases/$(database)/documents/agents/$(accountUid))
@@ -236,6 +237,7 @@ service cloud.firestore {
         && request.resource.data.uid == accountUid
         && request.resource.data.role == 'user'
         && request.resource.data.agentId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'role', 'agentId', 'balance', 'updatedAt', 'lastTransactionId'])
         && request.resource.data.balance is number
         && request.resource.data.balance > 0
         && exists(/databases/$(database)/documents/userProfiles/$(accountUid))
@@ -314,6 +316,7 @@ service cloud.firestore {
         && request.resource.data.agentId == request.auth.uid
         && request.resource.data.balance is number
         && request.resource.data.balance > resource.data.balance
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance', 'updatedAt', 'lastTransactionId'])
         && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == 'transfer'
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverUid == accountUid

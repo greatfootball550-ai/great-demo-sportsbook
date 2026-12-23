@@ -37,7 +37,19 @@ String normalizePhone(String phone) =>
     phone.replaceAll(RegExp(r'[^0-9]'), '');
 
 int threeDPayoutMultiplier(String bet, String winner) {
-  if (!RegExp(r'^\d{3}
+  if (!RegExp(r'^\d{3}$').hasMatch(bet) ||
+      !RegExp(r'^\d{3}$').hasMatch(winner)) return 0;
+  if (bet == winner) return 550;
+  final betDigits = bet.split('')..sort();
+  final winnerDigits = winner.split('')..sort();
+  if (betDigits.join() == winnerDigits.join()) return 10;
+  if (bet.substring(0, 2) == winner.substring(0, 2) &&
+      (int.parse(bet[2]) - int.parse(winner[2])).abs() == 1) return 10;
+  return 0;
+}
+
+int timeValue(String value) {
+  try {
     final parts = value.trim().split(' ');
     final hm = parts[0].split(':');
     var hour = int.parse(hm[0]);

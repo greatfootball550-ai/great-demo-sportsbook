@@ -921,6 +921,7 @@ class RoleCheckErrorPage extends StatelessWidget {
   );
 }
 
+// Self-service repair for an authenticated User whose Firestore profile is missing.
 class UserProfileRecoveryPage extends StatefulWidget {
   final User user;
   final VoidCallback onCompleted;

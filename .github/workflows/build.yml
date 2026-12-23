@@ -124,7 +124,7 @@ jobs:
                   }
               }
           '''
-              content, count = re.subn(r'(?m)^\\s*buildTypes\\s*\\{', lambda m: flavors + "\\n" + m.group(0), content, count=1)
+              content, count = re.subn(r'(?m)^\s*buildTypes\s*\{', lambda m: flavors + "\n" + m.group(0), content, count=1)
               if count != 1:
                   raise SystemExit("Could not insert Android product flavors")
               app.write_text(content)

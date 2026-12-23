@@ -1267,7 +1267,7 @@ Widget balanceCard() => Container(
   padding: const EdgeInsets.all(18),
   decoration: BoxDecoration(
     gradient: const LinearGradient(
-      colors: [Color(0xFF123C61), Color(0xFF087C58)],
+      colors: [Color(0xFF123C61), appAccent],
     ),
     borderRadius: BorderRadius.circular(16),
   ),

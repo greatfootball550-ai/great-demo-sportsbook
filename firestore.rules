@@ -202,8 +202,13 @@ service cloud.firestore {
         && request.resource.data.uid == accountUid
         && request.resource.data.role == 'agent'
         && request.resource.data.balance is number
-        && request.resource.data.balance >= 0
+        && request.resource.data.balance > 0
         && existsAfter(/databases/$(database)/documents/agents/$(accountUid))
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == 'ownerCredit'
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverUid == accountUid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverBefore == 0
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverAfter == request.resource.data.balance
       ) || (
         isAgent()
         && request.resource.data.uid == accountUid

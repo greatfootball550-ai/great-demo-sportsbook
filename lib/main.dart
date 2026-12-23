@@ -3079,6 +3079,7 @@ class PointsHistoryPage extends StatefulWidget {
 class _PointsHistoryPageState extends State<PointsHistoryPage> {
   String period = 'Today';
   double? firestoreClosingBalance;
+  bool viewingAgentHistory = false;
   late Future<List<Map<String, dynamic>>> transactionsFuture;
 
   @override
@@ -3094,10 +3095,14 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
     final db = FirebaseFirestore.instance;
     if (!AppStore.instance.isOwner) {
       final accountSnapshot = await db.collection('pointsAccounts').doc(user.uid).get();
+      final account = accountSnapshot.data() ?? <String, dynamic>{};
+      viewingAgentHistory = AppStore.instance.currentAgent != null ||
+          account['role'] == 'agent';
       firestoreClosingBalance = accountSnapshot.exists
-          ? ((accountSnapshot.data()?['balance'] as num?)?.toDouble() ?? 0).roundToDouble()
+          ? ((account['balance'] as num?)?.toDouble() ?? 0).roundToDouble()
           : null;
     } else {
+      viewingAgentHistory = false;
       firestoreClosingBalance = null;
     }
     final collected = <String, Map<String, dynamic>>{};
@@ -3114,7 +3119,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
         collected[doc.id] = {...doc.data(), '_documentId': doc.id};
       }
 
-      if (AppStore.instance.currentAgent != null) {
+      if (viewingAgentHistory) {
         final forAgent = await db.collection('pointsTransactions')
             .where('agentId', isEqualTo: user.uid).get();
         for (final doc in forAgent.docs) {
@@ -3282,19 +3287,30 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                   return ((isSenderTransfer ? item['senderBefore'] : item['balanceBefore']) as num?)?.toInt() ??
                       (balanceAfterFor(item) - signedAmount(item));
                 }
+                // Agent history also includes assigned Users' activity.
+                // Calculate the opening balance from the Agent's own ledger only.
+                final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+                final accountLedger = viewingAgentHistory
+                    ? all.where((item) =>
+                        item['userId']?.toString() == currentUid ||
+                        item['senderUid']?.toString() == currentUid ||
+                        item['receiverUid']?.toString() == currentUid).toList()
+                    : all;
+                final periodAccountLedger = accountLedger
+                    .where(matchesPeriod).toList()
+                  ..sort((a, b) => transactionDate(a).compareTo(transactionDate(b)));
                 if (periodStart != null) {
-                  final prior = all.where((item) =>
+                  final prior = accountLedger.where((item) =>
                     transactionDate(item).isBefore(periodStart)).toList()
                     ..sort((a, b) => transactionDate(b).compareTo(transactionDate(a)));
                   if (prior.isNotEmpty) {
                     openingBalance = balanceAfterFor(prior.first);
-                  } else if (chronological.isNotEmpty) {
-                    openingBalance = balanceBeforeFor(chronological.first);
+                  } else if (periodAccountLedger.isNotEmpty) {
+                    openingBalance = balanceBeforeFor(periodAccountLedger.first);
                   }
-                } else if (chronological.isNotEmpty) {
-                  openingBalance = balanceBeforeFor(chronological.first);
+                } else if (periodAccountLedger.isNotEmpty) {
+                  openingBalance = balanceBeforeFor(periodAccountLedger.first);
                 }
-                final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
                 final recharge = totalFor(filtered, (type) =>
                     type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == '3dPayout')
                     + filtered.where((item) => item['type'] == 'transfer' && item['receiverUid']?.toString() == currentUid)
@@ -3445,6 +3461,17 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                                   fontSize: 11,
                                 ),
                               ),
+                            if (viewingAgentHistory &&
+                                item['userId']?.toString() != currentUid &&
+                                type != 'transfer' &&
+                                (item['senderName']?.toString() ?? '').isNotEmpty)
+                              Text(
+                                'User: ${item['senderName']}',
+                                style: const TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 11,
+                                ),
+                              ),
                             const SizedBox(height: 7),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3459,7 +3486,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                                   ),
                                 ),
                                 Text(
-                                  'Balance: $balanceAfter Pts',
+                                  '${viewingAgentHistory && item['userId']?.toString() != currentUid && type != 'transfer' ? 'User Balance' : 'Balance'}: $balanceAfter Pts',
                                   style: const TextStyle(
                                     color: green,
                                     fontSize: 11,

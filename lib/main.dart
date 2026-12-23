@@ -3559,7 +3559,11 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                             ? (isSenderTransfer
                                 ? item['receiverName']?.toString()
                                 : item['senderName']?.toString()) ?? ''
-                            : ((type == 'ownerCredit' || type == 'ownerDebit') ? 'Owner' : ''));
+                            : ((type == 'ownerCredit' || type == 'ownerDebit')
+                            ? (AppStore.instance.isOwner
+                                ? (item['receiverName']?.toString() ?? '')
+                                : 'Owner')
+                            : ''));
                     final activityUserName = item['userName']?.toString().isNotEmpty == true
                         ? item['userName'].toString()
                         : (type == '3dPayout' ? '' : (item['senderName']?.toString() ?? ''));

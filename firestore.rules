@@ -1,0 +1,118 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return signedIn()
+        && request.auth.uid == 'hdUBFrU7loZ6Xm9tqven5xq11WD2';
+    }
+
+    function isAgent() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/agents/$(request.auth.uid));
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data;
+    }
+
+    // Public app content only. Do not store private agent/user data here.
+    match /app_config/{document} {
+      allow read: if true;
+      allow create, update, delete: if isOwner();
+    }
+
+    // Agent private profile. Owner manages; an Agent can read only their own.
+    match /agents/{agentUid} {
+      allow read: if isOwner()
+        || (signedIn() && request.auth.uid == agentUid);
+      allow create, update, delete: if isOwner();
+    }
+
+    // Six-digit code lookup contains only the Agent UID and active flag.
+    // Any signed-in user may resolve a code, but cannot enumerate this collection
+    // unless the query is authorized by the rules.
+    match /agentCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update, delete: if isOwner();
+    }
+
+    // A user can create their own basic profile and change their Agent
+    // only to an active Agent referenced by a valid code.
+    match /userProfiles/{userUid} {
+      allow read: if isOwner()
+        || (signedIn() && request.auth.uid == userUid)
+        || (isAgent() && resource.data.agentId == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.auth.uid == userUid
+        && request.resource.data.uid == userUid
+        && request.resource.data.role == 'user'
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'phone', 'role', 'agentId',
+          'agentName', 'agentCode', 'isActive', 'is3DEnabled',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.isActive == true;
+
+      allow update: if isOwner()
+        || (
+          signedIn()
+          && request.auth.uid == userUid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['displayName', 'agentId', 'agentName', 'agentCode', 'updatedAt'])
+          && (
+            request.resource.data.agentCode == null
+            || (
+              exists(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode))
+              && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.uid
+                == request.resource.data.agentId
+              && get(/databases/$(database)/documents/agentCodes/$(request.resource.data.agentCode)).data.active
+                == true
+            )
+          )
+        );
+
+      allow delete: if isOwner();
+    }
+
+    // Bet history is append-only for the signed-in user.
+    // Balance changes are deliberately not permitted through this collection.
+    match /betRecords/{betId} {
+      allow read: if isOwner()
+        || (signedIn() && resource.data.userId == request.auth.uid)
+        || (isAgent() && resource.data.agentIdAtPlacement == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasAll([
+          'userId', 'agentIdAtPlacement', 'agentNameAtPlacement',
+          'type', 'selections', 'stake', 'status', 'createdAt'
+        ])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.stake is number
+        && request.resource.data.stake > 0
+        && request.resource.data.agentIdAtPlacement
+          == (myProfile().agentId == null ? '' : myProfile().agentId);
+
+      allow update, delete: if isOwner();
+    }
+
+    // Transaction history is private. Only Owner may create or alter entries
+    // until a trusted balance-authority workflow is implemented.
+    match /pointsTransactions/{transactionId} {
+      allow read: if isOwner()
+        || (signedIn() && resource.data.userId == request.auth.uid)
+        || (isAgent() && resource.data.agentId == request.auth.uid);
+      allow create, update, delete: if isOwner();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

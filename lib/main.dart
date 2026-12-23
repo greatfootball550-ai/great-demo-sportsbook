@@ -271,6 +271,8 @@ class AppStore extends ChangeNotifier {
       batch.set(db.collection('agentCodes').doc(code), {
         'uid': uid,
         'name': agent['name']?.toString() ?? '',
+        'minLimit': agent['minLimit'] ?? 0,
+        'maxLimit': agent['maxLimit'] ?? 0,
         'active': agent['active'] != false,
       });
     }
@@ -338,6 +340,8 @@ class AppStore extends ChangeNotifier {
       batch.set(db.collection('agentCodes').doc(code), {
         'uid': uid,
         'name': agent['name']?.toString() ?? '',
+        'minLimit': agent['minLimit'] ?? 0,
+        'maxLimit': agent['maxLimit'] ?? 0,
         'active': agent['active'] != false,
       });
     }
@@ -689,6 +693,8 @@ class _UserLoginPageState extends State<UserLoginPage> {
         String? assignedAgentId;
         String? assignedAgentName;
         String? assignedAgentCode;
+        double assignedMinLimit = 0;
+        double assignedMaxLimit = 0;
 
         if (code.isNotEmpty) {
           final codeSnapshot = await FirebaseFirestore.instance
@@ -705,6 +711,8 @@ class _UserLoginPageState extends State<UserLoginPage> {
           }
           assignedAgentId = codeData['uid'].toString();
           assignedAgentName = codeData['name']?.toString() ?? '';
+          assignedMinLimit = (codeData['minLimit'] as num?)?.toDouble() ?? 0;
+          assignedMaxLimit = (codeData['maxLimit'] as num?)?.toDouble() ?? 0;
           assignedAgentCode = code;
         }
 
@@ -721,8 +729,8 @@ class _UserLoginPageState extends State<UserLoginPage> {
             'agentId': assignedAgentId,
             'agentName': assignedAgentName,
             'agentCode': assignedAgentCode,
-            'minBetLimit': 0,
-            'maxBetLimit': 0,
+            'minBetLimit': assignedMinLimit,
+            'maxBetLimit': assignedMaxLimit,
             'isActive': true,
             'is3DEnabled': true,
             'createdAt': now,
@@ -1317,6 +1325,8 @@ class _MyAgentPageState extends State<MyAgentPage> {
       String? agentId;
       String? agentName;
       String? agentCode;
+      double minBetLimit = 0;
+      double maxBetLimit = 0;
       if (code.isNotEmpty) {
         final snapshot = await FirebaseFirestore.instance
             .collection('agentCodes')
@@ -1331,6 +1341,8 @@ class _MyAgentPageState extends State<MyAgentPage> {
         }
         agentId = data['uid'].toString();
         agentName = data['name']?.toString() ?? '';
+        minBetLimit = (data['minLimit'] as num?)?.toDouble() ?? 0;
+        maxBetLimit = (data['maxLimit'] as num?)?.toDouble() ?? 0;
         agentCode = code;
       }
 
@@ -1341,8 +1353,8 @@ class _MyAgentPageState extends State<MyAgentPage> {
         'agentId': agentId,
         'agentName': agentName,
         'agentCode': agentCode,
-        'minBetLimit': 0,
-        'maxBetLimit': 0,
+        'minBetLimit': minBetLimit,
+        'maxBetLimit': maxBetLimit,
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
       });
       await loadProfile();

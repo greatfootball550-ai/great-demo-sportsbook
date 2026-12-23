@@ -412,9 +412,10 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount == request.resource.data.amount
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number == request.resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId == request.resource.data.drawId
-        && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId))
-        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId)).data.lastBetId == request.resource.data.threeDBetId
-        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId)).data.totalStake <= 5000
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId == request.resource.data.counterId
+        && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId))
+        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.lastBetId == request.resource.data.threeDBetId
+        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.totalStake <= 5000
         && exists(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId))
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
@@ -433,6 +434,7 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.settled == true
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.settlementTransactionId == transactionId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId == request.resource.data.drawId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payout == request.resource.data.amount
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number
           == get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber

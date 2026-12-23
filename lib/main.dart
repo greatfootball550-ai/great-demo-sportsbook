@@ -838,7 +838,17 @@ class _AuthGateState extends State<AuthGate> {
                 onLogout: () => FirebaseAuth.instance.signOut(),
               );
             }
-            if (roleSnapshot.data != true) return const RoleMismatchPage();
+            if (roleSnapshot.data != true) {
+              return RoleMismatchPage(
+                user: user,
+                onRetry: () {
+                  setState(() {
+                    _checkingUid = null;
+                    _roleCheck = null;
+                  });
+                },
+              );
+            }
             return const MainShell();
           },
         );
@@ -907,8 +917,94 @@ class RoleCheckErrorPage extends StatelessWidget {
 }
 
 class RoleMismatchPage extends StatelessWidget {
-  const RoleMismatchPage({super.key});
-  @override Widget build(BuildContext context) => Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const Text('ဒီ App အတွက် ခွင့်ပြုထားသော Account မဟုတ်ပါ။', style: TextStyle(color: pale)), ElevatedButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('LOG OUT'))])));
+  final User user;
+  final VoidCallback onRetry;
+
+  const RoleMismatchPage({
+    super.key,
+    required this.user,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final agentDoc = FirebaseFirestore.instance
+        .collection('agents')
+        .doc(user.uid)
+        .get();
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.no_accounts_outlined,
+                    color: Colors.orangeAccent, size: 42),
+                const SizedBox(height: 16),
+                const Text(
+                  'ဒီ App အတွက် ခွင့်ပြုထားသော Account မဟုတ်ပါ။',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: pale, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 18),
+                Text('App Role: $appRole',
+                    style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 8),
+                SelectableText('Login UID: ${user.uid}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 16),
+                if (appRole == 'agent')
+                  FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                    future: agentDoc,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const CircularProgressIndicator();
+                      }
+                      if (snapshot.hasError) {
+                        return Text(
+                          'Agent Document ဖတ်မရပါ: ${snapshot.error}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.orangeAccent),
+                        );
+                      }
+                      final exists = snapshot.data?.exists ?? false;
+                      final data = snapshot.data?.data();
+                      final active = data?['active'];
+                      return Column(
+                        children: [
+                          Text('agents/${user.uid} ရှိ/မရှိ: ${exists ? "ရှိသည်" : "မရှိပါ"}',
+                              style: const TextStyle(color: Colors.white70)),
+                          const SizedBox(height: 6),
+                          Text('active: ${active ?? "မတွေ့ပါ"} (${active.runtimeType})',
+                              style: const TextStyle(color: Colors.white70)),
+                          const SizedBox(height: 6),
+                          Text('Document UID Field: ${data?['uid'] ?? "မတွေ့ပါ"}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white70)),
+                        ],
+                      );
+                    },
+                  ),
+                const SizedBox(height: 22),
+                ElevatedButton(
+                  onPressed: onRetry,
+                  child: const Text('ပြန်စစ်မည်'),
+                ),
+                TextButton(
+                  onPressed: () => FirebaseAuth.instance.signOut(),
+                  child: const Text('LOG OUT'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // USER LOGIN / REGISTER

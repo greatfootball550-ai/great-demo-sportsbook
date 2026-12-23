@@ -498,7 +498,7 @@ class AppStore extends ChangeNotifier {
     (sum, p) => sum + ((p['amount'] ?? 0) as num).toDouble(),
   );
 
-  Future<bool> confirmBet(double stake) async {
+  Future<bool> confirmBet(double stake, {String? singleMatchId}) async {
     lastBetError = null;
     final signedInUser = FirebaseAuth.instance.currentUser;
     if (signedInUser == null || isOwner) {
@@ -513,8 +513,13 @@ class AppStore extends ChangeNotifier {
         return false;
       }
     }
-    if (slip.isEmpty || stake <= 0 || stake > balance) {
-      lastBetError = 'Bet ပမာဏ သို့မဟုတ် Points လက်ကျန်ကို စစ်ဆေးပါ။';
+    final betPicks = slipType == 'Single' && singleMatchId != null
+        ? slip.where((p) => p['matchId'] == singleMatchId).toList()
+        : slip;
+    if (slip.isEmpty || betPicks.isEmpty ||
+        (slipType == 'Single' && singleMatchId == null) ||
+        stake <= 0 || stake > balance) {
+      lastBetError = 'Bet ပမာဏ သို့မဟုတ် ရွေးချယ်ထားသောပွဲကို စစ်ဆေးပါ။';
       return false;
     }
 
@@ -575,7 +580,7 @@ class AppStore extends ChangeNotifier {
       return false;
     }
 
-    final selections = slip.map((p) => <String, dynamic>{
+    final selections = betPicks.map((p) => <String, dynamic>{
       'matchId': p['matchId'], 'match': p['match'], 'team': p['team'],
       'odds': p['odds'], 'type': p['type'],
       'amount': slipType == 'Single' ? p['amount'] : stake,
@@ -1711,7 +1716,10 @@ class _FixturePageState extends State<FixturePage> {
     }
 
     store.changeAmount(pick['matchId'].toString(), stake);
-    final ok = await store.confirmBet(stake);
+    final ok = await store.confirmBet(
+      stake,
+      singleMatchId: pick['matchId'].toString(),
+    );
 
     if (mounted) {
       showMessage(

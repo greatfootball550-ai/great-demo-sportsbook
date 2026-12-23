@@ -3641,11 +3641,9 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
         }
 
         final actorSnapshot = await transaction.get(actorRef);
-        final targetProfileSnapshot = targetSnapshot.exists
-            ? null
-            : await transaction.get(
-                db.collection('userProfiles').doc(targetUid),
-              );
+        final targetProfileSnapshot = await transaction.get(
+          db.collection('userProfiles').doc(targetUid),
+        );
         if (!actorSnapshot.exists || (deduct && !targetSnapshot.exists)) {
           throw StateError('Agent သို့မဟုတ် User Points Account မရှိသေးပါ။');
         }
@@ -3653,14 +3651,18 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
         final targetProfile = targetProfileSnapshot?.data();
         final validExistingUserAccount = targetSnapshot.exists &&
             targetData['role'] == 'user' &&
-            targetData['agentId']?.toString() == user.uid;
+            targetData['agentId']?.toString() == user.uid &&
+            targetProfileSnapshot.exists &&
+            targetProfile?['ownerBanned'] != true &&
+            targetProfile?['isActive'] != false;
         final validNewUserAccount = !targetSnapshot.exists &&
             targetProfileSnapshot?.exists == true &&
             targetProfile?['role'] == 'user' &&
             targetProfile?['isActive'] == true &&
             targetProfile?['agentId']?.toString() == user.uid;
         if (actorData['role'] != 'agent' ||
-            targetData['ownerBanned'] == true ||
+            targetProfile?['ownerBanned'] == true ||
+            targetProfile?['isActive'] == false ||
             (!validExistingUserAccount && !validNewUserAccount)) {
           throw StateError('ကိုယ့် Agent အောက်ရှိ User Account မဟုတ်ပါ။');
         }

@@ -409,6 +409,9 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.pointsTransactionId == transactionId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount == request.resource.data.amount
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number == request.resource.data.number
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId == request.resource.data.drawId
         && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId))
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId)).data.lastBetId == request.resource.data.threeDBetId
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId)).data.totalStake <= 5000
@@ -463,6 +466,9 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId))
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.type == '3dBet'
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.threeDBetId == betId
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.amount == request.resource.data.amount
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.number == request.resource.data.number
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.drawId == request.resource.data.drawId
         && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == request.resource.data.pointsTransactionId
         && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId))
@@ -541,6 +547,7 @@ service cloud.firestore {
         && request.resource.data.userId == resource.data.userId
         && request.resource.data.drawId == resource.data.drawId
         && request.resource.data.number == resource.data.number
+        && counterId == request.auth.uid + '_' + resource.data.drawId + '_' + resource.data.number
         && request.resource.data.totalStake is number
         && request.resource.data.totalStake > resource.data.totalStake
         && request.resource.data.totalStake <= 5000

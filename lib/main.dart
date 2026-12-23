@@ -2234,7 +2234,6 @@ class _UserManagementPageState extends State<UserManagementPage> {
   void initState() {
     super.initState();
     AppStore.instance.addListener(refreshFromStore);
-    AppStore.instance.loadPrivateAgents();
   }
 
   void refreshFromStore() {

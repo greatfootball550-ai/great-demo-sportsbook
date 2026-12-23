@@ -1034,7 +1034,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        registerMode ? 'CREATE ACCOUNT' : 'USER LOGIN',
+                        registerMode ? 'CREATE ACCOUNT' : (appRole == 'owner' ? 'OWNER LOGIN' : appRole == 'agent' ? 'AGENT LOGIN' : 'USER LOGIN'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: green,
@@ -1124,7 +1124,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      OutlinedButton(
+                      if (appRole == 'user') OutlinedButton(
                         onPressed: loading
                             ? null
                             : () {
@@ -2490,7 +2490,7 @@ class AccountPage extends StatelessWidget {
             );
           },
         ),
-        _accountItem(
+        if (appRole == 'user') _accountItem(
           Icons.support_agent,
           'My Agent',
           'View assigned Agent',

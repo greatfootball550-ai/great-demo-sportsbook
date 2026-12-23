@@ -175,6 +175,14 @@ service cloud.firestore {
             && request.resource.data.stake <= myProfile().maxBetLimit
             && exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
             && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
+            && exists(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode))
+            && get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.uid
+              == myProfile().agentId
+            && get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.active == true
+            && request.resource.data.stake
+              >= get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.minLimit
+            && request.resource.data.stake
+              <= get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.maxLimit
           )
         );
 

@@ -2972,17 +2972,31 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
 
                 final chronological = [...filtered]
                   ..sort((a, b) => transactionDate(a).compareTo(transactionDate(b)));
-                final openingBalance = chronological.isEmpty
-                    ? null
-                    : ((chronological.first['balanceBefore'] as num?)?.toInt() ??
-                        ((chronological.first['balanceAfter'] as num?)?.toInt() -
-                            signedAmount(chronological.first)));
+                final now = DateTime.now();
+                final periodStart = period == 'Today'
+                    ? DateTime(now.year, now.month, now.day)
+                    : (period == 'Monthly'
+                        ? DateTime(now.year, now.month, 1)
+                        : null);
+                int? openingBalance;
+                if (periodStart != null) {
+                  final prior = all.where((item) =>
+                    transactionDate(item).isBefore(periodStart)).toList()
+                    ..sort((a, b) => transactionDate(b).compareTo(transactionDate(a)));
+                  if (prior.isNotEmpty) {
+                    openingBalance = (prior.first['balanceAfter'] as num?)?.toInt();
+                  }
+                } else if (chronological.isNotEmpty) {
+                  openingBalance = (chronological.first['balanceBefore'] as num?)?.toInt() ??
+                      (((chronological.first['balanceAfter'] as num?)?.toInt() ?? 0) -
+                          signedAmount(chronological.first));
+                }
                 final recharge = totalFor(filtered, (type) =>
                     type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win');
                 final withdraw = totalFor(filtered, (type) =>
                     type == 'debit' || type == 'transferOut');
                 final betPoints = totalFor(filtered, (type) =>
-                    type == 'bet' || type == 'loss');
+                    type == 'bet');
                 final closingBalance = AppStore.instance.isOwner
                     ? null
                     : AppStore.instance.balance.round();
@@ -2996,7 +3010,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                           Row(
                             children: [
                               Expanded(child: _summaryTile(
-                                period == 'Today' ? 'မနေ့က လက်ကျန်*' :
+                                period == 'Today' ? 'ယခင်လက်ကျန်*' :
                                     (period == 'Monthly' ? 'လအစ လက်ကျန်*' : 'အစလက်ကျန်*'),
                                 openingBalance == null ? '—' : '$openingBalance Pts',
                                 pale,

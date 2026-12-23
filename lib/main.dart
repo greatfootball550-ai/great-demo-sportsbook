@@ -4027,14 +4027,20 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     try {
       final snapshot = await betsRef
           .where('userId', isEqualTo: user.uid)
-          .orderBy('createdAt', descending: true)
-          .limit(100)
           .get();
       bets = snapshot.docs.map((doc) => {
         ...doc.data(),
         'id': doc.id,
         'settled': doc.data()['settled'] == true,
       }).toList();
+      bets.sort((a, b) {
+        final left = a['createdAt'];
+        final right = b['createdAt'];
+        if (left is Timestamp && right is Timestamp) {
+          return right.compareTo(left);
+        }
+        return 0;
+      });
     } catch (e) {
       debugPrint('3D bets load: $e');
       if (mounted) showMessage(context, '3D မှတ်တမ်း ဖတ်မရပါ။ Firestore Rules / Index စစ်ဆေးပါ။');
@@ -4191,12 +4197,13 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     settling = true;
     var totalPayout = 0;
     try {
-      final pending = await betsRef
+      final userBets = await betsRef
           .where('userId', isEqualTo: user.uid)
-          .where('drawId', isEqualTo: drawId)
-          .where('settled', isEqualTo: false)
           .get();
-      for (final betDoc in pending.docs) {
+      final pending = userBets.docs.where((doc) =>
+          doc.data()['drawId']?.toString() == drawId &&
+          doc.data()['settled'] != true);
+      for (final betDoc in pending) {
         final db = FirebaseFirestore.instance;
         final betRef = betDoc.reference;
         final accountRef = db.collection('pointsAccounts').doc(user.uid);

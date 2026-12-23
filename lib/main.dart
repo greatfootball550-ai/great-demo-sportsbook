@@ -488,7 +488,13 @@ class AppStore extends ChangeNotifier {
           }
           final minLimit = (profile?['minBetLimit'] as num?)?.toDouble() ?? 0;
           final maxLimit = (profile?['maxBetLimit'] as num?)?.toDouble() ?? 0;
-          if (maxLimit <= 0 || stake < minLimit || stake > maxLimit) {
+          final agentMin = (linkedAgentCode?['minLimit'] as num?)?.toDouble() ?? 0;
+          final agentMax = (linkedAgentCode?['maxLimit'] as num?)?.toDouble() ?? 0;
+          if (maxLimit <= 0 ||
+              stake < minLimit ||
+              stake > maxLimit ||
+              stake < agentMin ||
+              stake > agentMax) {
             lastBetError = maxLimit <= 0
                 ? 'Agent မှ User Bet Limit မသတ်မှတ်ရသေးပါ။'
                 : 'User Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';

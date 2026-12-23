@@ -25,6 +25,7 @@ service cloud.firestore {
         (isAgent() && get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.get('bettingEnabled', true) == true)
         || (exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
           && myProfile().role == 'user' && myProfile().isActive == true
+          && myProfile().get('ownerBanned', false) == false
           && myProfile().get('bettingEnabled', true) == true
           && (myProfile().agentId == null || myProfile().agentId == ''
             || (exists(/databases/$(database)/documents/agents/$(myProfile().agentId))

@@ -2853,6 +2853,37 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
     return true;
   }
 
+  int signedAmount(Map<String, dynamic> item) {
+    final type = item['type']?.toString() ?? '';
+    final amount = (item['amount'] as num?)?.toInt() ?? 0;
+    return isOutgoing(type) ? -amount : amount;
+  }
+
+  int totalFor(List<Map<String, dynamic>> items, bool Function(String) test) {
+    return items.fold<int>(0, (sum, item) {
+      final type = item['type']?.toString() ?? '';
+      return test(type) ? sum + ((item['amount'] as num?)?.toInt() ?? 0) : sum;
+    });
+  }
+
+  Widget _summaryTile(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+          const SizedBox(height: 5),
+          Text(value, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 15)),
+        ],
+      ),
+    );
+  }
+
   String transactionLabel(String type) {
     switch (type) {
       case 'credit': return 'Points Credit';
@@ -2939,11 +2970,76 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                   );
                 }
 
-                return ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final item = filtered[index];
+                final chronological = [...filtered]
+                  ..sort((a, b) => transactionDate(a).compareTo(transactionDate(b)));
+                final openingBalance = chronological.isEmpty
+                    ? null
+                    : ((chronological.first['balanceBefore'] as num?)?.toInt() ??
+                        ((chronological.first['balanceAfter'] as num?)?.toInt() -
+                            signedAmount(chronological.first)));
+                final recharge = totalFor(filtered, (type) =>
+                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win');
+                final withdraw = totalFor(filtered, (type) =>
+                    type == 'debit' || type == 'transferOut');
+                final betPoints = totalFor(filtered, (type) =>
+                    type == 'bet' || type == 'loss');
+                final closingBalance = AppStore.instance.isOwner
+                    ? null
+                    : AppStore.instance.balance.round();
+
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: _summaryTile(
+                                period == 'Today' ? 'မနေ့က လက်ကျန်*' :
+                                    (period == 'Monthly' ? 'လအစ လက်ကျန်*' : 'အစလက်ကျန်*'),
+                                openingBalance == null ? '—' : '$openingBalance Pts',
+                                pale,
+                              )),
+                              const SizedBox(width: 8),
+                              Expanded(child: _summaryTile(
+                                'လက်ရှိလက်ကျန်',
+                                closingBalance == null ? 'Owner စုစုပေါင်း မဟုတ်ပါ' : '$closingBalance Pts',
+                                green,
+                              )),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(child: _summaryTile('Recharge / ဝင်', '$recharge Pts', green)),
+                              const SizedBox(width: 8),
+                              Expanded(child: _summaryTile('Withdraw / ထုတ်', '$withdraw Pts', Colors.orangeAccent)),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _summaryTile('Bet Points / လောင်းကြေး', '$betPoints Pts', pale),
+                          if (openingBalance == null)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 5),
+                              child: Text('မှတ်တမ်းမရှိသေးသဖြင့် ကာလအစလက်ကျန်ကို မတွက်နိုင်ပါ။',
+                                style: TextStyle(color: Colors.white54, fontSize: 10)),
+                            )
+                          else
+                            const Padding(
+                              padding: EdgeInsets.only(top: 5),
+                              child: Text('* Transaction မှတ်တမ်းအပြည့်အစုံရှိမှသာ ကာလအစလက်ကျန် တိကျပါမည်။',
+                                style: TextStyle(color: Colors.white54, fontSize: 10)),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          final item = filtered[index];
                     final type = item['type']?.toString() ?? '';
                     final amount = (item['amount'] as num?)?.toInt() ?? 0;
                     final balanceAfter =
@@ -3035,8 +3131,11 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                           ],
                         ),
                       ),
-                    );
-                  },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 );
               },
             ),

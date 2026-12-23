@@ -839,7 +839,7 @@ class _AuthGateState extends State<AuthGate> {
               );
             }
             if (roleSnapshot.data != true) return const RoleMismatchPage();
-            return appRole == 'owner' ? const AdminPage() : const MainShell();
+            return const MainShell();
           },
         );
       },
@@ -2664,13 +2664,13 @@ class AccountPage extends StatelessWidget {
         ),
         if (appRole == 'owner') _accountItem(
           Icons.admin_panel_settings,
-          'Admin Panel',
-          'Owner Login',
+          'Owner Management',
+          'Owner သီးသန့် စီမံခန့်ခွဲမှုများ',
           () {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => const AdminLoginPage(),
+                builder: (_) => const AdminPage(),
               ),
             );
           },

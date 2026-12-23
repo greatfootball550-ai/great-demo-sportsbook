@@ -2282,6 +2282,191 @@ class _UserManagementPageState extends State<UserManagementPage> {
     super.dispose();
   }
 
+  Future<void> createUser(Map<String, dynamic> agent) async {
+    final agentUid = agent['uid']?.toString() ?? '';
+    final agentCode = agent['agentCode']?.toString() ?? '';
+    if (agentUid.isEmpty || agentCode.length != 6 || agent['active'] != true) {
+      showMessage(context, 'Active Agent Code မရှိပါ။');
+      return;
+    }
+
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final password = TextEditingController();
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('CREATE USER', style: TextStyle(color: green)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(
+                  labelText: 'User Name',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone Number',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Password (အနည်းဆုံး ၆ လုံး)',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Agent Code: $agentCode',
+                style: const TextStyle(color: green, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: green,
+              foregroundColor: navy,
+            ),
+            child: const Text('CREATE USER'),
+          ),
+        ],
+      ),
+    );
+
+    if (result != true) {
+      name.dispose();
+      phone.dispose();
+      password.dispose();
+      return;
+    }
+
+    final displayName = name.text.trim();
+    final number = normalizePhone(phone.text);
+    final pass = password.text;
+    name.dispose();
+    phone.dispose();
+    password.dispose();
+
+    if (displayName.isEmpty) {
+      showMessage(context, 'User အမည် ထည့်ပါ။');
+      return;
+    }
+    if (number.length < 7 || number.length > 15) {
+      showMessage(context, 'မှန်ကန်တဲ့ ဖုန်းနံပါတ် ထည့်ပါ။');
+      return;
+    }
+    if (pass.length < 6) {
+      showMessage(context, 'Password အနည်းဆုံး ၆ လုံး ထည့်ပါ။');
+      return;
+    }
+
+    FirebaseApp? secondaryApp;
+    FirebaseAuth? secondaryAuth;
+    UserCredential? credential;
+    bool profileCreated = false;
+    setState(() => saving = true);
+
+    try {
+      try {
+        secondaryApp = Firebase.app('userCreator');
+      } catch (_) {
+        secondaryApp = await Firebase.initializeApp(
+          name: 'userCreator',
+          options: Firebase.app().options,
+        );
+      }
+      secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
+      credential = await secondaryAuth.createUserWithEmailAndPassword(
+        email: phoneToEmail(number),
+        password: pass,
+      );
+
+      final userUid = credential.user!.uid;
+      final userDb = FirebaseFirestore.instanceFor(app: secondaryApp);
+      final codeSnapshot = await userDb
+          .collection('agentCodes')
+          .doc(agentCode)
+          .get();
+      final codeData = codeSnapshot.data();
+      if (!codeSnapshot.exists ||
+          codeData == null ||
+          codeData['uid'] != agentUid ||
+          codeData['active'] != true) {
+        throw StateError('Agent Code သည် မမှန်ပါ သို့မဟုတ် Active မဟုတ်ပါ။');
+      }
+
+      final minLimit = (codeData['minLimit'] as num?)?.toDouble() ?? 0;
+      final maxLimit = (codeData['maxLimit'] as num?)?.toDouble() ?? 0;
+      if (maxLimit <= 0 || minLimit > maxLimit) {
+        throw StateError('Owner သတ်မှတ်ထားသော Agent Limit မမှန်ပါ။');
+      }
+
+      final now = DateTime.now().toUtc().toIso8601String();
+      await userDb.collection('userProfiles').doc(userUid).set({
+        'uid': userUid,
+        'displayName': displayName,
+        'phone': number,
+        'role': 'user',
+        'agentId': agentUid,
+        'agentName': codeData['name']?.toString() ?? '',
+        'agentCode': agentCode,
+        'minBetLimit': minLimit,
+        'maxBetLimit': maxLimit,
+        'isActive': true,
+        'is3DEnabled': true,
+        'createdAt': now,
+        'updatedAt': now,
+      });
+      profileCreated = true;
+
+      if (mounted) showMessage(context, 'User အကောင့် ဖန်တီးပြီးပါပြီ။');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        final message = e.code == 'email-already-in-use'
+            ? 'ဒီဖုန်းနံပါတ်ဖြင့် User အကောင့် ရှိပြီးသားပါ။'
+            : 'User ဖန်တီးမရပါ: ${e.message ?? e.code}';
+        showMessage(context, message);
+      }
+    } catch (e) {
+      if (!profileCreated && credential?.user != null) {
+        try {
+          await credential!.user!.delete();
+        } catch (_) {}
+      }
+      if (mounted) showMessage(context, 'User ဖန်တီးမရပါ: $e');
+    } finally {
+      try {
+        await secondaryAuth?.signOut();
+      } catch (_) {}
+      try {
+        await secondaryApp?.delete();
+      } catch (_) {}
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
   Future<void> editUserLimits(
     Map<String, dynamic> user,
     Map<String, dynamic> agent,
@@ -2426,6 +2611,15 @@ class _UserManagementPageState extends State<UserManagementPage> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('User Management')),
+      floatingActionButton: !owner && agent != null
+          ? FloatingActionButton.extended(
+              onPressed: saving ? null : () => createUser(agent!),
+              backgroundColor: green,
+              foregroundColor: navy,
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('CREATE USER'),
+            )
+          : null,
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: query.snapshots(),
         builder: (context, snapshot) {

@@ -3551,10 +3551,19 @@ class _AdminPageState extends State<AdminPage> {
             );
           },
         ),
+        _adminTile(
+          'Activity History',
+          Icons.history,
+          () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PointsHistoryPage()),
+            );
+          },
+        ),
         for (final title in [
           'Limit Settings',
           'Demo Points Management',
-          'Activity History',
         ])
           _adminTile(
             title,
@@ -5752,6 +5761,18 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
     final date = dateController.text.trim();
     if (date.isEmpty) {
       showMessage(context, 'Draw ရက်စွဲ ထည့်ပါ။');
+      return;
+    }
+    try {
+      final snapshot = await drawRef.get();
+      final current = snapshot.data()?['threeDDraw'];
+      if (current is Map &&
+          (current['winningNumber']?.toString() ?? '').isEmpty) {
+        showMessage(context, 'လက်ရှိ Draw Result မထုတ်ရသေးပါ။ Result ထုတ်ပြီးမှ Draw အသစ်ဖွင့်နိုင်ပါသည်။');
+        return;
+      }
+    } catch (e) {
+      showMessage(context, 'လက်ရှိ Draw စစ်ဆေးမရပါ: ' + e.toString());
       return;
     }
     winnerController.clear();

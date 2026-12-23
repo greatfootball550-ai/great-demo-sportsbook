@@ -3062,7 +3062,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                     subtitle: Padding(
                       padding: const EdgeInsets.only(top: 5),
                       child: Text(
-                        '${data['phone'] ?? ''}\nBet Limit: $minimum - $maximum\n${active ? 'ACTIVE' : 'INACTIVE'}',
+                        '${data['phone'] ?? ''}\nBet Limit: $minimum - $maximum\n${active ? 'ACTIVE' : 'INACTIVE'}\nBetting: ${data['bettingEnabled'] == false ? 'OFF' : 'ON'}',
                         style: const TextStyle(
                           color: Colors.white60,
                           height: 1.5,
@@ -4595,7 +4595,25 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     try {
       final profileSnapshot = await profileRef.get();
       final profile = profileSnapshot.data() ?? {};
+      if (AppStore.instance.currentAgent != null) {
+        final agentSnapshot = await db.collection('agents').doc(user.uid).get();
+        final agentData = agentSnapshot.data();
+        if (!agentSnapshot.exists || agentData == null || agentData['active'] != true || agentData['bettingEnabled'] == false) {
+          throw StateError('Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။');
+        }
+      } else {
+        if (!profileSnapshot.exists || profile['role'] != 'user' || profile['isActive'] == false || profile['bettingEnabled'] == false) {
+          throw StateError('သင့် Agent က Betting ခွင့်ကို ပိတ်ထားပါသည်။');
+        }
+      }
       final assignedAgentId = profile['agentId']?.toString() ?? '';
+      if (assignedAgentId.isNotEmpty) {
+        final linkedAgentSnapshot = await db.collection('agents').doc(assignedAgentId).get();
+        final linkedAgent = linkedAgentSnapshot.data();
+        if (!linkedAgentSnapshot.exists || linkedAgent == null || linkedAgent['active'] != true || linkedAgent['bettingEnabled'] == false) {
+          throw StateError('သင့် Agent က Betting ခွင့်ကို ပိတ်ထားပါသည်။');
+        }
+      }
       final agentIdAtPlacement = assignedAgentId.isNotEmpty
           ? assignedAgentId
           : (AppStore.instance.currentAgent != null ? user.uid : '');

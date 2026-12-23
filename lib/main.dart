@@ -201,13 +201,7 @@ class AppStore extends ChangeNotifier {
         );
       }
 
-      if (data['agents'] is List) {
-        agents = List<Map<String, dynamic>>.from(
-          (data['agents'] as List)
-              .map((e) => Map<String, dynamic>.from(e)),
-        );
-      }
-
+      await loadPrivateAgents();
       ref.snapshots().listen((s) {
         if (!s.exists) return;
         final d = s.data() ?? {};
@@ -222,13 +216,6 @@ class AppStore extends ChangeNotifier {
         if (d['competitions'] is List) {
           competitions = List<Map<String, dynamic>>.from(
             (d['competitions'] as List)
-                .map((e) => Map<String, dynamic>.from(e)),
-          );
-        }
-
-        if (d['agents'] is List) {
-          agents = List<Map<String, dynamic>>.from(
-            (d['agents'] as List)
                 .map((e) => Map<String, dynamic>.from(e)),
           );
         }
@@ -257,11 +244,67 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> loadPrivateAgents() async {
+    final db = FirebaseFirestore.instance;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    try {
+      QuerySnapshot<Map<String, dynamic>>? result;
+      if (isOwner) {
+        result = await db.collection('agents').get();
+      } else {
+        final own = await db.collection('agents').doc(user.uid).get();
+        agents = own.exists ? [own.data()!] : [];
+        notifyListeners();
+      }
+
+      if (result != null) {
+        agents = result.docs.map((doc) => doc.data()).toList();
+        agents.sort((a, b) =>
+            (a['name'] ?? '').toString().compareTo((b['name'] ?? '').toString()));
+        notifyListeners();
+      }
+
+      db.collection('agents').snapshots().listen((snapshot) {
+        if (isOwner) {
+          agents = snapshot.docs.map((doc) => doc.data()).toList();
+          agents.sort((a, b) =>
+              (a['name'] ?? '').toString().compareTo((b['name'] ?? '').toString()));
+        } else {
+          final own = snapshot.docs.where((doc) => doc.id == user.uid);
+          agents = own.map((doc) => doc.data()).toList();
+        }
+        notifyListeners();
+      });
+    } catch (e) {
+      debugPrint('Private Agent load: $e');
+    }
+  }
+
   Future<void> saveAgents() async {
-    await FirebaseFirestore.instance
-        .collection('app_config')
-        .doc('main')
-        .set({'agents': agents}, SetOptions(merge: true));
+    final db = FirebaseFirestore.instance;
+    final batch = db.batch();
+
+    for (final agent in agents) {
+      final uid = agent['uid']?.toString() ?? '';
+      final code = agent['agentCode']?.toString() ?? '';
+      if (uid.isEmpty || code.length != 6) {
+        throw StateError('Agent UID သို့မဟုတ် Agent Code မမှန်ပါ။');
+      }
+
+      batch.set(db.collection('agents').doc(uid), agent);
+      batch.set(db.collection('agentCodes').doc(code), {
+        'uid': uid,
+        'active': agent['active'] != false,
+      });
+    }
+
+    batch.update(
+      db.collection('app_config').doc('main'),
+      {'agents': FieldValue.delete()},
+    );
+    await batch.commit();
     notifyListeners();
   }
 
@@ -2634,10 +2677,19 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
 
     setState(() => saving = true);
     try {
-      AppStore.instance.agents.removeWhere(
-        (a) => a['uid'] == agent['uid'],
+      final uid = agent['uid']?.toString() ?? '';
+      final code = agent['agentCode']?.toString() ?? '';
+      final db = FirebaseFirestore.instance;
+      final batch = db.batch();
+      if (uid.isNotEmpty) batch.delete(db.collection('agents').doc(uid));
+      if (code.isNotEmpty) batch.delete(db.collection('agentCodes').doc(code));
+      AppStore.instance.agents.removeWhere((a) => a['uid'] == uid);
+      batch.update(
+        db.collection('app_config').doc('main'),
+        {'agents': FieldValue.delete()},
       );
-      await AppStore.instance.saveAgents();
+      await batch.commit();
+      AppStore.instance.notifyListeners();
 
       if (mounted) {
         showMessage(

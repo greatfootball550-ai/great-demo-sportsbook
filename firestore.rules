@@ -412,6 +412,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount == request.resource.data.amount
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number == request.resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId == request.resource.data.drawId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.agentIdAtPlacement == request.resource.data.agentId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId == request.resource.data.counterId
         && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId))
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.lastBetId == request.resource.data.threeDBetId
@@ -435,6 +436,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.settled == true
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.settlementTransactionId == transactionId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId == request.resource.data.drawId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.agentIdAtPlacement == request.resource.data.agentId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payout == request.resource.data.amount
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number
           == get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber

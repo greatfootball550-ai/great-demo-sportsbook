@@ -13,6 +13,8 @@ class UserProfile {
   final String? agentId;
   final String? agentName;
   final String? agentCode;
+  final double minBetLimit;
+  final double maxBetLimit;
   final bool isActive;
   final bool is3DEnabled;
   final DateTime createdAt;
@@ -26,6 +28,8 @@ class UserProfile {
     this.agentId,
     this.agentName,
     this.agentCode,
+    this.minBetLimit = 0,
+    this.maxBetLimit = 0,
     this.isActive = true,
     this.is3DEnabled = true,
     required this.createdAt,
@@ -40,6 +44,8 @@ class UserProfile {
         'agentId': agentId,
         'agentName': agentName,
         'agentCode': agentCode,
+        'minBetLimit': minBetLimit,
+        'maxBetLimit': maxBetLimit,
         'isActive': isActive,
         'is3DEnabled': is3DEnabled,
         'createdAt': createdAt.toUtc().toIso8601String(),
@@ -60,6 +66,8 @@ class UserProfile {
       agentId: map['agentId']?.toString(),
       agentName: map['agentName']?.toString(),
       agentCode: map['agentCode']?.toString(),
+      minBetLimit: (map['minBetLimit'] as num?)?.toDouble() ?? 0,
+      maxBetLimit: (map['maxBetLimit'] as num?)?.toDouble() ?? 0,
       isActive: map['isActive'] as bool? ?? true,
       is3DEnabled: map['is3DEnabled'] as bool? ?? true,
       createdAt: DateTime.tryParse(

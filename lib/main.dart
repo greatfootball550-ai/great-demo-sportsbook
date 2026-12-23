@@ -765,8 +765,29 @@ class GreatApp extends StatelessWidget {
 }
 
 // LOGIN GATE
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  String? _checkingUid;
+  Future<bool>? _roleCheck;
+
+  Future<bool> _checkRole(User user) {
+    if (_checkingUid != user.uid || _roleCheck == null) {
+      _checkingUid = user.uid;
+      _roleCheck = _accountMatchesAppRole(user).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw TimeoutException(
+          'အကောင့်အခန်းကဏ္ဍ စစ်ဆေးချိန်ကြာမြင့်နေပါသည်။ Internet နှင့် Firestore ချိတ်ဆက်မှုကို စစ်ဆေးပါ။',
+        ),
+      );
+    }
+    return _roleCheck!;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -775,20 +796,52 @@ class AuthGate extends StatelessWidget {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(color: green),
-            ),
+            body: Center(child: CircularProgressIndicator(color: green)),
           );
         }
 
-        if (snapshot.hasData) {
-          return FutureBuilder<bool>(future: _accountMatchesAppRole(snapshot.data!), builder: (context, roleSnapshot) {
-            if (!roleSnapshot.hasData) return const Scaffold(body: Center(child: CircularProgressIndicator(color: green)));
+        final user = snapshot.data;
+        if (user == null) {
+          _checkingUid = null;
+          _roleCheck = null;
+          return const UserLoginPage();
+        }
+
+        return FutureBuilder<bool>(
+          future: _checkRole(user),
+          builder: (context, roleSnapshot) {
+            if (roleSnapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator(color: green)),
+              );
+            }
+            if (roleSnapshot.hasError) {
+              final error = roleSnapshot.error;
+              var message = 'အကောင့်အချက်အလက် စစ်ဆေးမရပါ။';
+              if (error is FirebaseException) {
+                if (error.code == 'permission-denied') {
+                  message = 'Firestore ခွင့်ပြုချက် မရှိပါ။ Firebase Console မှ Firestore Rules ကို Publish လုပ်ထားခြင်း ရှိ၊ မရှိ စစ်ဆေးပါ။';
+                } else if (error.code == 'unavailable' ||
+                    error.code == 'deadline-exceeded') {
+                  message = 'Firebase ချိတ်ဆက်မှု မရပါ။ Internet ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။';
+                } else {
+                  message = 'Firebase အမှား (' + error.code + '): ' + (error.message ?? '');
+                }
+              } else if (error is TimeoutException) {
+                message = error.message ?? message;
+              }
+              return RoleCheckErrorPage(
+                message: message,
+                onRetry: () => setState(() => _roleCheck = _accountMatchesAppRole(user).timeout(
+                  const Duration(seconds: 15),
+                )),
+                onLogout: () => FirebaseAuth.instance.signOut(),
+              );
+            }
             if (roleSnapshot.data != true) return const RoleMismatchPage();
             return appRole == 'owner' ? const AdminPage() : const MainShell();
-          });
-        }
-        return const UserLoginPage();
+          },
+        );
       },
     );
   }
@@ -797,9 +850,60 @@ class AuthGate extends StatelessWidget {
 Future<bool> _accountMatchesAppRole(User user) async {
   if (appRole == 'owner') return user.uid == adminUid;
   if (user.uid == adminUid) return false;
-  if (appRole == 'agent') { final d = await FirebaseFirestore.instance.collection('agents').doc(user.uid).get(); return d.exists && d.data()?['active'] == true; }
-  final d = await FirebaseFirestore.instance.collection('userProfiles').doc(user.uid).get();
+  if (appRole == 'agent') {
+    final d = await FirebaseFirestore.instance
+        .collection('agents')
+        .doc(user.uid)
+        .get()
+        .timeout(const Duration(seconds: 12));
+    return d.exists && d.data()?['active'] == true;
+  }
+  final d = await FirebaseFirestore.instance
+      .collection('userProfiles')
+      .doc(user.uid)
+      .get()
+      .timeout(const Duration(seconds: 12));
   return d.exists && d.data()?['role'] == 'user';
+}
+
+class RoleCheckErrorPage extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onLogout;
+
+  const RoleCheckErrorPage({
+    super.key,
+    required this.message,
+    required this.onRetry,
+    required this.onLogout,
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: Colors.orangeAccent, size: 42),
+              const SizedBox(height: 16),
+              const Text('အကောင့်ဝင်ပြီးပါပြီ။ Agent ခွင့်ပြုချက်စစ်ဆေးရာတွင် ပြဿနာရှိနေပါသည်။',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: pale, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              Text(message, textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70)),
+              const SizedBox(height: 20),
+              ElevatedButton(onPressed: onRetry, child: const Text('ပြန်စစ်မည်')),
+              TextButton(onPressed: onLogout, child: const Text('LOG OUT')),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class RoleMismatchPage extends StatelessWidget {

@@ -54,8 +54,8 @@ service cloud.firestore {
         && request.resource.data.role == 'user'
         && request.resource.data.keys().hasOnly([
           'uid', 'displayName', 'phone', 'role', 'agentId',
-          'agentName', 'agentCode', 'isActive', 'is3DEnabled',
-          'createdAt', 'updatedAt'
+          'agentName', 'agentCode', 'minBetLimit', 'maxBetLimit',
+          'isActive', 'is3DEnabled', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.isActive == true
         && (
@@ -91,6 +91,21 @@ service cloud.firestore {
                 == true
             )
           )
+        )
+        || (
+          isAgent()
+          && resource.data.agentId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['minBetLimit', 'maxBetLimit', 'updatedAt'])
+          && request.resource.data.minBetLimit is number
+          && request.resource.data.maxBetLimit is number
+          && request.resource.data.minBetLimit >= 0
+          && request.resource.data.maxBetLimit > 0
+          && request.resource.data.minBetLimit <= request.resource.data.maxBetLimit
+          && request.resource.data.minBetLimit
+            >= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.minLimit
+          && request.resource.data.maxBetLimit
+            <= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.maxLimit
         );
 
       allow delete: if isOwner();

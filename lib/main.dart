@@ -2409,6 +2409,12 @@ class _AdminPageState extends State<AdminPage> {
   final imageUrlController = TextEditingController();
   bool saving = false;
 
+  @override
+  void initState() {
+    super.initState();
+    AppStore.instance.loadPrivateAgents();
+  }
+
   Future<void> deleteAnnouncement() async {
     if (!AppStore.instance.isOwner) return;
     setState(() => saving = true);

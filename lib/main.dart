@@ -424,10 +424,30 @@ class AppStore extends ChangeNotifier {
       return false;
     }
 
+    final signedInUser = FirebaseAuth.instance.currentUser;
+    Map<String, dynamic>? agent = currentAgent;
+
+    // Agent account များအတွက် local cache မရသေးလျှင် Firestore မှ တိုက်ရိုက်စစ်ဆေးသည်။
+    if (signedInUser != null && !isOwner && agent == null) {
+      try {
+        final agentSnapshot = await FirebaseFirestore.instance
+            .collection('agents')
+            .doc(signedInUser.uid)
+            .get();
+        if (agentSnapshot.exists) agent = agentSnapshot.data();
+      } catch (e) {
+        lastBetError = 'Agent Limit စစ်ဆေးမရပါ။ အင်တာနက်နှင့် Firestore Rules ကို စစ်ဆေးပါ။';
+        return false;
+      }
+    }
+
     // Agent ကိုယ်တိုင်လောင်းသည့် Slip ကို Owner သတ်မှတ်ထားသော
     // Agent Min/Max Limit အတွင်းသာ ခွင့်ပြုသည်။
-    final agent = currentAgent;
     if (agent != null) {
+      if (agent['active'] != true) {
+        lastBetError = 'Agent အကောင့်သည် Active မဖြစ်ပါ။';
+        return false;
+      }
       final minLimit = (agent['minLimit'] as num?)?.toDouble() ?? 0;
       final maxLimit = (agent['maxLimit'] as num?)?.toDouble() ?? 0;
       if (stake < minLimit || stake > maxLimit) {
@@ -438,7 +458,6 @@ class AppStore extends ChangeNotifier {
 
     String agentIdAtPlacement = '';
     String agentNameAtPlacement = '';
-    final signedInUser = FirebaseAuth.instance.currentUser;
     if (signedInUser != null && !isOwner) {
       try {
         final profileSnapshot = await FirebaseFirestore.instance
@@ -470,6 +489,8 @@ class AppStore extends ChangeNotifier {
         agentNameAtPlacement = profile?['agentName']?.toString() ?? '';
       } catch (e) {
         debugPrint('Bet Agent attribution read: $e');
+        lastBetError = 'User / Agent Limit စစ်ဆေးမရပါ။ အင်တာနက်နှင့် Firestore Rules ကို စစ်ဆေးပါ။';
+        return false;
       }
     }
 

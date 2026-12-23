@@ -3481,37 +3481,101 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
 }
 
 // HISTORY
-class BetHistoryPage extends StatelessWidget {
+class BetHistoryPage extends StatefulWidget {
   const BetHistoryPage({super.key});
+
+  @override
+  State<BetHistoryPage> createState() => _BetHistoryPageState();
+}
+
+class _BetHistoryPageState extends State<BetHistoryPage> {
+  late Future<List<Map<String, dynamic>>> historyFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    historyFuture = loadHistory();
+  }
+
+  Future<List<Map<String, dynamic>>> loadHistory() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return [];
+    final db = FirebaseFirestore.instance;
+    Query<Map<String, dynamic>> query = db.collection('betRecords');
+    final store = AppStore.instance;
+    if (store.isOwner) {
+      // Owner may review all users' records.
+    } else if (store.currentAgent != null) {
+      query = query.where('agentIdAtPlacement', isEqualTo: user.uid);
+    } else {
+      query = query.where('userId', isEqualTo: user.uid);
+    }
+    final snapshot = await query.get();
+    final records = snapshot.docs.map((doc) {
+      return <String, dynamic>{...doc.data(), 'id': doc.id};
+    }).toList();
+    DateTime dateOf(Map<String, dynamic> item) {
+      final value = item['createdAt'];
+      if (value is Timestamp) return value.toDate();
+      if (value is DateTime) return value;
+      return DateTime.tryParse(value?.toString() ?? '') ?? DateTime(2000);
+    }
+    records.sort((a, b) => dateOf(b).compareTo(dateOf(a)));
+    return records;
+  }
+
+  DateTime dateOf(Map<String, dynamic> item) {
+    final value = item['createdAt'];
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return DateTime.tryParse(value?.toString() ?? '') ?? DateTime(2000);
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = AppStore.instance;
-
     return Scaffold(
-      appBar: AppBar(title: const Text('My Bet History')),
-      body: AnimatedBuilder(
-        animation: store,
-        builder: (context, _) {
-          if (store.betHistory.isEmpty) {
-            return const Center(
-              child: Text(
-                'Bet History မရှိသေးပါ။',
-                style: TextStyle(color: Colors.white60),
+      appBar: AppBar(
+        title: const Text('My Bet History'),
+        actions: [
+          IconButton(
+            onPressed: () => setState(() => historyFuture = loadHistory()),
+            icon: const Icon(Icons.refresh, color: green),
+          ),
+        ],
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: historyFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator(color: green));
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'Bet History ဖတ်မရပါ။ Firestore Rules နှင့် Internet ကို စစ်ဆေးပါ။\n${snapshot.error}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.orangeAccent),
+                ),
               ),
             );
           }
-
+          final records = snapshot.data ?? [];
+          if (records.isEmpty) {
+            return const Center(
+              child: Text('Bet History မရှိသေးပါ။',
+                style: TextStyle(color: Colors.white60)),
+            );
+          }
           return ListView.builder(
             padding: const EdgeInsets.all(12),
-            itemCount: store.betHistory.length,
+            itemCount: records.length,
             itemBuilder: (context, index) {
-              final r = store.betHistory[index];
+              final r = records[index];
               final selections = (r['selections'] as List?) ?? [];
-              final date = DateTime.tryParse(
-                r['createdAt']?.toString() ?? '',
-              );
-
+              final date = dateOf(r);
               return Card(
                 color: panel,
                 margin: const EdgeInsets.only(bottom: 12),
@@ -3523,74 +3587,50 @@ class BetHistoryPage extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            r['betType']?.toString() ?? '',
-                            style: const TextStyle(
-                              color: green,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          Text(
-                            r['status']?.toString() ?? '',
-                            style: const TextStyle(
-                              color: Colors.orangeAccent,
-                              fontSize: 10,
-                            ),
-                          ),
+                          Text(r['betType']?.toString() ?? r['type']?.toString() ?? '',
+                            style: const TextStyle(color: green,
+                              fontWeight: FontWeight.bold, fontSize: 16)),
+                          Text(r['status']?.toString() ?? 'pending',
+                            style: const TextStyle(color: Colors.orangeAccent, fontSize: 10)),
                         ],
                       ),
                       const SizedBox(height: 5),
-                      if (date != null)
-                        Text(
-                          '${date.day}/${date.month}/${date.year} '
-                          '${date.hour.toString().padLeft(2, '0')}:'
-                          '${date.minute.toString().padLeft(2, '0')}',
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 11,
+                      Text(
+                        '${date.day}/${date.month}/${date.year} '
+                        '${date.hour.toString().padLeft(2, '0')}:'
+                        '${date.minute.toString().padLeft(2, '0')}',
+                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                      ),
+                      if (store.isOwner || store.currentAgent != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'User: ${r['userName']?.toString() ?? r['userId']?.toString() ?? '—'}',
+                            style: const TextStyle(color: Colors.white54, fontSize: 11),
                           ),
                         ),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Text(
                           'Agent: ${(r['agentNameAtPlacement']?.toString() ?? '').isNotEmpty ? r['agentNameAtPlacement'] : '—'}',
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 11,
-                          ),
+                          style: const TextStyle(color: Colors.white54, fontSize: 11),
                         ),
                       ),
                       const Divider(color: Colors.white24),
-                      ...selections.map((s) {
-                        final item = Map<String, dynamic>.from(s);
+                      ...selections.map((selection) {
+                        final item = Map<String, dynamic>.from(selection as Map);
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                item['match']?.toString() ?? '',
-                                style: const TextStyle(
-                                  color: Colors.white60,
-                                  fontSize: 11,
-                                ),
-                              ),
+                              Text(item['match']?.toString() ?? '',
+                                style: const TextStyle(color: Colors.white60, fontSize: 11)),
                               const SizedBox(height: 3),
-                              Text(
-                                item['team']?.toString() ?? '',
-                                style: const TextStyle(
-                                  color: pale,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                'ကြေး ${item['odds']} • ${item['type']}',
-                                style: const TextStyle(
-                                  color: green,
-                                  fontSize: 11,
-                                ),
-                              ),
+                              Text(item['team']?.toString() ?? '',
+                                style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
+                              Text('ကြေး ${item['odds']} • ${item['type']}',
+                                style: const TextStyle(color: green, fontSize: 11)),
                             ],
                           ),
                         );
@@ -3599,18 +3639,10 @@ class BetHistoryPage extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'BET AMT',
-                            style: TextStyle(color: pale),
-                          ),
-                          Text(
-                            '${((r['stake'] ?? 0) as num).toStringAsFixed(0)} PTS',
-                            style: const TextStyle(
-                              color: green,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
+                          const Text('BET AMT', style: TextStyle(color: pale)),
+                          Text('${((r['stake'] ?? 0) as num).toStringAsFixed(0)} PTS',
+                            style: const TextStyle(color: green,
+                              fontWeight: FontWeight.bold, fontSize: 16)),
                         ],
                       ),
                     ],

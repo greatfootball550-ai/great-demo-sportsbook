@@ -158,31 +158,43 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.keys().hasAll([
           'userId', 'agentIdAtPlacement', 'agentNameAtPlacement',
-          'type', 'selections', 'stake', 'status', 'createdAt'
+          'betType', 'type', 'selections', 'stake', 'status',
+          'createdAt', 'pointsTransactionId'
         ])
         && request.resource.data.status == 'pending'
         && request.resource.data.stake is number
         && request.resource.data.stake > 0
-        && request.resource.data.agentIdAtPlacement
-          == (myProfile().agentId == null ? '' : myProfile().agentId)
+        && request.resource.data.pointsTransactionId is string
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.type == 'bet'
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.betRecordId == betId
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.amount == request.resource.data.stake
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.agentId == request.resource.data.agentIdAtPlacement
         && (
-          myProfile().agentId == null
-          || myProfile().agentId == ''
+          (isAgent() && request.resource.data.agentIdAtPlacement == request.auth.uid)
           || (
-            myProfile().minBetLimit is number
-            && myProfile().maxBetLimit is number
-            && request.resource.data.stake >= myProfile().minBetLimit
-            && request.resource.data.stake <= myProfile().maxBetLimit
-            && exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
-            && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
-            && exists(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode))
-            && get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.uid
-              == myProfile().agentId
-            && get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.active == true
-            && request.resource.data.stake
-              >= get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.minLimit
-            && request.resource.data.stake
-              <= get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.maxLimit
+            !isAgent()
+            && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+            && request.resource.data.agentIdAtPlacement
+              == (myProfile().agentId == null ? '' : myProfile().agentId)
+            && (
+              myProfile().agentId == null
+              || myProfile().agentId == ''
+              || (
+                myProfile().minBetLimit is number
+                && myProfile().maxBetLimit is number
+                && request.resource.data.stake >= myProfile().minBetLimit
+                && request.resource.data.stake <= myProfile().maxBetLimit
+                && exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
+                && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
+                && exists(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode))
+                && get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.uid == myProfile().agentId
+                && get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.active == true
+                && request.resource.data.stake >= get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.minLimit
+                && request.resource.data.stake <= get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.maxLimit
+              )
+            )
           )
         );
 
@@ -380,6 +392,12 @@ service cloud.firestore {
         && request.resource.data.senderBefore >= request.resource.data.amount
         && request.resource.data.senderAfter == request.resource.data.senderBefore - request.resource.data.amount
         && request.resource.data.receiverUid == ''
+        && request.resource.data.betRecordId is string
+        && existsAfter(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId))
+        && getAfter(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId)).data.pointsTransactionId == transactionId
+        && getAfter(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId)).data.stake == request.resource.data.amount
+        && getAfter(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId)).data.agentIdAtPlacement == request.resource.data.agentId
         && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.senderAfter

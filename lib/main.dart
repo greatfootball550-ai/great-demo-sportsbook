@@ -266,17 +266,19 @@ class AppStore extends ChangeNotifier {
         notifyListeners();
       }
 
-      db.collection('agents').snapshots().listen((snapshot) {
-        if (isOwner) {
+      if (isOwner) {
+        db.collection('agents').snapshots().listen((snapshot) {
           agents = snapshot.docs.map((doc) => doc.data()).toList();
           agents.sort((a, b) =>
               (a['name'] ?? '').toString().compareTo((b['name'] ?? '').toString()));
-        } else {
-          final own = snapshot.docs.where((doc) => doc.id == user.uid);
-          agents = own.map((doc) => doc.data()).toList();
-        }
-        notifyListeners();
-      });
+          notifyListeners();
+        });
+      } else {
+        db.collection('agents').doc(user.uid).snapshots().listen((snapshot) {
+          agents = snapshot.exists ? [snapshot.data()!] : [];
+          notifyListeners();
+        });
+      }
     } catch (e) {
       debugPrint('Private Agent load: $e');
     }

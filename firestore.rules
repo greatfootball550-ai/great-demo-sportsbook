@@ -267,6 +267,21 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverUid == accountUid
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverBefore == resource.data.balance
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverAfter == request.resource.data.balance
+      ) || (
+        signedIn()
+        && accountUid == request.auth.uid
+        && (resource.data.role == 'user' || resource.data.role == 'agent')
+        && request.resource.data.uid == accountUid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.balance is number
+        && request.resource.data.balance >= 0
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == 'bet'
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.actorUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderBefore == resource.data.balance
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderAfter == request.resource.data.balance
+        && request.resource.data.balance
+          == resource.data.balance - getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
       );
 
       allow delete: if false;
@@ -314,6 +329,29 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid))
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.balance == request.resource.data.receiverAfter
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.lastTransactionId == transactionId
+      ) || (
+        signedIn()
+        && request.resource.data.type == 'bet'
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.senderBefore >= request.resource.data.amount
+        && request.resource.data.senderAfter == request.resource.data.senderBefore - request.resource.data.amount
+        && request.resource.data.receiverUid == ''
+        && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
+        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.senderAfter
+        && (
+          (isAgent() && request.resource.data.agentId == request.auth.uid)
+          || (
+            !isAgent()
+            && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+            && request.resource.data.agentId
+              == (myProfile().agentId == null ? '' : myProfile().agentId)
+          )
+        )
       );
 
       allow update, delete: if false;

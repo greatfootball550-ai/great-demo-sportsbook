@@ -298,6 +298,7 @@ class AppStore extends ChangeNotifier {
       batch.set(db.collection('agents').doc(uid), agent);
       batch.set(db.collection('agentCodes').doc(code), {
         'uid': uid,
+        'name': agent['name']?.toString() ?? '',
         'active': agent['active'] != false,
       });
     }
@@ -580,6 +581,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
         );
         final uid = credential.user!.uid;
         String? assignedAgentId;
+        String? assignedAgentName;
         String? assignedAgentCode;
 
         if (code.isNotEmpty) {
@@ -596,6 +598,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
             throw StateError('Agent Code မမှန်ပါ သို့မဟုတ် အသုံးပြုခွင့်မရှိပါ။');
           }
           assignedAgentId = codeData['uid'].toString();
+          assignedAgentName = codeData['name']?.toString() ?? '';
           assignedAgentCode = code;
         }
 
@@ -610,7 +613,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
             'phone': normalizePhone(entered),
             'role': 'user',
             'agentId': assignedAgentId,
-            'agentName': null,
+            'agentName': assignedAgentName,
             'agentCode': assignedAgentCode,
             'isActive': true,
             'is3DEnabled': true,
@@ -1198,6 +1201,7 @@ class _MyAgentPageState extends State<MyAgentPage> {
     setState(() => saving = true);
     try {
       String? agentId;
+      String? agentName;
       String? agentCode;
       if (code.isNotEmpty) {
         final snapshot = await FirebaseFirestore.instance
@@ -1212,6 +1216,7 @@ class _MyAgentPageState extends State<MyAgentPage> {
           throw StateError('Agent Code မမှန်ပါ သို့မဟုတ် အသုံးပြုခွင့်မရှိပါ။');
         }
         agentId = data['uid'].toString();
+        agentName = data['name']?.toString() ?? '';
         agentCode = code;
       }
 
@@ -1220,7 +1225,7 @@ class _MyAgentPageState extends State<MyAgentPage> {
           .doc(user.uid)
           .update({
         'agentId': agentId,
-        'agentName': null,
+        'agentName': agentName,
         'agentCode': agentCode,
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
       });

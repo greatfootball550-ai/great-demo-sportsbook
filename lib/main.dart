@@ -6329,7 +6329,7 @@ Future<Map<String, int>> settleThreeDDrawAsOwner(String drawId) async {
   final draw = initial.data();
   final winner = draw?['winningNumber']?.toString() ?? '';
   if (draw == null || draw['isOpen'] == true ||
-      !RegExp(r'^\\d{3}$').hasMatch(winner)) {
+      !RegExp(r'^\d{3}$').hasMatch(winner)) {
     throw StateError('ပိတ်ပြီးသား Draw Result မတွေ့ပါ။');
   }
   if (draw['settlementStatus'] == 'complete') {
@@ -6486,7 +6486,7 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
       final archive = await archiveRef.get();
       if (!archive.exists) await archiveRef.set(draw);
       final winner = draw['winningNumber']?.toString() ?? '';
-      if (draw['isOpen'] == false && RegExp(r'^\\d{3}$').hasMatch(winner)) {
+      if (draw['isOpen'] == false && RegExp(r'^\d{3}$').hasMatch(winner)) {
         await settleThreeDDrawAsOwner(id);
       }
     } catch (e) {

@@ -2525,7 +2525,7 @@ class _FixturePageState extends State<FixturePage> {
               title: const Text('All Leagues'),
               onTap: () => Navigator.pop(context, 'All'),
             ),
-            ...(_availableMatches.map((m) => m['league'].toString()).toSet().toList()..sort()).map((name) => ListTile(
+            ...(_availableMatches.where(store.isLeagueEnabled).map((m) => m['league'].toString()).toSet().toList()..sort()).map((name) => ListTile(
               title: Text(name),
               onTap: () => Navigator.pop(context, name),
             )),

@@ -249,8 +249,14 @@ class AppStore extends ChangeNotifier {
 
   int rankOf(String name) {
     for (final c in competitions) {
-      if (c['name'] == name) {
-        return (c['rank'] as num?)?.toInt() ?? 999;
+      final configuredName = (c['name'] ?? '').toString().trim();
+      final configuredCountry = (c['country'] ?? '').toString().trim();
+      final fullName = configuredCountry.isEmpty
+          ? configuredName
+          : '$configuredCountry - $configuredName';
+      if (name == configuredName || name == fullName) {
+        final rank = (c['rank'] as num?)?.toInt() ?? 999;
+        return c['topFive'] == true && rank > 5 ? 5 : rank;
       }
     }
     final defaults = [
@@ -6139,8 +6145,1171 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
   Future<void> createDraw() async {
     if (!AppStore.instance.isOwner) return;
     final date = dateController.text.trim();
-    if (date.isEmpty) {
-      showMessage(context, 'Draw ရက်စွဲ ထည့်ပါ။');
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}
+    try {
+      final snapshot = await drawRef.get();
+      final previous = snapshot.data()?['threeDDraw'];
+      if (previous is Map && (previous['winningNumber']?.toString() ?? '').isEmpty) {
+        showMessage(context, 'လက်ရှိ Draw Result မထုတ်ရသေးပါ။ Result ထုတ်ပြီးမှ Draw အသစ်ဖွင့်ပါ။');
+        return;
+      }
+    } catch (e) {
+      showMessage(context, 'Draw စစ်ဆေးမရပါ: ' + e.toString());
+      return;
+    }
+    winnerController.clear();
+    await updateDraw({}, {
+      'id': DateTime.now().microsecondsSinceEpoch.toString(),
+      'drawDate': date,
+      'exactMultiplier': 550,
+      'relatedMultiplier': 10,
+      'winningNumber': '',
+      'isOpen': true,
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> savePayoutSettings(Map<String, dynamic> current) async {
+    final exact = int.tryParse(exactMultiplierController.text.trim());
+    final related = int.tryParse(relatedMultiplierController.text.trim());
+    if (exact == null || related == null || exact < 1 || related < 1 || exact > 10000 || related > 10000) {
+      showMessage(context, 'ဆုကြေးနှုန်းကို 1 မှ 10,000 အတွင်း ဂဏန်းဖြင့် ထည့်ပါ။');
+      return;
+    }
+    await updateDraw(current, {'exactMultiplier': exact, 'relatedMultiplier': related});
+  }
+
+  Future<void> publishResult(Map<String, dynamic> current) async {
+    final winner = winnerController.text.trim();
+    if (!RegExp(r'^\d{3}$').hasMatch(winner)) {
+      showMessage(context, 'အနိုင်ရနံပါတ်ကို 000–999 အတွင်း သုံးလုံးတိတိ ထည့်ပါ။');
+      return;
+    }
+    if (current['isOpen'] == true) {
+      showMessage(context, 'အရင်ဆုံး ထိုးကြေးပိတ်ပြီးမှ Result ထုတ်ပါ။');
+      return;
+    }
+    final digits = winner.split('');
+    final permutations = <String>{};
+    for (var i = 0; i < 3; i++) {
+      for (var j = 0; j < 3; j++) {
+        if (j == i) continue;
+        for (var k = 0; k < 3; k++) {
+          if (k == i || k == j) continue;
+          permutations.add(digits[i] + digits[j] + digits[k]);
+        }
+      }
+    }
+    permutations.remove(winner);
+    final lastDigit = int.parse(winner[2]);
+    final adjacent = <String>{};
+    if (lastDigit > 0) adjacent.add(winner.substring(0, 2) + (lastDigit - 1).toString());
+    if (lastDigit < 9) adjacent.add(winner.substring(0, 2) + (lastDigit + 1).toString());
+    await updateDraw(current, {'winningNumber': winner, 'permutationNumbers': permutations.toList(), 'adjacentNumbers': adjacent.toList(), 'isOpen': false, 'resultConfirmedAt': DateTime.now().toIso8601String()});
+    winnerController.clear();
+  }
+
+  @override
+  void dispose() {
+    dateController.dispose();
+    winnerController.dispose();
+    exactMultiplierController.dispose();
+    relatedMultiplierController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppStore.instance.isOwner) {
+      return const Scaffold(body: Center(child: Text('Owner သာ အသုံးပြုနိုင်ပါသည်။')));
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('3D DRAW MANAGEMENT')),
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: drawRef.snapshots(),
+        builder: (context, snapshot) {
+          final config = snapshot.data?.data() ?? {};
+          final draw = config['threeDDraw'] is Map
+            ? Map<String, dynamic>.from(config['threeDDraw'] as Map)
+            : <String, dynamic>{};
+          final exists = draw.isNotEmpty;
+          final isOpen = draw['isOpen'] == true;
+          final activeDrawId = draw['id']?.toString() ?? '';
+          if (activeDrawId.isNotEmpty && loadedMultiplierDrawId != activeDrawId) {
+            loadedMultiplierDrawId = activeDrawId;
+            exactMultiplierController.text = (draw['exactMultiplier'] ?? 550).toString();
+            relatedMultiplierController.text = (draw['relatedMultiplier'] ?? 10).toString();
+          }
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Text('Draw အသစ်ဖန်တီးရန်',
+                style: TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold)),
+              TextField(controller: dateController,
+                decoration: const InputDecoration(labelText: 'Draw Date (YYYY-MM-DD)')),
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: ElevatedButton(
+                onPressed: saving ? null : createDraw,
+                child: const Text('DRAW အသစ်ဖွင့်မည်'),
+              )),
+              const Divider(color: Colors.white24),
+              const Text('လက်ရှိ Draw',
+                style: TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold)),
+              if (!exists)
+                const Text('Draw မရှိသေးပါ။', style: TextStyle(color: pale))
+              else ...[
+                Card(color: panel, child: ListTile(
+                  title: Text(draw['drawDate']?.toString() ?? '', style: const TextStyle(color: pale)),
+                  subtitle: Text(isOpen ? 'ထိုးကြေးဖွင့်ထားသည်' : 'ထိုးကြေးပိတ်ထားသည်',
+                    style: TextStyle(color: isOpen ? green : Colors.orangeAccent)),
+                  trailing: Text((draw['winningNumber']?.toString() ?? '').isNotEmpty
+                    ? draw['winningNumber'].toString() : '---',
+                    style: const TextStyle(color: green, fontSize: 24, fontWeight: FontWeight.bold)),
+                )),
+                Card(color: panel, child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('ဆုကြေး / Settlement နှုန်းထား', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    TextField(controller: exactMultiplierController, keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'အတိအကျ နံပါတ်မှန် ဆုကြေး (ဆ)', filled: true, fillColor: navy)),
+                    const SizedBox(height: 8),
+                    TextField(controller: relatedMultiplierController, keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'အလှည့် / နောက်ဆုံးဂဏန်း ဆုကြေး (ဆ)', filled: true, fillColor: navy)),
+                    const SizedBox(height: 8),
+                    SizedBox(width: double.infinity, child: ElevatedButton(
+                      onPressed: saving ? null : () => savePayoutSettings(draw),
+                      child: const Text('ဆုကြေးနှုန်း သိမ်းမည်'),
+                    )),
+                  ]),
+                )),
+                if (isOpen) SizedBox(width: double.infinity, child: OutlinedButton(
+                  onPressed: saving ? null : () => updateDraw(draw, {'isOpen': false}),
+                  child: const Text('ထိုးကြေးပိတ်မည်'),
+                )),
+                if (!isOpen && (draw['winningNumber']?.toString() ?? '').isEmpty) ...[
+                  TextField(controller: winnerController, keyboardType: TextInputType.number,
+                    maxLength: 3, decoration: const InputDecoration(labelText: 'အနိုင်ရနံပါတ် (000–999)', counterText: '')),
+                  SizedBox(width: double.infinity, child: ElevatedButton(
+                    onPressed: saving ? null : () => publishResult(draw),
+                    child: const Text('RESULT ထုတ်ပြန်မည်'),
+                  )),
+                ],
+              ],
+              const SizedBox(height: 12),
+              const Text('ဆုကြေးနှုန်းများကို Owner မှ သတ်မှတ်နိုင်ပါသည်။',
+                style: TextStyle(color: pale)),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// AGENT MANAGEMENT
+class AgentManagementPage extends StatefulWidget {
+  const AgentManagementPage({super.key});
+
+  @override
+  State<AgentManagementPage> createState() =>
+      _AgentManagementPageState();
+}
+
+class _AgentManagementPageState extends State<AgentManagementPage> {
+  bool saving = false;
+
+  Future<void> createAgent() async {
+    if (!AppStore.instance.isOwner) {
+      showMessage(context, 'Owner သာ Agent ဖန်တီးနိုင်ပါသည်။');
+      return;
+    }
+
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final password = TextEditingController();
+    final minLimit = TextEditingController(text: '0');
+    final maxLimit = TextEditingController(text: '100000');
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text(
+          'CREATE AGENT',
+          style: TextStyle(color: green),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(
+                  labelText: 'Agent Name',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone Number',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Password (အနည်းဆုံး ၆ လုံး)',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: minLimit,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Agent Minimum Limit',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: maxLimit,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Agent Maximum Limit',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: green,
+              foregroundColor: navy,
+            ),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('CREATE'),
+          ),
+        ],
+      ),
+    );
+
+    if (result != true) {
+      name.dispose();
+      phone.dispose();
+      password.dispose();
+      minLimit.dispose();
+      maxLimit.dispose();
+      return;
+    }
+
+    final agentName = name.text.trim();
+    final number = normalizePhone(phone.text);
+    final pass = password.text;
+    final minimum = double.tryParse(minLimit.text.trim()) ?? -1;
+    final limit = double.tryParse(maxLimit.text.trim()) ?? 0;
+
+    name.dispose();
+    phone.dispose();
+    password.dispose();
+    minLimit.dispose();
+    maxLimit.dispose();
+
+    if (agentName.isEmpty) {
+      showMessage(context, 'Agent Name ထည့်ပါ။');
+      return;
+    }
+    if (number.length < 7 || number.length > 15) {
+      showMessage(context, 'မှန်ကန်တဲ့ ဖုန်းနံပါတ် ထည့်ပါ။');
+      return;
+    }
+    if (pass.length < 6) {
+      showMessage(context, 'Password အနည်းဆုံး ၆ လုံး ထည့်ပါ။');
+      return;
+    }
+    if (minimum < 0 || limit <= 0 || minimum > limit) {
+      showMessage(context, 'Minimum / Maximum Limit တန်ဖိုး မှန်ကန်စွာ ထည့်ပါ။');
+      return;
+    }
+
+    final email = phoneToEmail(number);
+    FirebaseApp? secondaryApp;
+    FirebaseAuth? secondaryAuth;
+    UserCredential? credential;
+    bool metadataSaved = false;
+    bool createdAuthAccount = false;
+
+    setState(() => saving = true);
+
+    try {
+      try {
+        secondaryApp = Firebase.app('agentCreator');
+      } catch (_) {
+        secondaryApp = await Firebase.initializeApp(
+          name: 'agentCreator',
+          options: Firebase.app().options,
+        );
+      }
+
+      secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
+
+      // Reuse an existing Firebase Auth account when its phone number was
+      // created by an earlier app version. This restores the missing Agent
+      // profile without creating a second account or changing its password.
+      try {
+        credential = await secondaryAuth.createUserWithEmailAndPassword(
+          email: email,
+          password: pass,
+        );
+        createdAuthAccount = true;
+      } on FirebaseAuthException catch (authError) {
+        if (authError.code != 'email-already-in-use') rethrow;
+        try {
+          credential = await secondaryAuth.signInWithEmailAndPassword(
+            email: email,
+            password: pass,
+          );
+        } on FirebaseAuthException catch (signInError) {
+          if (mounted) {
+            final message = signInError.code == 'wrong-password' ||
+                    signInError.code == 'invalid-credential'
+                ? 'ဒီဖုန်းနံပါတ်အကောင့် ရှိပြီးသားပါ။ အရင် Agent Password အဟောင်းကို မှန်ကန်စွာ ထည့်ပါ။'
+                : 'ရှိပြီးသားအကောင့်သို့ ဝင်မရပါ: ${signInError.message ?? signInError.code}';
+            showMessage(context, message);
+          }
+          return;
+        }
+      }
+
+      final agentUid = credential?.user?.uid;
+      if (agentUid == null || agentUid.isEmpty) {
+        throw StateError('Agent အကောင့် UID မရရှိပါ။');
+      }
+
+      final usedCodes = AppStore.instance.agents
+          .map((a) => a['agentCode']?.toString())
+          .whereType<String>()
+          .toSet();
+      final random = Random.secure();
+      String agentCode;
+      do {
+        agentCode = (100000 + random.nextInt(900000)).toString();
+      } while (usedCodes.contains(agentCode));
+
+      final agent = <String, dynamic>{
+        'uid': agentUid,
+        'agentCode': agentCode,
+        'name': agentName,
+        'phone': number,
+        'email': email,
+        'minLimit': minimum,
+        'maxLimit': limit,
+        'active': true,
+        'bettingEnabled': true,
+        'createdAt': DateTime.now().toIso8601String(),
+      };
+
+      AppStore.instance.agents.removeWhere(
+        (a) => a['uid']?.toString() == agentUid ||
+            normalizePhone(a['phone']?.toString() ?? '') == number,
+      );
+      AppStore.instance.agents.add(agent);
+      await AppStore.instance.saveAgents();
+      metadataSaved = true;
+
+      if (mounted) {
+        showMessage(
+          context,
+          'Agent အကောင့်ကို ${createdAuthAccount ? 'ဖန်တီး' : 'ပြန်လည်ချိတ်ဆက်'}ပြီး စာရင်းသိမ်းပြီးပါပြီ။',
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        showMessage(context, 'Agent ဖန်တီးမရပါ: ${e.message ?? e.code}');
+      }
+    } catch (e) {
+      if (!metadataSaved && createdAuthAccount && credential?.user != null) {
+        try {
+          await credential!.user!.delete();
+        } catch (_) {}
+      }
+      if (mounted) showMessage(context, 'Agent သိမ်းမရပါ: $e');
+    } finally {
+      try {
+        await secondaryAuth?.signOut();
+      } catch (_) {}
+      try {
+        await secondaryApp?.delete();
+      } catch (_) {}
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> editAgent(Map<String, dynamic> agent) async {
+    if (!AppStore.instance.isOwner) {
+      showMessage(context, 'Owner သာ ပြင်ဆင်နိုင်ပါသည်။');
+      return;
+    }
+
+    final min = TextEditingController(
+      text: (agent['minLimit'] ?? 0).toString(),
+    );
+    final max = TextEditingController(
+      text: (agent['maxLimit'] ?? 0).toString(),
+    );
+    bool active = agent['active'] != false;
+    bool bettingEnabled = agent['bettingEnabled'] != false;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setDialog) => AlertDialog(
+          backgroundColor: panel,
+          title: const Text(
+            'EDIT AGENT SETTINGS',
+            style: TextStyle(color: green),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                agent['name']?.toString() ?? '',
+                style: const TextStyle(
+                  color: pale,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: min,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Minimum Limit',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: max,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Maximum Limit (Owner Ceiling)',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              SwitchListTile(value: bettingEnabled, activeColor: green, title: const Text('Agent Betting ခွင့်ပြု', style: TextStyle(color: pale)), subtitle: const Text('ပိတ်ပါက Agent ကိုယ်တိုင် Betting မလုပ်နိုင်ပါ', style: TextStyle(color: Colors.white54, fontSize: 11)), onChanged: (v) => setDialog(() => bettingEnabled = v)),
+              SwitchListTile(
+                value: active,
+                activeColor: green,
+                title: const Text(
+                  'Active',
+                  style: TextStyle(color: pale),
+                ),
+                onChanged: (v) => setDialog(() => active = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('CANCEL'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: green,
+                foregroundColor: navy,
+              ),
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('SAVE'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result == true) {
+      final minValue = double.tryParse(min.text.trim());
+      final maxValue = double.tryParse(max.text.trim());
+
+      if (minValue == null ||
+          maxValue == null ||
+          minValue < 0 ||
+          maxValue <= 0 ||
+          minValue > maxValue) {
+        showMessage(context, 'Limit တန်ဖိုးများ မှန်ကန်စွာ ထည့်ပါ။');
+      } else {
+        setState(() => saving = true);
+        try {
+          final index = AppStore.instance.agents.indexWhere(
+            (a) => a['uid'] == agent['uid'],
+          );
+
+          if (index >= 0) {
+            AppStore.instance.agents[index]['minLimit'] = minValue;
+            AppStore.instance.agents[index]['maxLimit'] = maxValue;
+            AppStore.instance.agents[index]['active'] = active;
+            AppStore.instance.agents[index]['bettingEnabled'] = bettingEnabled;
+            await AppStore.instance.saveAgents();
+          }
+
+          if (mounted) {
+            showMessage(context, 'Agent Limit ပြင်ဆင်ပြီးပါပြီ။');
+          }
+        } catch (e) {
+          if (mounted) showMessage(context, 'ပြင်ဆင်မရပါ: $e');
+        } finally {
+          if (mounted) setState(() => saving = false);
+        }
+      }
+    }
+
+    min.dispose();
+    max.dispose();
+  }
+
+  Future<void> removeAgent(Map<String, dynamic> agent) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('REMOVE AGENT?'),
+        content: Text(
+          '${agent['name']} ကို Agent စာရင်းမှ ဖယ်ရှားမှာ သေချာပါသလား?',
+          style: const TextStyle(color: pale),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('REMOVE'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes != true) return;
+
+    setState(() => saving = true);
+    try {
+      final uid = agent['uid']?.toString() ?? '';
+      final code = agent['agentCode']?.toString() ?? '';
+      final db = FirebaseFirestore.instance;
+      final batch = db.batch();
+      if (uid.isNotEmpty) batch.delete(db.collection('agents').doc(uid));
+      if (code.isNotEmpty) batch.delete(db.collection('agentCodes').doc(code));
+      AppStore.instance.agents.removeWhere((a) => a['uid'] == uid);
+      batch.set(
+        db.collection('app_config').doc('main'),
+        {'agents': FieldValue.delete()},
+        SetOptions(merge: true),
+      );
+      await batch.commit();
+      AppStore.instance.notifyListeners();
+
+      if (mounted) {
+        showMessage(
+          context,
+          'Agent ကို စာရင်းမှ ဖယ်ရှားပြီးပါပြီ။',
+        );
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, 'ဖယ်ရှားမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppStore.instance;
+
+    if (!store.isOwner) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Agent Management')),
+        body: const Center(
+          child: Text(
+            'Owner သာ Agent Management ကို အသုံးပြုနိုင်ပါသည်။',
+            style: TextStyle(color: Colors.redAccent),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Agent Management'),
+        actions: [
+          IconButton(
+            onPressed: saving ? null : createAgent,
+            icon: const Icon(Icons.person_add, color: green),
+            tooltip: 'Create Agent',
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: green,
+        foregroundColor: navy,
+        onPressed: saving ? null : createAgent,
+        icon: const Icon(Icons.add),
+        label: const Text('CREATE AGENT'),
+      ),
+      body: AnimatedBuilder(
+        animation: store,
+        builder: (context, _) {
+          if (store.agents.isEmpty) {
+            return const Center(
+              child: Text(
+                'Agent မရှိသေးပါ။ + ကိုနှိပ်ပြီး Agent အသစ်ဖန်တီးပါ။',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white60),
+              ),
+            );
+          }
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: panel,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Total Agents: ${store.agents.length}',
+                  style: const TextStyle(
+                    color: green,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...store.agents.map((agent) {
+                final active = agent['active'] != false;
+                return Card(
+                  color: panel,
+                  margin: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    dense: true,
+                    title: Text(agent['name']?.toString() ?? '', style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
+                    subtitle: Text(agent['phone']?.toString() ?? '', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right, color: green),
+                    onTap: () async {
+                      final account = await FirebaseFirestore.instance.collection('pointsAccounts').doc(agent['uid']?.toString()).get();
+                      if (!context.mounted) return;
+                      showDialog<void>(context: context, builder: (d) => AlertDialog(
+                        backgroundColor: panel,
+                        title: Text(agent['name']?.toString() ?? 'Agent', style: const TextStyle(color: green)),
+                        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Name: ${agent['name'] ?? ''}', style: const TextStyle(color: pale)),
+                          Text('Phone: ${agent['phone'] ?? ''}', style: const TextStyle(color: pale)),
+                          SelectableText('Agent Code: ${agent['agentCode'] ?? ''}', style: const TextStyle(color: pale)),
+                          Text('Balance: ${(account.data()?['balance'] as num?)?.toInt() ?? 0} Points', style: const TextStyle(color: green)),
+                          Text('Status: ${active ? 'ACTIVE' : 'INACTIVE'}', style: const TextStyle(color: pale)),
+                          Text('Limits: ${agent['minLimit'] ?? 0} - ${agent['maxLimit'] ?? 0}', style: const TextStyle(color: pale)),
+                          Text('Betting: ${agent['bettingEnabled'] == false ? 'OFF' : 'ON'}', style: const TextStyle(color: pale)),
+                        ]),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(d), child: const Text('CLOSE')),
+                          ElevatedButton(onPressed: () { Navigator.pop(d); editAgent(agent); }, child: const Text('LIMITS / SETTINGS')),
+                        ],
+                      ));
+                    },
+                  ),
+                );
+              }),
+              const SizedBox(height: 12),
+              const Text(
+                'မှတ်ချက် - Agent ကို ဖယ်ရှားခြင်းသည် Agent စာရင်းထဲမှ Metadata ကိုသာ ဖယ်ရှားခြင်းဖြစ်ပြီး Firebase Authentication အကောင့်ကို မဖျက်ပါ။ Active/Inactive သည် လက်ရှိတွင် စာရင်းအခြေအနေကိုသာ ပြသပါသည်။',
+                style: TextStyle(
+                  color: Colors.orangeAccent,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// COMPETITION MANAGEMENT
+class LeagueManagementPage extends StatefulWidget {
+  const LeagueManagementPage({super.key});
+
+  @override
+  State<LeagueManagementPage> createState() => _LeagueManagementPageState();
+}
+
+class _LeagueManagementPageState extends State<LeagueManagementPage> {
+  @override
+  Widget build(BuildContext context) {
+    final nowMyanmar = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
+    final minuteOfDay = nowMyanmar.hour * 60 + nowMyanmar.minute;
+    final today = DateTime(nowMyanmar.year, nowMyanmar.month, nowMyanmar.day);
+    final fixtureDay = minuteOfDay >= 12 * 60
+        ? today
+        : minuteOfDay < 6 * 60 ? today.subtract(const Duration(days: 1)) : null;
+    final fixtureStream = fixtureDay == null
+        ? null
+        : FirebaseFirestore.instance
+            .collection('odds_matches')
+            .where('fixtureDayMyanmar', isEqualTo: _fixtureDateKey(fixtureDay))
+            .snapshots();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('LEAGUE MANAGEMENT')),
+      body: fixtureStream == null
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Today Fixtures ကို နေ့လယ် ၁၂ နာရီမှ နောက်နေ့ မနက် ၆ နာရီအထိ ပြသပါသည်။\nအချိန်အတွင်း ပြန်ဝင်ကြည့်ပါ။',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: pale),
+                ),
+              ),
+            )
+          : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: fixtureStream,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Text('League စာရင်း ဖတ်မရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။',
+                      textAlign: TextAlign.center, style: TextStyle(color: Colors.orangeAccent)),
+                  );
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                final byKey = <String, Map<String, dynamic>>{};
+                for (final doc in snapshot.data!.docs) {
+                  final fixture = _apiFixtureToCard(doc.id, doc.data(), nowMyanmar);
+                  if (fixture == null) continue;
+                  final key = fixture['leagueKey']?.toString() ?? '';
+                  if (key.isEmpty) continue;
+                  if (!byKey.containsKey(key)) {
+                    byKey[key] = {
+                      ...fixture,
+                      'fixtureCount': 1,
+                    };
+                  } else {
+                    byKey[key]!['fixtureCount'] =
+                        (byKey[key]!['fixtureCount'] as int) + 1;
+                  }
+                }
+
+                final leagues = byKey.values.toList()
+                  ..sort((a, b) {
+                    final topA = AppStore.instance.isTopFive(a['league'].toString());
+                    final topB = AppStore.instance.isTopFive(b['league'].toString());
+                    if (topA != topB) return topA ? -1 : 1;
+                    return AppStore.instance.rankOf(a['league'].toString())
+                        .compareTo(AppStore.instance.rankOf(b['league'].toString()));
+                  });
+
+                return AnimatedBuilder(
+                  animation: AppStore.instance,
+                  builder: (context, _) {
+                    if (leagues.isEmpty) {
+                      return const Center(
+                        child: Text('ယနေ့ ပြသမည့်ပွဲရှိသော League မရှိသေးပါ။',
+                          style: TextStyle(color: pale)),
+                      );
+                    }
+                    return ListView(
+                      padding: const EdgeInsets.all(12),
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+                          child: Text(
+                            'ယနေ့ ပွဲစဉ်ရှိသော League များသာ ပြသထားသည်။ ပိတ်ပါက User / Agent / Owner သုံးမျိုးလုံးတွင် ပွဲစဉ်များကို ဖျောက်ထားမည်ဖြစ်ပြီး မှတ်တမ်းဟောင်းများ မဖျက်ပါ။',
+                            style: TextStyle(color: Colors.white70, fontSize: 12),
+                          ),
+                        ),
+                        for (final league in leagues)
+                          Card(
+                            color: panel,
+                            child: CheckboxListTile(
+                              value: AppStore.instance.isLeagueEnabled(league),
+                              activeColor: green,
+                              checkColor: navy,
+                              title: Text(
+                                league['league'].toString(),
+                                style: const TextStyle(color: pale, fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: Text(
+                                '${league['fixtureCount']} ပွဲစဉ်',
+                                style: const TextStyle(color: Colors.white60, fontSize: 11),
+                              ),
+                              onChanged: (enabled) async {
+                                try {
+                                  await AppStore.instance.setLeagueEnabled(
+                                    league['leagueKey'].toString(), enabled ?? false,
+                                  );
+                                } catch (e) {
+                                  if (mounted) showMessage(context, 'League ပြင်ဆင်မရပါ: $e');
+                                }
+                              },
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+    );
+  }
+}
+
+class CompetitionManagementPage extends StatefulWidget {
+  const CompetitionManagementPage({super.key});
+
+  @override
+  State<CompetitionManagementPage> createState() =>
+      _CompetitionManagementPageState();
+}
+
+class _CompetitionManagementPageState
+    extends State<CompetitionManagementPage> {
+  bool saving = false;
+
+  Future<void> editCompetition({Map<String, dynamic>? old}) async {
+    final name = TextEditingController(
+      text: old?['name']?.toString() ?? '',
+    );
+    final country = TextEditingController(
+      text: old?['country']?.toString() ?? '',
+    );
+    final category = TextEditingController(
+      text: old?['category']?.toString() ?? 'League',
+    );
+    final rank = TextEditingController(
+      text: old?['rank']?.toString() ?? '99',
+    );
+
+    bool topFive = old?['topFive'] == true;
+    bool active = old?['active'] != false;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setDialog) => AlertDialog(
+          backgroundColor: panel,
+          title: Text(
+            old == null ? 'ADD COMPETITION' : 'EDIT COMPETITION',
+            style: const TextStyle(color: green),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(
+                    labelText: 'League / Competition Name',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: country,
+                  decoration: const InputDecoration(
+                    labelText: 'Country / Region',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: category,
+                  decoration: const InputDecoration(
+                    labelText: 'Category (League / Cup / International)',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: rank,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'League Rank (1 = highest)',
+                    filled: true,
+                    fillColor: navy,
+                  ),
+                ),
+                CheckboxListTile(
+                  value: topFive,
+                  activeColor: green,
+                  title: const Text(
+                    'Top 5 League',
+                    style: TextStyle(color: pale),
+                  ),
+                  onChanged: (v) => setDialog(
+                    () => topFive = v ?? false,
+                  ),
+                ),
+                CheckboxListTile(
+                  value: active,
+                  activeColor: green,
+                  title: const Text(
+                    'Active / Show in App',
+                    style: TextStyle(color: pale),
+                  ),
+                  onChanged: (v) => setDialog(
+                    () => active = v ?? true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('CANCEL'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: green,
+                foregroundColor: navy,
+              ),
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('SAVE'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result != true) {
+      name.dispose();
+      country.dispose();
+      category.dispose();
+      rank.dispose();
+      return;
+    }
+
+    if (name.text.trim().isEmpty) {
+      showMessage(context, 'Competition Name ထည့်ပါ။');
+      name.dispose();
+      country.dispose();
+      category.dispose();
+      rank.dispose();
+      return;
+    }
+
+    final store = AppStore.instance;
+    final item = <String, dynamic>{
+      'id': old?['id'] ?? DateTime.now().microsecondsSinceEpoch.toString(),
+      'name': name.text.trim(),
+      'country': country.text.trim(),
+      'category': category.text.trim().isEmpty
+          ? 'League'
+          : category.text.trim(),
+      'rank': int.tryParse(rank.text.trim()) ?? 99,
+      'topFive': topFive,
+      'active': active,
+    };
+
+    name.dispose();
+    country.dispose();
+    category.dispose();
+    rank.dispose();
+
+    setState(() => saving = true);
+    try {
+      if (old == null) {
+        store.competitions.add(item);
+      } else {
+        final index = store.competitions.indexWhere(
+          (e) => e['id'] == old['id'],
+        );
+        if (index >= 0) store.competitions[index] = item;
+      }
+
+      await store.saveCompetitions();
+      if (mounted) showMessage(context, 'Competition သိမ်းပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'သိမ်းမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> deleteCompetition(Map<String, dynamic> item) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('DELETE COMPETITION?'),
+        content: Text(
+          '${item['name']} ကို ဖျက်မှာ သေချာပါသလား?',
+          style: const TextStyle(color: pale),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('CANCEL'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(d, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            child: const Text('DELETE'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes != true) return;
+
+    final store = AppStore.instance;
+    setState(() => saving = true);
+    try {
+      store.competitions.removeWhere((e) => e['id'] == item['id']);
+      await store.saveCompetitions();
+      if (mounted) showMessage(context, 'ဖျက်ပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'ဖျက်မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppStore.instance;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Competition Management'),
+        actions: [
+          IconButton(
+            onPressed: saving ? null : () => editCompetition(),
+            icon: const Icon(Icons.add_circle, color: green),
+            tooltip: 'Add Competition',
+          ),
+        ],
+      ),
+      body: AnimatedBuilder(
+        animation: store,
+        builder: (context, _) {
+          final list = [...store.competitions];
+          list.sort((a, b) {
+            final ar = (a['rank'] as num?)?.toInt() ?? 999;
+            final br = (b['rank'] as num?)?.toInt() ?? 999;
+            return ar.compareTo(br);
+          });
+
+          return ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              const Text(
+                'League / Cup / International ပြိုင်ပွဲများကို စီမံပါ။',
+                style: TextStyle(color: Colors.white60),
+              ),
+              const SizedBox(height: 12),
+              if (list.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(25),
+                  child: Text(
+                    'Competition မရှိသေးပါ။ + ကိုနှိပ်ပြီး ထည့်ပါ။',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ...list.map((item) => Card(
+                color: panel,
+                child: ListTile(
+                  title: Text(
+                    item['name']?.toString() ?? '',
+                    style: const TextStyle(
+                      color: pale,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${item['country'] ?? ''} • '
+                    '${item['category'] ?? 'League'} • '
+                    'Rank ${item['rank'] ?? 99}\n'
+                    '${item['active'] == false ? 'Hidden' : 'Active'}'
+                    '${item['topFive'] == true ? ' • Top 5' : ''}',
+                    style: const TextStyle(
+                      color: Colors.white60,
+                      fontSize: 11,
+                    ),
+                  ),
+                  isThreeLine: true,
+                  trailing: PopupMenuButton<String>(
+                    onSelected: (v) {
+                      if (v == 'edit') {
+                        editCompetition(old: item);
+                      } else if (v == 'delete') {
+                        deleteCompetition(item);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Edit'),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Delete'),
+                      ),
+                    ],
+                  ),
+                ),
+              )),
+              const SizedBox(height: 12),
+              const Text(
+                'မှတ်ချက် - ဒီစာရင်းက Competition အမည်နှင့် စီစဉ်ပုံအတွက်ဖြစ်ပြီး ပွဲစဉ်အသစ်များကို API သို့မဟုတ် Top Match Management မှ နောက်အဆင့်တွင် ချိတ်ဆက်ပါမည်။',
+                style: TextStyle(
+                  color: Colors.orangeAccent,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+).hasMatch(date) ||
+        DateTime.tryParse(date) == null) {
+      showMessage(context, 'Draw ရက်စွဲကို YYYY-MM-DD ပုံစံဖြင့် ထည့်ပါ။');
       return;
     }
     try {

@@ -756,6 +756,15 @@ class AppStore extends ChangeNotifier {
     }
 
     Map<String, dynamic>? agent = currentAgent;
+    if (agent == null) {
+      try {
+        final ownAgent = await FirebaseFirestore.instance
+            .collection('agents').doc(signedInUser.uid).get();
+        if (ownAgent.exists) agent = ownAgent.data();
+      } catch (e) {
+        debugPrint('Own Agent profile lookup: $e');
+      }
+    }
     if (agent != null) {
       final freshAgent = await FirebaseFirestore.instance.collection('agents').doc(signedInUser.uid).get();
       final agentData = freshAgent.data();
@@ -5029,6 +5038,7 @@ class BetHistoryPage extends StatefulWidget {
 
 class _BetHistoryPageState extends State<BetHistoryPage> {
   late Future<List<Map<String, dynamic>>> historyFuture;
+  bool viewingAgent = false;
 
   @override
   void initState() {
@@ -5043,11 +5053,17 @@ class _BetHistoryPageState extends State<BetHistoryPage> {
     Query<Map<String, dynamic>> query = db.collection('betRecords');
     final store = AppStore.instance;
     if (store.isOwner) {
+      viewingAgent = false;
       // Owner may review all users' records.
-    } else if (store.currentAgent != null) {
-      query = query.where('agentIdAtPlacement', isEqualTo: user.uid);
     } else {
-      query = query.where('userId', isEqualTo: user.uid);
+      final accountSnapshot = await db.collection('pointsAccounts').doc(user.uid).get();
+      viewingAgent = store.currentAgent != null ||
+          accountSnapshot.data()?['role'] == 'agent';
+      if (viewingAgent) {
+        query = query.where('agentIdAtPlacement', isEqualTo: user.uid);
+      } else {
+        query = query.where('userId', isEqualTo: user.uid);
+      }
     }
     final snapshot = await query.get();
     final records = snapshot.docs.map((doc) {
@@ -5142,7 +5158,7 @@ class _BetHistoryPageState extends State<BetHistoryPage> {
                         '${date.minute.toString().padLeft(2, '0')}',
                         style: const TextStyle(color: Colors.white54, fontSize: 11),
                       ),
-                      if (store.isOwner || store.currentAgent != null)
+                      if (store.isOwner || viewingAgent)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(

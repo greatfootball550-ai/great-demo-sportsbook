@@ -1,0 +1,169 @@
+import json
+import os
+import time
+from collections import defaultdict
+from datetime import datetime, timezone
+
+import requests
+import firebase_admin
+from firebase_admin import credentials, firestore
+
+API_BASE = "https://api.oddsgrid.dev/v1"
+EUROPEAN_COUNTRIES = {
+    "england", "spain", "italy", "germany", "france", "netherlands",
+    "portugal", "belgium", "scotland", "turkey", "türkiye", "turkiye",
+    "greece", "austria", "switzerland", "denmark", "norway", "sweden",
+    "poland", "czechia", "czech republic", "croatia", "serbia", "ukraine",
+    "romania", "cyprus", "ireland", "finland", "iceland", "slovakia",
+    "slovenia", "hungary", "bulgaria", "wales", "northern ireland",
+}
+
+def api_get(path, params=None):
+    key = os.environ["ODDSGRID_API_KEY"]
+    response = requests.get(
+        f"{API_BASE}{path}",
+        headers={"X-API-Key": key, "Accept": "application/json"},
+        params=params or {},
+        timeout=40,
+    )
+    if not response.ok:
+        raise RuntimeError(
+            f"OddsGrid {path} returned HTTP {response.status_code}: "
+            f"{response.text[:1000]}"
+        )
+    return response.json()
+
+def get_upcoming_events():
+    events = []
+    offset = 0
+    while True:
+        payload = api_get("/events", {
+            "status": "scheduled",
+            "limit": 500,
+            "offset": offset,
+        })
+        events.extend(payload.get("data", []))
+        next_offset = (payload.get("meta") or {}).get("next_offset")
+        if next_offset is None:
+            break
+        offset = int(next_offset)
+    return events
+
+def choose_european_leagues(events):
+    grouped = defaultdict(list)
+    names = {}
+    for event in events:
+        league = event.get("league") or {}
+        league_id = league.get("id")
+        country = str(league.get("country", "")).strip().lower()
+        if league_id and country in EUROPEAN_COUNTRIES:
+            grouped[league_id].append(event)
+            names[league_id] = f'{league.get("name", "Unknown")} ({league.get("country", "")})'
+
+    ranked = sorted(
+        grouped,
+        key=lambda league_id: (-len(grouped[league_id]), names[league_id].lower())
+    )
+    selected = ranked[:20]
+    print("Selected European leagues (up to 20):")
+    for league_id in selected:
+        print(f" - {names[league_id]}: {len(grouped[league_id])} upcoming matches")
+    chosen_events = [
+        event
+        for league_id in selected
+        for event in grouped[league_id]
+    ]
+    return chosen_events
+
+def stable_json(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+def main():
+    api_key = os.environ.get("ODDSGRID_API_KEY")
+    service_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
+    if not api_key:
+        raise RuntimeError("Missing GitHub Secret: ODDSGRID_API_KEY")
+    if not service_json:
+        raise RuntimeError("Missing GitHub Secret: FIREBASE_SERVICE_ACCOUNT")
+
+    service_info = json.loads(service_json)
+    if service_info.get("project_id") != "great-football-apk":
+        raise RuntimeError(
+            "Firebase service account must belong to project great-football-apk"
+        )
+
+    if not firebase_admin._apps:
+        firebase_admin.initialize_app(
+            credentials.Certificate(service_info),
+            {"projectId": "great-football-apk"},
+        )
+    db = firestore.client()
+
+    events = get_upcoming_events()
+    selected_events = choose_european_leagues(events)
+    print(f"Upcoming events from selected leagues: {len(selected_events)}")
+
+    total_saved = 0
+    for start in range(0, len(selected_events), 20):
+        batch_events = selected_events[start:start + 20]
+        event_ids = [event["id"] for event in batch_events if event.get("id")]
+        if not event_ids:
+            continue
+
+        payload = api_get("/odds", {
+            "event_id": ",".join(event_ids),
+            "markets": "handicap,totals",
+        })
+        odds_events = payload.get("data", [])
+        generated_at = (payload.get("meta") or {}).get("generated_at")
+        batch = db.batch()
+
+        for item in odds_events:
+            event_id = item.get("id")
+            if not event_id:
+                continue
+
+            markets = [
+                market for market in (item.get("markets") or [])
+                if market.get("key") in ("handicap", "totals")
+            ]
+            doc_ref = db.collection("odds_matches").document(event_id)
+            old_snapshot = doc_ref.get()
+            old_data = old_snapshot.to_dict() if old_snapshot.exists else {}
+            old_markets = old_data.get("markets")
+
+            record = {
+                "eventId": event_id,
+                "league": item.get("league") or {},
+                "home": item.get("home"),
+                "away": item.get("away"),
+                "kickoff": item.get("kickoff"),
+                "status": item.get("status"),
+                "markets": markets,
+                "marketsAvailable": item.get("markets_available", []),
+                "sourceUpdatedAt": item.get("updated_at"),
+                "sourceGeneratedAt": generated_at,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }
+            batch.set(doc_ref, record, merge=True)
+
+            if old_markets is None or stable_json(old_markets) != stable_json(markets):
+                history_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                history_ref = doc_ref.collection("history").document(history_id)
+                batch.set(history_ref, {
+                    "markets": markets,
+                    "sourceUpdatedAt": item.get("updated_at"),
+                    "sourceGeneratedAt": generated_at,
+                    "capturedAt": firestore.SERVER_TIMESTAMP,
+                })
+
+            total_saved += 1
+
+        batch.commit()
+        print(f"Saved odds batch {start // 20 + 1}: {len(odds_events)} matches")
+        time.sleep(0.2)
+
+    print(f"SUCCESS: updated {total_saved} match documents in Firestore.")
+
+if __name__ == "__main__":
+    main()

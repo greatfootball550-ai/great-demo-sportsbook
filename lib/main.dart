@@ -6260,7 +6260,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                 viewingAllBets
                     ? 'အသုံးပြုသူအားလုံး၏ 3D မှတ်တမ်း'
                     : (viewingAgentBets
-                        ? 'မိမိ Agent အောက်ရှိ User များ၏ 3D မှတ်တမ်း'
+                        ? '3D မှတ်တမ်း'
                         : 'ကျွန်ုပ်၏ 3D မှတ်တမ်း'),
                 style: const TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold),
               ),

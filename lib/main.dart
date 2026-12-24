@@ -6419,6 +6419,10 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
   }
 
   Future<void> savePayoutSettings(Map<String, dynamic> current) async {
+    if ((current['winningNumber']?.toString() ?? '').isNotEmpty) {
+      showMessage(context, 'Result ထုတ်ပြီးပါပြီ။ ဒီ Draw ၏ ဆုကြေးနှုန်းကို ပြောင်းလဲ၍ မရတော့ပါ။');
+      return;
+    }
     final exact = int.tryParse(exactMultiplierController.text.trim());
     final related = int.tryParse(relatedMultiplierController.text.trim());
     if (exact == null || related == null || exact < 1 || related < 1 || exact > 10000 || related > 10000) {

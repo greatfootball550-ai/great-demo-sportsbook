@@ -6396,9 +6396,34 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
     try {
       final snapshot = await drawRef.get();
       final previous = snapshot.data()?['threeDDraw'];
-      if (previous is Map && (previous['winningNumber']?.toString() ?? '').isEmpty) {
-        showMessage(context, 'လက်ရှိ Draw Result မထုတ်ရသေးပါ။ Result ထုတ်ပြီးမှ Draw အသစ်ဖွင့်ပါ။');
-        return;
+      if (previous is Map) {
+        final previousWinner = previous['winningNumber']?.toString() ?? '';
+        if (previousWinner.isEmpty) {
+          showMessage(context, 'လက်ရှိ Draw Result မထုတ်ရသေးပါ။ Result ထုတ်ပြီးမှ Draw အသစ်ဖွင့်ပါ။');
+          return;
+        }
+        final previousId = previous['id']?.toString() ?? '';
+        if (previousId.isEmpty) {
+          showMessage(context, 'ယခင် Draw ID မတွေ့ပါ။ Settlement ကို စစ်ဆေးပါ။');
+          return;
+        }
+        var previousArchive = await FirebaseFirestore.instance
+            .collection('threeDDraws').doc(previousId).get();
+        if (previousArchive.data()?['settlementStatus'] != 'complete') {
+          try {
+            await settleThreeDDrawAsOwner(previousId);
+            previousArchive = await FirebaseFirestore.instance
+                .collection('threeDDraws').doc(previousId).get();
+          } catch (e) {
+            showMessage(context, 'ယခင် Draw Settlement မပြီးသေးပါ။ Draw အသစ် မဖွင့်နိုင်သေးပါ။');
+            debugPrint('Previous 3D draw settlement before new draw: $e');
+            return;
+          }
+        }
+        if (previousArchive.data()?['settlementStatus'] != 'complete') {
+          showMessage(context, 'ယခင် Draw Settlement မပြီးသေးပါ။ Draw အသစ် မဖွင့်နိုင်သေးပါ။');
+          return;
+        }
       }
     } catch (e) {
       showMessage(context, 'Draw စစ်ဆေးမရပါ: ' + e.toString());

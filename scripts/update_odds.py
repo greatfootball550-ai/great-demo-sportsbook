@@ -148,7 +148,7 @@ def _normalize_myanmar_odds(prefix, units):
     """Normalize -100 notation to the equivalent next-number +100 form."""
     number = 0 if str(prefix) == "L" else int(prefix)
     units = int(units)
-    while units <= -100:
+    while units < -100:
         number += 1
         units += 200
     return ("L" if number == 0 else str(number), units)
@@ -232,8 +232,9 @@ def _totals_base(line):
     if fraction == 0.25:
         return (str(whole), -50)
     if fraction == 0.50:
-        # N-100 is equivalent to (N+1)+100; use the normalized form.
-        return (str(whole + 1), 100)
+        # Keep the original display form (e.g. 2-100); normalize only
+        # if the price adjustment moves the final value below -100.
+        return (str(whole), -100)
     if fraction == 0.75:
         return (str(whole + 1), 50)
     raise ValueError(f"Unsupported totals line: {line}")

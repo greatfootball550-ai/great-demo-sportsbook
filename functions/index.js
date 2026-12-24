@@ -7,6 +7,7 @@ const {
   FieldValue,
 } = require('firebase-admin/firestore');
 const { logger } = require('firebase-functions');
+const { isThreeDigitNumber, threeDPayoutMultiplier } = require('./payout');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const {
   onDocumentUpdated,
@@ -27,41 +28,6 @@ const ACCOUNT_COLLECTION = 'pointsAccounts';
 const LEDGER_COLLECTION = 'pointsTransactions';
 const JOB_COLLECTION = 'threeDSettlementJobs';
 
-function isThreeDigitNumber(value) {
-  return typeof value === 'string' && /^\d{3}$/.test(value);
-}
-
-// Keep this calculation identical to the Flutter 3D rules:
-// exact number = exact multiplier; same three digits in any order or
-// same first two digits with a final digit one away = related multiplier.
-function threeDPayoutMultiplier(
-  betNumber,
-  winningNumber,
-  exactMultiplier = 550,
-  relatedMultiplier = 10,
-) {
-  if (
-    !isThreeDigitNumber(betNumber) ||
-    !isThreeDigitNumber(winningNumber)
-  ) {
-    return 0;
-  }
-  if (betNumber === winningNumber) return exactMultiplier;
-
-  const betDigits = betNumber.split('').sort().join('');
-  const winningDigits = winningNumber.split('').sort().join('');
-  if (betDigits === winningDigits) return relatedMultiplier;
-
-  if (
-    betNumber.substring(0, 2) === winningNumber.substring(0, 2) &&
-    Math.abs(Number(betNumber[2]) - Number(winningNumber[2])) === 1
-  ) {
-    return relatedMultiplier;
-  }
-  return 0;
-}
-
-exports.threeDPayoutMultiplier = threeDPayoutMultiplier;
 
 // Owner publishing a closed draw result fans out one server-only job per bet.
 // Jobs are deterministic by draw + bet ID, so retries cannot create duplicates.

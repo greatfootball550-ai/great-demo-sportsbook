@@ -110,6 +110,9 @@ jobs:
       - name: Format and check Dart source
         run: dart format lib/main.dart
 
+      - name: Analyze Dart source
+        run: flutter analyze --no-pub
+
       - name: Build Owner APK
         run: flutter build apk --release --flavor owner --dart-define=APP_ROLE=owner
 

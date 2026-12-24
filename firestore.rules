@@ -40,6 +40,12 @@ service cloud.firestore {
       allow create, update, delete: if isOwner();
     }
 
+    // OddsGrid fixture feed is read-only for signed-in Owner, Agent and User apps.
+    match /odds_matches/{matchId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
     // Agent private profile. Owner manages; an Agent can read only their own.
     match /agents/{agentUid} {
       allow read: if isOwner()

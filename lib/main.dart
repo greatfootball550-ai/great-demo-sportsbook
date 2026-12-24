@@ -2160,7 +2160,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
           Row(
             children: [
               Expanded(flex: 4, child: Text(fixture['home'].toString(), textAlign: TextAlign.left, style: const TextStyle(color: pale, fontSize: 12, fontWeight: FontWeight.w600))),
-              Expanded(flex: 2, child: Text('(${fixture['overUnder']})', textAlign: TextAlign.center, style: const TextStyle(color: green, fontSize: 11, fontWeight: FontWeight.bold))),
+              Expanded(flex: 2, child: Text('(${fixture['overUnder']})', textAlign: TextAlign.center, style: const TextStyle(color: green, fontSize: 12, fontWeight: FontWeight.bold))),
               Expanded(flex: 4, child: Text(fixture['away'].toString(), textAlign: TextAlign.right, style: const TextStyle(color: pale, fontSize: 12, fontWeight: FontWeight.w600))),
             ],
           ),
@@ -2942,14 +2942,13 @@ class MatchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = AppStore.instance;
     final id = match['id'].toString();
     final home = match['home'].toString();
     final away = match['away'].toString();
     final giving = match['handicapTeam'].toString();
     final handicap = match['handicap'].toString();
     final total = match['overUnder'].toString();
-    final selected = store.pickFor(id);
+    final selected = AppStore.instance.pickFor(id);
 
     void choose(String team, String odds, String type) {
       onPick({
@@ -2961,93 +2960,99 @@ class MatchCard extends StatelessWidget {
       });
     }
 
+    Future<void> chooseTotal() async {
+      final result = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: panel,
+        builder: (sheetContext) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text('ဂိုးပေါင်းကြေး ($total)',
+                  style: const TextStyle(color: green, fontWeight: FontWeight.bold)),
+              ),
+              ListTile(
+                title: const Text('Over', style: TextStyle(color: pale)),
+                onTap: () => Navigator.pop(sheetContext, 'Over'),
+              ),
+              ListTile(
+                title: const Text('Under', style: TextStyle(color: pale)),
+                onTap: () => Navigator.pop(sheetContext, 'Under'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (result != null) choose(result, total, result);
+    }
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12),
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       decoration: const BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: Colors.white30, width: .7),
-        ),
+        border: Border(bottom: BorderSide(color: Colors.white30, width: .7)),
       ),
       child: Column(
         children: [
           Row(
             children: [
               Expanded(
-                child: Text(
-                  match['time'].toString(),
-                  style: const TextStyle(
-                    color: Colors.white60,
-                    fontSize: 11,
-                  ),
-                ),
+                child: Text(match['time'].toString(),
+                  style: const TextStyle(color: Colors.white60, fontSize: 10)),
               ),
-              Text(
-                match['league'].toString(),
-                style: const TextStyle(
-                  color: Colors.white60,
-                  fontSize: 11,
-                ),
-              ),
+              Text(match['league'].toString(),
+                style: const TextStyle(color: Colors.white60, fontSize: 10)),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 3),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
+                flex: 4,
                 child: _teamButton(
                   home,
+                  giving == home ? handicap : null,
                   giving == home,
                   selected?['team'] == home,
-                  () => choose(
-                    home,
-                    handicap,
-                    giving == home ? 'အပေါ်ကြေး' : 'အောက်ကြေး',
+                  () => choose(home, handicap, giving == home ? 'အပေါ်ကြေး' : 'အောက်ကြေး'),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: InkWell(
+                  onTap: chooseTotal,
+                  child: SizedBox(
+                    height: 54,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text('($total)',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: selected?['team'] == 'Over' || selected?['team'] == 'Under'
+                                ? green : pale,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          )),
+                        if (selected?['team'] == 'Over' || selected?['team'] == 'Under')
+                          Text(selected!['team'].toString(),
+                            style: const TextStyle(color: green, fontSize: 10)),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                handicap,
-                style: const TextStyle(
-                  color: green,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(width: 8),
               Expanded(
+                flex: 4,
                 child: _teamButton(
                   away,
+                  giving == away ? handicap : null,
                   giving == away,
                   selected?['team'] == away,
-                  () => choose(
-                    away,
-                    handicap,
-                    giving == away ? 'အပေါ်ကြေး' : 'အောက်ကြေး',
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _marketButton(
-                  'Over',
-                  total,
-                  selected?['team'] == 'Over',
-                  () => choose('Over', total, 'Over'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _marketButton(
-                  'Under',
-                  total,
-                  selected?['team'] == 'Under',
-                  () => choose('Under', total, 'Under'),
+                  () => choose(away, handicap, giving == away ? 'အပေါ်ကြေး' : 'အောက်ကြေး'),
                 ),
               ),
             ],
@@ -3059,88 +3064,31 @@ class MatchCard extends StatelessWidget {
 
   Widget _teamButton(
     String name,
+    String? odds,
     bool giving,
     bool active,
     VoidCallback tap,
   ) => InkWell(
     onTap: tap,
-    child: Container(
-      height: 46,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: active ? green : navy,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: active ? green : Colors.white10,
-        ),
-        boxShadow: active
-            ? [
-                BoxShadow(
-                  color: green.withOpacity(.55),
-                  blurRadius: 12,
-                  spreadRadius: 1,
-                ),
-              ]
-            : [],
-      ),
-      child: Text(
-        name,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: active
-              ? navy
-              : (giving ? Colors.redAccent : pale),
-          fontWeight: FontWeight.bold,
-          fontSize: 13,
-        ),
-      ),
-    ),
-  );
-
-  Widget _marketButton(
-    String name,
-    String odds,
-    bool active,
-    VoidCallback tap,
-  ) => InkWell(
-    onTap: tap,
-    child: Container(
-      height: 46,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: active ? green : navy,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: active ? green : Colors.white12,
-        ),
-        boxShadow: active
-            ? [
-                BoxShadow(
-                  color: green.withOpacity(.55),
-                  blurRadius: 12,
-                  spreadRadius: 1,
-                ),
-              ]
-            : [],
-      ),
-      child: Row(
+    child: SizedBox(
+      height: 54,
+      child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          if (odds != null)
+            Text(odds,
+              maxLines: 1,
+              style: const TextStyle(color: green, fontSize: 11, fontWeight: FontWeight.bold)),
           Text(
             name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: TextStyle(
-              color: active ? navy : pale,
-              fontSize: 12,
+              color: active ? green : (giving ? Colors.redAccent : pale),
               fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            odds,
-            style: TextStyle(
-              color: active ? navy : green,
               fontSize: 12,
-              fontWeight: FontWeight.bold,
+              decoration: active ? TextDecoration.underline : TextDecoration.none,
             ),
           ),
         ],

@@ -2053,6 +2053,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
         }
         final fixture = candidates.first;
         final store = AppStore.instance;
+        store.clearSlip();
         store.setSlipType('Single');
         final handicapTeam = fixture['handicapTeam'].toString();
         store.addPick(

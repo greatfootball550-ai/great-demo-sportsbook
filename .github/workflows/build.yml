@@ -27,6 +27,9 @@ jobs:
           npm --prefix functions run check
           npm --prefix functions test
 
+      - name: Compile Firestore security rules with emulator
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-great-sportsbook "echo Firestore rules compiled successfully"
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:

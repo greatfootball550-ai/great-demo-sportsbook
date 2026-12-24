@@ -214,6 +214,60 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       await assertSucceeds(batch.commit());
     }
 
+    // Reusing the same number updates its per-draw counter atomically.
+    {
+      const batch = writeBatch(userDb);
+      batch.update(doc(userDb, 'pointsAccounts', 'userA'), {
+        balance: 65,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'tx-3d-user-2',
+      });
+      batch.update(doc(userDb, 'threeDUserCounters', 'userA_drawUser_027'), {
+        totalStake: 15,
+        lastBetId: 'bet-3d-user-2',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(userDb, 'threeDBets', 'bet-3d-user-2'), {
+        userId: 'userA',
+        userName: 'User A',
+        agentIdAtPlacement: 'agentA',
+        agentNameAtPlacement: 'Agent A',
+        drawId: 'drawUser',
+        drawDate: '2026-12-25',
+        number: '027',
+        amount: 5,
+        settled: false,
+        won: false,
+        payout: 0,
+        counterId: 'userA_drawUser_027',
+        pointsTransactionId: 'tx-3d-user-2',
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(userDb, 'pointsTransactions', 'tx-3d-user-2'), {
+        type: '3dBet',
+        actorUid: 'userA',
+        senderUid: 'userA',
+        receiverUid: '',
+        senderName: 'User A',
+        receiverName: '',
+        userId: 'userA',
+        agentId: 'agentA',
+        amount: 5,
+        senderBefore: 70,
+        senderAfter: 65,
+        receiverBefore: 0,
+        receiverAfter: 0,
+        balanceBefore: 70,
+        balanceAfter: 65,
+        drawId: 'drawUser',
+        threeDBetId: 'bet-3d-user-2',
+        counterId: 'userA_drawUser_027',
+        number: '027',
+        createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+
     await assertSucceeds(getDoc(doc(userDb, 'betRecords', 'bet-myanmar')));
     await assertSucceeds(getDoc(doc(userDb, 'threeDBets', 'bet-3d-user')));
 
@@ -247,7 +301,7 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     {
       const batch = writeBatch(ownerDb);
       batch.update(doc(ownerDb, 'pointsAccounts', 'userA'), {
-        balance: 5570,
+        balance: 5565,
         updatedAt: serverTimestamp(),
         lastTransactionId: 'payout-user',
       });
@@ -273,12 +327,53 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         amount: 5500,
         senderBefore: 0,
         senderAfter: 0,
-        receiverBefore: 70,
-        receiverAfter: 5570,
-        balanceBefore: 70,
-        balanceAfter: 5570,
+        receiverBefore: 65,
+        receiverAfter: 5565,
+        balanceBefore: 65,
+        balanceAfter: 5565,
         drawId: 'drawUser',
         threeDBetId: 'bet-3d-user',
+        number: '027',
+        payoutMultiplier: 550,
+        createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+    {
+      const batch = writeBatch(ownerDb);
+      batch.update(doc(ownerDb, 'pointsAccounts', 'userA'), {
+        balance: 8315,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'payout-user-2',
+      });
+      batch.update(doc(ownerDb, 'threeDBets', 'bet-3d-user-2'), {
+        settled: true,
+        won: true,
+        winningNumber: '027',
+        payout: 2750,
+        payoutMultiplier: 550,
+        settledAt: serverTimestamp(),
+        settlementTransactionId: 'payout-user-2',
+      });
+      batch.set(doc(ownerDb, 'pointsTransactions', 'payout-user-2'), {
+        type: '3dPayout',
+        actorUid: OWNER_UID,
+        senderUid: '',
+        receiverUid: 'userA',
+        senderName: '3D Demo',
+        receiverName: 'Account',
+        userName: 'User A',
+        userId: 'userA',
+        agentId: 'agentA',
+        amount: 2750,
+        senderBefore: 0,
+        senderAfter: 0,
+        receiverBefore: 5565,
+        receiverAfter: 8315,
+        balanceBefore: 5565,
+        balanceAfter: 8315,
+        drawId: 'drawUser',
+        threeDBetId: 'bet-3d-user-2',
         number: '027',
         payoutMultiplier: 550,
         createdAt: serverTimestamp(),
@@ -395,7 +490,7 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
 
     const finalUserAccount = await getDoc(doc(ownerDb, 'pointsAccounts', 'userA'));
     const finalAgentAccount = await getDoc(doc(ownerDb, 'pointsAccounts', 'agentA'));
-    assert.equal(finalUserAccount.data().balance, 5570);
+    assert.equal(finalUserAccount.data().balance, 8315);
     assert.equal(finalAgentAccount.data().balance, 2945);
   } finally {
     await env.cleanup();

@@ -8,6 +8,7 @@ on:
       - main
       - chatgpt-feature-updates
       - feature/run99-chat-myanmar-result-auto-update
+      - feature/run106-3d-myanmar-chat-fixes
 
 jobs:
   build:

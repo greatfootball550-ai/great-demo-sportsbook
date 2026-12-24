@@ -21,6 +21,12 @@ test('one pick per match and six-pick Parley cap are preserved', () => {
   assert.match(dart, /slipType == 'Parley'[\s\S]{0,120}slip\.length >= 6/);
 });
 
+test('normal bet submission rejects rapid duplicate taps', () => {
+  assert.match(dart, /if \(submittingBet\)/);
+  assert.match(dart, /return await _confirmBetInternal\(/);
+  assert.match(dart, /finally \{\s*submittingBet = false;/);
+});
+
 test('Myanmar Style bet is persisted with a distinct source label', () => {
   assert.match(dart, /sourceMode:\s*'Myanmar Style'/);
   assert.match(dart, /'sourceMode': sourceMode/);

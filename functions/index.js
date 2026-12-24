@@ -74,6 +74,17 @@ exports.queueThreeDSettlement = onDocumentUpdated(
         batch.create(jobRefs[index], {
           drawId,
           betId: page.docs[index].id,
+          winningNumber,
+          exactMultiplier:
+            Number.isSafeInteger(Number(after.exactMultiplier)) &&
+            Number(after.exactMultiplier) > 0
+              ? Number(after.exactMultiplier)
+              : 550,
+          relatedMultiplier:
+            Number.isSafeInteger(Number(after.relatedMultiplier)) &&
+            Number(after.relatedMultiplier) > 0
+              ? Number(after.relatedMultiplier)
+              : 10,
           status: 'pending',
           createdAt: FieldValue.serverTimestamp(),
         });
@@ -142,13 +153,15 @@ exports.processThreeDSettlementJob = onDocumentCreated(
         throw new Error('3D settlement job references a missing bet or draw: ' + betId);
       }
 
+      const job = jobSnapshot.data() || {};
       const bet = betSnapshot.data() || {};
       const draw = drawSnapshot.data() || {};
-      const winner = draw.winningNumber;
+      const winner = job.winningNumber;
 
       if (
         draw.isOpen !== false ||
         !isThreeDigitNumber(winner) ||
+        draw.winningNumber !== winner ||
         bet.drawId !== drawId
       ) {
         throw new Error('3D draw is not ready for settlement: ' + drawId);
@@ -198,8 +211,12 @@ exports.processThreeDSettlementJob = onDocumentCreated(
         throw new Error('Invalid 3D stake for bet: ' + betId);
       }
 
-      const exactCandidate = Number(draw.exactMultiplier);
-      const relatedCandidate = Number(draw.relatedMultiplier);
+      const exactCandidate = Number(
+        job.exactMultiplier ?? draw.exactMultiplier,
+      );
+      const relatedCandidate = Number(
+        job.relatedMultiplier ?? draw.relatedMultiplier,
+      );
       const exactMultiplier =
         Number.isSafeInteger(exactCandidate) && exactCandidate > 0
           ? exactCandidate

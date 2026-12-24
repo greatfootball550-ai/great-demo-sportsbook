@@ -704,7 +704,7 @@ class AppStore extends ChangeNotifier {
     (sum, p) => sum + ((p['amount'] ?? 0) as num).toDouble(),
   );
 
-  Future<bool> confirmBet(double stake, {String? singleMatchId}) async {
+  Future<bool> confirmBet(double stake, {String? singleMatchId, String sourceMode = 'Sportsbook'}) async {
     lastBetError = null;
     final signedInUser = FirebaseAuth.instance.currentUser;
     if (signedInUser == null || isOwner || appRole == 'owner') {
@@ -801,7 +801,7 @@ class AppStore extends ChangeNotifier {
     final record = <String, dynamic>{
       'userId': signedInUser.uid,
       'userName': accountDisplayName,
-      'betType': slipType, 'type': slipType, 'stake': stake,
+      'betType': slipType, 'type': slipType, 'sourceMode': sourceMode, 'stake': stake,
       'agentIdAtPlacement': agentIdAtPlacement,
       'agentNameAtPlacement': agentNameAtPlacement,
       'selections': selections, 'status': 'pending',
@@ -846,6 +846,7 @@ class AppStore extends ChangeNotifier {
           'receiverBefore': 0, 'receiverAfter': 0,
           'balanceBefore': before, 'balanceAfter': updatedBalance,
           'betType': slipType,
+          'sourceMode': sourceMode,
           'selections': selections,
           'betRecordId': betRef.id,
           'createdAt': FieldValue.serverTimestamp(),
@@ -2117,7 +2118,11 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
           type: 'Handicap',
         );
         store.changeAmount(fixture['id'].toString(), stake);
-        final ok = await store.confirmBet(stake, singleMatchId: fixture['id'].toString());
+        final ok = await store.confirmBet(
+          stake,
+          singleMatchId: fixture['id'].toString(),
+          sourceMode: 'Myanmar Style',
+        );
         if (!ok) {
           showMessage(context, store.lastBetError ?? 'Bet သိမ်းမရပါ။');
           break;
@@ -5095,7 +5100,9 @@ class _BetHistoryPageState extends State<BetHistoryPage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(r['betType']?.toString() ?? r['type']?.toString() ?? '',
+                          Text(r['sourceMode'] == 'Myanmar Style'
+                              ? 'Myanmar Style'
+                              : (r['betType']?.toString() ?? r['type']?.toString() ?? ''),
                             style: const TextStyle(color: green,
                               fontWeight: FontWeight.bold, fontSize: 16)),
                           Text(r['status']?.toString() ?? 'pending',

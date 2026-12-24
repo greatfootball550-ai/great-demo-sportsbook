@@ -1,0 +1,403 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+} = require('@firebase/rules-unit-testing');
+const {
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  serverTimestamp,
+} = require('firebase/firestore');
+
+const root = path.resolve(__dirname, '../..');
+const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
+const OWNER_UID = 'hdUBFrU7loZ6Xm9tqven5xq11WD2';
+
+test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Owner', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-great-sportsbook',
+    firestore: { rules, host: '127.0.0.1', port: 8080 },
+  });
+
+  try {
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'agents', 'agentA'), {
+        uid: 'agentA',
+        name: 'Agent A',
+        active: true,
+        bettingEnabled: true,
+        minLimit: 5,
+        maxLimit: 50,
+      });
+      await setDoc(doc(db, 'agentCodes', '123456'), {
+        uid: 'agentA',
+        name: 'Agent A',
+        active: true,
+        bettingEnabled: true,
+        minLimit: 5,
+        maxLimit: 50,
+      });
+      await setDoc(doc(db, 'userProfiles', 'userA'), {
+        uid: 'userA',
+        role: 'user',
+        displayName: 'User A',
+        isActive: true,
+        bettingEnabled: true,
+        ownerBanned: false,
+        agentId: 'agentA',
+        agentName: 'Agent A',
+        agentCode: '123456',
+        minBetLimit: 5,
+        maxBetLimit: 50,
+      });
+      await setDoc(doc(db, 'pointsAccounts', 'userA'), {
+        uid: 'userA',
+        role: 'user',
+        agentId: 'agentA',
+        balance: 100,
+        lastTransactionId: 'seed-user',
+      });
+      await setDoc(doc(db, 'pointsAccounts', 'agentA'), {
+        uid: 'agentA',
+        role: 'agent',
+        balance: 200,
+        lastTransactionId: 'seed-agent',
+      });
+      await setDoc(doc(db, 'threeDDraws', 'drawUser'), {
+        id: 'drawUser',
+        drawDate: '2026-12-25',
+        isOpen: true,
+        winningNumber: '',
+        exactMultiplier: 550,
+        relatedMultiplier: 10,
+      });
+      await setDoc(doc(db, 'threeDDraws', 'drawAgent'), {
+        id: 'drawAgent',
+        drawDate: '2026-12-25',
+        isOpen: true,
+        winningNumber: '',
+        exactMultiplier: 550,
+        relatedMultiplier: 10,
+      });
+    });
+
+    const userDb = env.authenticatedContext('userA').firestore();
+
+    // One Firestore batch mirrors AppStore.confirmBet for Myanmar Style.
+    {
+      const batch = writeBatch(userDb);
+      batch.update(doc(userDb, 'pointsAccounts', 'userA'), {
+        balance: 80,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'tx-myanmar',
+      });
+      batch.set(doc(userDb, 'betRecords', 'bet-myanmar'), {
+        userId: 'userA',
+        userName: 'User A',
+        betType: 'Single',
+        type: 'Single',
+        sourceMode: 'Myanmar Style',
+        stake: 20,
+        agentIdAtPlacement: 'agentA',
+        agentNameAtPlacement: 'Agent A',
+        selections: [{
+          matchId: 'event-1',
+          match: 'Home vs Away',
+          team: 'Home',
+          odds: 'L-50',
+          type: 'Handicap',
+          amount: 20,
+        }],
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        pointsTransactionId: 'tx-myanmar',
+      });
+      batch.set(doc(userDb, 'pointsTransactions', 'tx-myanmar'), {
+        type: 'bet',
+        actorUid: 'userA',
+        senderUid: 'userA',
+        receiverUid: '',
+        senderName: 'User A',
+        receiverName: '',
+        userId: 'userA',
+        agentId: 'agentA',
+        amount: 20,
+        senderBefore: 100,
+        senderAfter: 80,
+        receiverBefore: 0,
+        receiverAfter: 0,
+        balanceBefore: 100,
+        balanceAfter: 80,
+        betType: 'Single',
+        sourceMode: 'Myanmar Style',
+        selections: [{
+          matchId: 'event-1',
+          match: 'Home vs Away',
+          team: 'Home',
+          odds: 'L-50',
+          type: 'Handicap',
+          amount: 20,
+        }],
+        betRecordId: 'bet-myanmar',
+        createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+
+    // One atomic batch mirrors ThreeDDemoPage.placeBet for a User.
+    {
+      const batch = writeBatch(userDb);
+      batch.update(doc(userDb, 'pointsAccounts', 'userA'), {
+        balance: 70,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'tx-3d-user',
+      });
+      batch.set(doc(userDb, 'threeDUserCounters', 'userA_drawUser_027'), {
+        uid: 'userA',
+        userId: 'userA',
+        drawId: 'drawUser',
+        number: '027',
+        agentId: 'agentA',
+        totalStake: 10,
+        lastBetId: 'bet-3d-user',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(userDb, 'threeDBets', 'bet-3d-user'), {
+        userId: 'userA',
+        userName: 'User A',
+        agentIdAtPlacement: 'agentA',
+        agentNameAtPlacement: 'Agent A',
+        drawId: 'drawUser',
+        drawDate: '2026-12-25',
+        number: '027',
+        amount: 10,
+        settled: false,
+        won: false,
+        payout: 0,
+        counterId: 'userA_drawUser_027',
+        pointsTransactionId: 'tx-3d-user',
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(userDb, 'pointsTransactions', 'tx-3d-user'), {
+        type: '3dBet',
+        actorUid: 'userA',
+        senderUid: 'userA',
+        receiverUid: '',
+        senderName: 'User A',
+        receiverName: '',
+        userId: 'userA',
+        agentId: 'agentA',
+        amount: 10,
+        senderBefore: 80,
+        senderAfter: 70,
+        receiverBefore: 0,
+        receiverAfter: 0,
+        balanceBefore: 80,
+        balanceAfter: 70,
+        drawId: 'drawUser',
+        threeDBetId: 'bet-3d-user',
+        counterId: 'userA_drawUser_027',
+        number: '027',
+        createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+
+    await assertSucceeds(getDoc(doc(userDb, 'betRecords', 'bet-myanmar')));
+    await assertSucceeds(getDoc(doc(userDb, 'threeDBets', 'bet-3d-user')));
+
+    // The assigned Agent can read the User's saved bet records.
+    const agentDb = env.authenticatedContext('agentA').firestore();
+    await assertSucceeds(getDoc(doc(agentDb, 'betRecords', 'bet-myanmar')));
+    await assertSucceeds(getDoc(doc(agentDb, 'threeDBets', 'bet-3d-user')));
+
+    // User-side payout/settlement is forbidden.
+    await assertFails(updateDoc(doc(userDb, 'threeDBets', 'bet-3d-user'), {
+      settled: true,
+      won: true,
+      winningNumber: '027',
+      payout: 5500,
+      payoutMultiplier: 550,
+      settlementTransactionId: 'self-payout',
+    }));
+    await assertFails(updateDoc(doc(userDb, 'pointsAccounts', 'userA'), {
+      balance: 5570,
+      lastTransactionId: 'self-payout',
+    }));
+
+    // Owner closes the draw and settles the winning User bet in one transaction.
+    const ownerDb = env.authenticatedContext(OWNER_UID).firestore();
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDDraws', 'drawUser'), {
+      isOpen: false,
+      winningNumber: '027',
+      permutationNumbers: [],
+      adjacentNumbers: [],
+    }));
+    {
+      const batch = writeBatch(ownerDb);
+      batch.update(doc(ownerDb, 'pointsAccounts', 'userA'), {
+        balance: 5570,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'payout-user',
+      });
+      batch.update(doc(ownerDb, 'threeDBets', 'bet-3d-user'), {
+        settled: true,
+        won: true,
+        winningNumber: '027',
+        payout: 5500,
+        payoutMultiplier: 550,
+        settledAt: serverTimestamp(),
+        settlementTransactionId: 'payout-user',
+      });
+      batch.set(doc(ownerDb, 'pointsTransactions', 'payout-user'), {
+        type: '3dPayout',
+        actorUid: OWNER_UID,
+        senderUid: '',
+        receiverUid: 'userA',
+        senderName: '3D Demo',
+        receiverName: 'Account',
+        userName: 'User A',
+        userId: 'userA',
+        agentId: 'agentA',
+        amount: 5500,
+        senderBefore: 0,
+        senderAfter: 0,
+        receiverBefore: 70,
+        receiverAfter: 5570,
+        balanceBefore: 70,
+        balanceAfter: 5570,
+        drawId: 'drawUser',
+        threeDBetId: 'bet-3d-user',
+        number: '027',
+        payoutMultiplier: 550,
+        createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+
+    // Agent can also place a 3D bet, and Owner settlement can credit Agent accounts.
+    {
+      const batch = writeBatch(agentDb);
+      batch.update(doc(agentDb, 'pointsAccounts', 'agentA'), {
+        balance: 195,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'tx-3d-agent',
+      });
+      batch.set(doc(agentDb, 'threeDUserCounters', 'agentA_drawAgent_999'), {
+        uid: 'agentA',
+        userId: 'agentA',
+        drawId: 'drawAgent',
+        number: '999',
+        agentId: 'agentA',
+        totalStake: 5,
+        lastBetId: 'bet-3d-agent',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(agentDb, 'threeDBets', 'bet-3d-agent'), {
+        userId: 'agentA',
+        userName: 'Agent A',
+        agentIdAtPlacement: 'agentA',
+        agentNameAtPlacement: 'Agent A',
+        drawId: 'drawAgent',
+        drawDate: '2026-12-25',
+        number: '999',
+        amount: 5,
+        settled: false,
+        won: false,
+        payout: 0,
+        counterId: 'agentA_drawAgent_999',
+        pointsTransactionId: 'tx-3d-agent',
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(agentDb, 'pointsTransactions', 'tx-3d-agent'), {
+        type: '3dBet',
+        actorUid: 'agentA',
+        senderUid: 'agentA',
+        receiverUid: '',
+        senderName: 'Agent A',
+        receiverName: '',
+        userId: 'agentA',
+        agentId: 'agentA',
+        amount: 5,
+        senderBefore: 200,
+        senderAfter: 195,
+        receiverBefore: 0,
+        receiverAfter: 0,
+        balanceBefore: 200,
+        balanceAfter: 195,
+        drawId: 'drawAgent',
+        threeDBetId: 'bet-3d-agent',
+        counterId: 'agentA_drawAgent_999',
+        number: '999',
+        createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDDraws', 'drawAgent'), {
+      isOpen: false,
+      winningNumber: '999',
+      permutationNumbers: [],
+      adjacentNumbers: [],
+    }));
+    {
+      const batch = writeBatch(ownerDb);
+      batch.update(doc(ownerDb, 'pointsAccounts', 'agentA'), {
+        balance: 2945,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'payout-agent',
+      });
+      batch.update(doc(ownerDb, 'threeDBets', 'bet-3d-agent'), {
+        settled: true,
+        won: true,
+        winningNumber: '999',
+        payout: 2750,
+        payoutMultiplier: 550,
+        settledAt: serverTimestamp(),
+        settlementTransactionId: 'payout-agent',
+      });
+      batch.set(doc(ownerDb, 'pointsTransactions', 'payout-agent'), {
+        type: '3dPayout',
+        actorUid: OWNER_UID,
+        senderUid: '',
+        receiverUid: 'agentA',
+        senderName: '3D Demo',
+        receiverName: 'Account',
+        userName: 'Agent A',
+        userId: 'agentA',
+        agentId: 'agentA',
+        amount: 2750,
+        senderBefore: 0,
+        senderAfter: 0,
+        receiverBefore: 195,
+        receiverAfter: 2945,
+        balanceBefore: 195,
+        balanceAfter: 2945,
+        drawId: 'drawAgent',
+        threeDBetId: 'bet-3d-agent',
+        number: '999',
+        payoutMultiplier: 550,
+        createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+
+    const finalUserAccount = await getDoc(doc(ownerDb, 'pointsAccounts', 'userA'));
+    const finalAgentAccount = await getDoc(doc(ownerDb, 'pointsAccounts', 'agentA'));
+    assert.equal(finalUserAccount.data().balance, 5570);
+    assert.equal(finalAgentAccount.data().balance, 2945);
+  } finally {
+    await env.cleanup();
+  }
+});

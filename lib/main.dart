@@ -165,6 +165,7 @@ class AppStore extends ChangeNotifier {
   final List<Map<String, dynamic>> betHistory = [];
   List<Map<String, dynamic>> announcements = [];
   List<Map<String, dynamic>> competitions = [];
+  Map<String, bool> leagueVisibility = {};
   List<Map<String, dynamic>> agents = [];
   String? lastBetError;
 
@@ -264,6 +265,27 @@ class AppStore extends ChangeNotifier {
   }
 
   bool isTopFive(String name) => rankOf(name) <= 5;
+
+  bool isLeagueEnabled(Map<String, dynamic> fixture) {
+    final key = fixture['leagueKey']?.toString() ?? '';
+    return key.isEmpty || leagueVisibility[key] != false;
+  }
+
+  Future<void> setLeagueEnabled(String key, bool enabled) async {
+    if (!isOwner || key.isEmpty) throw StateError('Owner သာ League ကို စီမံနိုင်ပါသည်။');
+    final previous = Map<String, bool>.from(leagueVisibility);
+    leagueVisibility[key] = enabled;
+    notifyListeners();
+    try {
+      await FirebaseFirestore.instance.collection('app_config').doc('main').set(
+        {'leagueVisibility': leagueVisibility}, SetOptions(merge: true),
+      );
+    } catch (e) {
+      leagueVisibility = previous;
+      notifyListeners();
+      rethrow;
+    }
+  }
 
   bool pointsAccountLoaded = false;
   String? pointsAccountListeningUid;
@@ -387,6 +409,11 @@ class AppStore extends ChangeNotifier {
               .map((e) => Map<String, dynamic>.from(e)),
         );
       }
+      if (data['leagueVisibility'] is Map) {
+        leagueVisibility = Map<String, bool>.from(
+          (data['leagueVisibility'] as Map).map((k, v) => MapEntry(k.toString(), v != false)),
+        );
+      }
 
       if (isOwner && data['agents'] is List) {
         await migrateLegacyAgents(data['agents'] as List);
@@ -407,6 +434,11 @@ class AppStore extends ChangeNotifier {
           competitions = List<Map<String, dynamic>>.from(
             (d['competitions'] as List)
                 .map((e) => Map<String, dynamic>.from(e)),
+          );
+        }
+        if (d['leagueVisibility'] is Map) {
+          leagueVisibility = Map<String, bool>.from(
+            (d['leagueVisibility'] as Map).map((k, v) => MapEntry(k.toString(), v != false)),
           );
         }
 
@@ -2163,16 +2195,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
           }
           fixtures.sort((a, b) => (a['kickoffMyanmar'] as DateTime).compareTo(b['kickoffMyanmar'] as DateTime));
           final store = AppStore.instance;
-          final selected = fixtures.where((fixture) =>
-            store.isTopFive(fixture['league'].toString()) ||
-            store.competitions.any((competition) {
-              if (competition['active'] == false) return false;
-              final configured = (competition['name'] ?? '').toString().trim().toLowerCase();
-              final actual = fixture['league'].toString().trim().toLowerCase();
-              return configured.isNotEmpty &&
-                  (configured == actual || actual.endsWith(' - $configured'));
-            })
-          ).toList();
+          final selected = fixtures.where(store.isLeagueEnabled).toList();
           final grouped = <String, List<Map<String, dynamic>>>{};
           for (final fixture in selected) {
             grouped.putIfAbsent(fixture['time'].toString(), () => []).add(fixture);
@@ -2748,8 +2771,8 @@ class _FixturePageState extends State<FixturePage> {
           animation: store,
           builder: (context, _) {
             final visible = apiMatches.where((m) {
-              return selectedLeague == 'All' ||
-                  m['league'] == selectedLeague;
+              return store.isLeagueEnabled(m) &&
+                  (selectedLeague == 'All' || m['league'] == selectedLeague);
             }).toList();
 
         final leagues = <String, List<Map<String, dynamic>>>{};
@@ -5257,6 +5280,13 @@ class _AdminPageState extends State<AdminPage> {
           ),
         ),
         const SizedBox(height: 10),
+        _adminTile(
+          'League Management',
+          Icons.sports_soccer,
+          () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => const LeagueManagementPage(),
+          )),
+        ),
         _adminTile(
           'Competition Management',
           Icons.emoji_events,

@@ -2901,6 +2901,7 @@ class _FixturePageState extends State<FixturePage> {
                   ...leagues[name]!.map((m) => MatchCard(
                     match: m,
                     onPick: onPick,
+                    legacyLayout: widget.mode == 'Single' || widget.mode == 'Parley',
                   )),
                 ],
               )),
@@ -2944,15 +2945,18 @@ class _FixturePageState extends State<FixturePage> {
 class MatchCard extends StatelessWidget {
   final Map<String, dynamic> match;
   final void Function(Map<String, String>) onPick;
+  final bool legacyLayout;
 
   const MatchCard({
     super.key,
     required this.match,
     required this.onPick,
+    this.legacyLayout = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (legacyLayout) return _buildLegacyLayout(context);
     final id = match['id'].toString();
     final home = match['home'].toString();
     final away = match['away'].toString();
@@ -3106,8 +3110,221 @@ class MatchCard extends StatelessWidget {
       ),
     ),
   );
-}
 
+  final Map<String, dynamic> match;
+
+
+
+
+  @override
+  Widget _buildLegacyLayout(BuildContext context) {
+    final store = AppStore.instance;
+    final id = match['id'].toString();
+    final home = match['home'].toString();
+    final away = match['away'].toString();
+    final giving = match['handicapTeam'].toString();
+    final handicap = match['handicap'].toString();
+    final total = match['overUnder'].toString();
+    final selected = store.pickFor(id);
+
+    void choose(String team, String odds, String type) {
+      onPick({
+        'matchId': id,
+        'match': '$home vs $away',
+        'team': team,
+        'odds': odds,
+        'type': type,
+      });
+    }
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: const BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Colors.white30, width: .7),
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  match['time'].toString(),
+                  style: const TextStyle(
+                    color: Colors.white60,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              Text(
+                match['league'].toString(),
+                style: const TextStyle(
+                  color: Colors.white60,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _legacyTeamButton(
+                  home,
+                  giving == home,
+                  selected?['team'] == home,
+                  () => choose(
+                    home,
+                    handicap,
+                    giving == home ? 'အပေါ်ကြေး' : 'အောက်ကြေး',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                handicap,
+                style: const TextStyle(
+                  color: green,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _legacyTeamButton(
+                  away,
+                  giving == away,
+                  selected?['team'] == away,
+                  () => choose(
+                    away,
+                    handicap,
+                    giving == away ? 'အပေါ်ကြေး' : 'အောက်ကြေး',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _legacyMarketButton(
+                  'Over',
+                  total,
+                  selected?['team'] == 'Over',
+                  () => choose('Over', total, 'Over'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _legacyMarketButton(
+                  'Under',
+                  total,
+                  selected?['team'] == 'Under',
+                  () => choose('Under', total, 'Under'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _legacyTeamButton(
+    String name,
+    bool giving,
+    bool active,
+    VoidCallback tap,
+  ) => InkWell(
+    onTap: tap,
+    child: Container(
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active ? green : navy,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: active ? green : Colors.white10,
+        ),
+        boxShadow: active
+            ? [
+                BoxShadow(
+                  color: green.withOpacity(.55),
+                  blurRadius: 12,
+                  spreadRadius: 1,
+                ),
+              ]
+            : [],
+      ),
+      child: Text(
+        name,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: active
+              ? navy
+              : (giving ? Colors.redAccent : pale),
+          fontWeight: FontWeight.bold,
+          fontSize: 13,
+        ),
+      ),
+    ),
+  );
+
+  Widget _legacyMarketButton(
+    String name,
+    String odds,
+    bool active,
+    VoidCallback tap,
+  ) => InkWell(
+    onTap: tap,
+    child: Container(
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active ? green : navy,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: active ? green : Colors.white12,
+        ),
+        boxShadow: active
+            ? [
+                BoxShadow(
+                  color: green.withOpacity(.55),
+                  blurRadius: 12,
+                  spreadRadius: 1,
+                ),
+              ]
+            : [],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            name,
+            style: TextStyle(
+              color: active ? navy : pale,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            odds,
+            style: TextStyle(
+              color: active ? navy : green,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+}
 // BET SLIP
 class BetSlipPage extends StatelessWidget {
   const BetSlipPage({super.key});
@@ -6297,13 +6514,31 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
                   onPressed: saving ? null : () => updateDraw(draw, {'isOpen': false}),
                   child: const Text('ထိုးကြေးပိတ်မည်'),
                 )),
-                if (!isOpen && (draw['winningNumber']?.toString() ?? '').isEmpty) ...[
-                  TextField(controller: winnerController, keyboardType: TextInputType.number,
-                    maxLength: 3, decoration: const InputDecoration(labelText: 'အနိုင်ရနံပါတ် (000–999)', counterText: '')),
-                  SizedBox(width: double.infinity, child: ElevatedButton(
-                    onPressed: saving ? null : () => publishResult(draw),
-                    child: const Text('RESULT ထုတ်ပြန်မည်'),
-                  )),
+                if ((draw['winningNumber']?.toString() ?? '').isEmpty) ...[
+                  TextField(
+                    controller: winnerController,
+                    keyboardType: TextInputType.number,
+                    maxLength: 3,
+                    decoration: const InputDecoration(
+                      labelText: '3D RESULT အနိုင်ရနံပါတ် (000–999)',
+                      hintText: 'ဥပမာ 027',
+                      counterText: '',
+                      filled: true,
+                      fillColor: navy,
+                    ),
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: saving || isOpen ? null : () => publishResult(draw),
+                      child: const Text('RESULT ထုတ်ပြန်မည်'),
+                    ),
+                  ),
+                  if (isOpen)
+                    const Text(
+                      'Result ထုတ်ပြန်ရန် အရင်ဆုံး ထိုးကြေးပိတ်ပါ။',
+                      style: TextStyle(color: Colors.orangeAccent),
+                    ),
                 ],
               ],
               const SizedBox(height: 12),

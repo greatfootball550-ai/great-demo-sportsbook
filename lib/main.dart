@@ -63,6 +63,76 @@ int timeValue(String value) {
   }
 }
 
+String _formatMyanmarKickoff(DateTime utcKickoff) {
+  final local = utcKickoff.toUtc().add(const Duration(hours: 6, minutes: 30));
+  final hour24 = local.hour;
+  final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+  final period = hour24 >= 12 ? 'PM' : 'AM';
+  return '$hour12:${local.minute.toString().padLeft(2, '0')} $period';
+}
+
+String _fixtureDateKey(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+Map<String, dynamic>? _apiFixtureToCard(
+  String documentId,
+  Map<String, dynamic> data,
+  DateTime nowMyanmar,
+) {
+  final kickoffValue = data['kickoff']?.toString() ?? '';
+  final parsedKickoff = DateTime.tryParse(kickoffValue);
+  if (parsedKickoff == null) return null;
+  final kickoffMyanmar = parsedKickoff.toUtc().add(
+    const Duration(hours: 6, minutes: 30),
+  );
+  if (!kickoffMyanmar.isAfter(nowMyanmar)) return null;
+
+  final selected = data['selectedMarkets'] is Map
+      ? Map<String, dynamic>.from(data['selectedMarkets'] as Map)
+      : <String, dynamic>{};
+  final handicapMyanmar = selected['handicapMyanmar'] is Map
+      ? Map<String, dynamic>.from(selected['handicapMyanmar'] as Map)
+      : <String, dynamic>{};
+  final totalsMyanmar = selected['totalsMyanmar'] is Map
+      ? Map<String, dynamic>.from(selected['totalsMyanmar'] as Map)
+      : <String, dynamic>{};
+
+  final handicapOdds = handicapMyanmar['myanmarOdds']?.toString() ?? '';
+  final totalsOdds = totalsMyanmar['myanmarOdds']?.toString() ?? '';
+  final handicapSide = handicapMyanmar['team']?.toString() ?? '';
+  if (handicapOdds.isEmpty || totalsOdds.isEmpty ||
+      (handicapSide != 'home' && handicapSide != 'away')) {
+    return null;
+  }
+
+  final home = data['home']?.toString() ?? '';
+  final away = data['away']?.toString() ?? '';
+  if (home.isEmpty || away.isEmpty) return null;
+
+  final leagueData = data['league'] is Map
+      ? Map<String, dynamic>.from(data['league'] as Map)
+      : <String, dynamic>{};
+  final country = leagueData['country']?.toString() ?? '';
+  final leagueName = leagueData['name']?.toString() ?? '';
+  final league = country.isEmpty
+      ? leagueName
+      : leagueName.isEmpty
+          ? country
+          : '$country - $leagueName';
+
+  return {
+    'id': data['eventId']?.toString() ?? documentId,
+    'league': league.isEmpty ? 'Football' : league,
+    'time': _formatMyanmarKickoff(parsedKickoff),
+    'home': home,
+    'away': away,
+    'handicapTeam': handicapSide == 'home' ? home : away,
+    'handicap': handicapOdds,
+    'overUnder': totalsOdds,
+    'kickoffMyanmar': kickoffMyanmar,
+  };
+}
+
 class AppStore extends ChangeNotifier {
   AppStore._();
   static final instance = AppStore._();
@@ -2108,6 +2178,7 @@ class FixturePage extends StatefulWidget {
 
 class _FixturePageState extends State<FixturePage> {
   String selectedLeague = 'All';
+  List<Map<String, dynamic>> _availableMatches = [];
 
   @override
   void initState() {
@@ -2141,7 +2212,7 @@ class _FixturePageState extends State<FixturePage> {
               title: const Text('All Leagues'),
               onTap: () => Navigator.pop(context, 'All'),
             ),
-            ...store.leagueNames.map((name) => ListTile(
+            ..._availableMatches.map((m) => m['league'].toString()).toSet().toList()..sort().map((name) => ListTile(
               title: Text(name),
               onTap: () => Navigator.pop(context, name),
             )),
@@ -2363,14 +2434,44 @@ class _FixturePageState extends State<FixturePage> {
   @override
   Widget build(BuildContext context) {
     final store = AppStore.instance;
+    final nowMyanmar = DateTime.now().toUtc().add(
+      const Duration(hours: 6, minutes: 30),
+    );
+    final minuteOfDay = nowMyanmar.hour * 60 + nowMyanmar.minute;
+    final today = DateTime(nowMyanmar.year, nowMyanmar.month, nowMyanmar.day);
+    final fixtureDay = minuteOfDay >= 12 * 60
+        ? today
+        : minuteOfDay < 6 * 60
+            ? today.subtract(const Duration(days: 1))
+            : null;
+    final fixtureStream = fixtureDay == null
+        ? null
+        : FirebaseFirestore.instance
+            .collection('odds_matches')
+            .where('fixtureDayMyanmar', isEqualTo: _fixtureDateKey(fixtureDay))
+            .snapshots();
 
-    return AnimatedBuilder(
-      animation: store,
-      builder: (context, _) {
-        final visible = store.matches.where((m) {
-          return selectedLeague == 'All' ||
-              m['league'] == selectedLeague;
-        }).toList();
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: fixtureStream,
+      builder: (context, fixtureSnapshot) {
+        final apiMatches = <Map<String, dynamic>>[];
+        if (fixtureSnapshot.hasData) {
+          for (final doc in fixtureSnapshot.data!.docs) {
+            final match = _apiFixtureToCard(doc.id, doc.data(), nowMyanmar);
+            if (match != null) apiMatches.add(match);
+          }
+        }
+        apiMatches.sort((a, b) =>
+            timeValue(a['time'].toString()).compareTo(timeValue(b['time'].toString())));
+        _availableMatches = apiMatches;
+
+        return AnimatedBuilder(
+          animation: store,
+          builder: (context, _) {
+            final visible = apiMatches.where((m) {
+              return selectedLeague == 'All' ||
+                  m['league'] == selectedLeague;
+            }).toList();
 
         final leagues = <String, List<Map<String, dynamic>>>{};
         for (final m in visible) {
@@ -2447,11 +2548,20 @@ class _FixturePageState extends State<FixturePage> {
                 ),
               ),
               const SizedBox(height: 10),
-              if (visible.isEmpty)
+              if (fixtureSnapshot.hasError)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'ပွဲစဉ်ဒေတာကို ဖတ်မရသေးပါ။ Internet သို့မဟုတ် Firestore Rules ကို စစ်ဆေးပါ။',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.orangeAccent),
+                  ),
+                )
+              else if (visible.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(30),
                   child: Text(
-                    'ဒီ League မှာ ပွဲစဉ်မရှိသေးပါ။',
+                    'ပွဲစဉ်များမရှိသေးပါ။',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white60),
                   ),
@@ -2510,9 +2620,10 @@ class _FixturePageState extends State<FixturePage> {
                   ),
                 )
               : null,
-        );
-      },
-    );
+          );
+        },
+      );
+    });
   }
 }
 

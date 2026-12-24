@@ -6871,6 +6871,9 @@ class LeagueManagementPage extends StatefulWidget {
 class _LeagueManagementPageState extends State<LeagueManagementPage> {
   @override
   Widget build(BuildContext context) {
+    if (!AppStore.instance.isOwner) {
+      return const Scaffold(body: Center(child: Text('Owner သာ အသုံးပြုနိုင်ပါသည်။')));
+    }
     final nowMyanmar = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
     final minuteOfDay = nowMyanmar.hour * 60 + nowMyanmar.minute;
     final today = DateTime(nowMyanmar.year, nowMyanmar.month, nowMyanmar.day);

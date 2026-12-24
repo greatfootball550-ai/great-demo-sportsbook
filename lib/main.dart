@@ -6774,6 +6774,136 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
 }
 
 // COMPETITION MANAGEMENT
+class LeagueManagementPage extends StatefulWidget {
+  const LeagueManagementPage({super.key});
+
+  @override
+  State<LeagueManagementPage> createState() => _LeagueManagementPageState();
+}
+
+class _LeagueManagementPageState extends State<LeagueManagementPage> {
+  @override
+  Widget build(BuildContext context) {
+    final nowMyanmar = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
+    final minuteOfDay = nowMyanmar.hour * 60 + nowMyanmar.minute;
+    final today = DateTime(nowMyanmar.year, nowMyanmar.month, nowMyanmar.day);
+    final fixtureDay = minuteOfDay >= 12 * 60
+        ? today
+        : minuteOfDay < 6 * 60 ? today.subtract(const Duration(days: 1)) : null;
+    final fixtureStream = fixtureDay == null
+        ? null
+        : FirebaseFirestore.instance
+            .collection('odds_matches')
+            .where('fixtureDayMyanmar', isEqualTo: _fixtureDateKey(fixtureDay))
+            .snapshots();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('LEAGUE MANAGEMENT')),
+      body: fixtureStream == null
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Today Fixtures ကို နေ့လယ် ၁၂ နာရီမှ နောက်နေ့ မနက် ၆ နာရီအထိ ပြသပါသည်။\nအချိန်အတွင်း ပြန်ဝင်ကြည့်ပါ။',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: pale),
+                ),
+              ),
+            )
+          : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: fixtureStream,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Text('League စာရင်း ဖတ်မရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။',
+                      textAlign: TextAlign.center, style: TextStyle(color: Colors.orangeAccent)),
+                  );
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                final byKey = <String, Map<String, dynamic>>{};
+                for (final doc in snapshot.data!.docs) {
+                  final fixture = _apiFixtureToCard(doc.id, doc.data(), nowMyanmar);
+                  if (fixture == null) continue;
+                  final key = fixture['leagueKey']?.toString() ?? '';
+                  if (key.isEmpty) continue;
+                  if (!byKey.containsKey(key)) {
+                    byKey[key] = {
+                      ...fixture,
+                      'fixtureCount': 1,
+                    };
+                  } else {
+                    byKey[key]!['fixtureCount'] =
+                        (byKey[key]!['fixtureCount'] as int) + 1;
+                  }
+                }
+
+                final leagues = byKey.values.toList()
+                  ..sort((a, b) {
+                    final topA = AppStore.instance.isTopFive(a['league'].toString());
+                    final topB = AppStore.instance.isTopFive(b['league'].toString());
+                    if (topA != topB) return topA ? -1 : 1;
+                    return AppStore.instance.rankOf(a['league'].toString())
+                        .compareTo(AppStore.instance.rankOf(b['league'].toString()));
+                  });
+
+                return AnimatedBuilder(
+                  animation: AppStore.instance,
+                  builder: (context, _) {
+                    if (leagues.isEmpty) {
+                      return const Center(
+                        child: Text('ယနေ့ ပြသမည့်ပွဲရှိသော League မရှိသေးပါ။',
+                          style: TextStyle(color: pale)),
+                      );
+                    }
+                    return ListView(
+                      padding: const EdgeInsets.all(12),
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+                          child: Text(
+                            'ယနေ့ ပွဲစဉ်ရှိသော League များသာ ပြသထားသည်။ ပိတ်ပါက User / Agent / Owner သုံးမျိုးလုံးတွင် ပွဲစဉ်များကို ဖျောက်ထားမည်ဖြစ်ပြီး မှတ်တမ်းဟောင်းများ မဖျက်ပါ။',
+                            style: TextStyle(color: Colors.white70, fontSize: 12),
+                          ),
+                        ),
+                        for (final league in leagues)
+                          Card(
+                            color: panel,
+                            child: CheckboxListTile(
+                              value: AppStore.instance.isLeagueEnabled(league),
+                              activeColor: green,
+                              checkColor: navy,
+                              title: Text(
+                                league['league'].toString(),
+                                style: const TextStyle(color: pale, fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: Text(
+                                '${league['fixtureCount']} ပွဲစဉ်',
+                                style: const TextStyle(color: Colors.white60, fontSize: 11),
+                              ),
+                              onChanged: (enabled) async {
+                                try {
+                                  await AppStore.instance.setLeagueEnabled(
+                                    league['leagueKey'].toString(), enabled ?? false,
+                                  );
+                                } catch (e) {
+                                  if (mounted) showMessage(context, 'League ပြင်ဆင်မရပါ: $e');
+                                }
+                              },
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+    );
+  }
+}
+
 class CompetitionManagementPage extends StatefulWidget {
   const CompetitionManagementPage({super.key});
 

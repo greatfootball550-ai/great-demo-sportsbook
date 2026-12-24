@@ -78,6 +78,78 @@ def choose_european_leagues(events):
 def stable_json(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
+
+def _valid_price(outcome):
+    try:
+        price = float(outcome.get("price"))
+        return price if price > 0 else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def select_closest_pair(market, first_name, second_name, opposite_lines):
+    """Choose the paired outcomes whose two decimal prices are closest to 2.00."""
+    outcomes = market.get("outcomes") or []
+    first = []
+    second = []
+    for outcome in outcomes:
+        name = str(outcome.get("name", "")).strip().lower()
+        price = _valid_price(outcome)
+        try:
+            line = float(outcome.get("line"))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if price is None:
+            continue
+        item = {"line": line, "name": name, "price": price}
+        if name == first_name:
+            first.append(item)
+        elif name == second_name:
+            second.append(item)
+
+    candidates = []
+    for a in first:
+        for b in second:
+            if opposite_lines:
+                lines_match = abs(a["line"] + b["line"]) < 0.000001
+            else:
+                lines_match = abs(a["line"] - b["line"]) < 0.000001
+            if not lines_match:
+                continue
+            deviations = (abs(a["price"] - 2.0), abs(b["price"] - 2.0))
+            candidates.append((
+                max(deviations),
+                sum(deviations),
+                a,
+                b,
+            ))
+
+    if not candidates:
+        return None
+
+    _, _, a, b = min(candidates, key=lambda item: (item[0], item[1]))
+    return {
+        "line": a["line"],
+        first_name: {"line": a["line"], "price": a["price"]},
+        second_name: {"line": b["line"], "price": b["price"]},
+        "selectionRule": "both_prices_closest_to_2.00",
+    }
+
+
+def select_markets(markets):
+    selected = {}
+    for market in markets:
+        key = str(market.get("key", "")).strip().lower()
+        if key == "handicap":
+            pair = select_closest_pair(market, "home", "away", True)
+            if pair:
+                selected["handicap"] = pair
+        elif key in ("total", "totals"):
+            pair = select_closest_pair(market, "over", "under", False)
+            if pair:
+                selected["totals"] = pair
+    return selected
+
 def main():
     api_key = os.environ.get("ODDSGRID_API_KEY")
     service_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
@@ -125,8 +197,10 @@ def main():
 
             markets = [
                 market for market in (item.get("markets") or [])
-                if market.get("key") in ("handicap", "totals")
+                if str(market.get("key", "")).strip().lower()
+                in ("handicap", "total", "totals")
             ]
+            selected_markets = select_markets(markets)
             doc_ref = db.collection("odds_matches").document(event_id)
             old_snapshot = doc_ref.get()
             old_data = old_snapshot.to_dict() if old_snapshot.exists else {}
@@ -140,6 +214,7 @@ def main():
                 "kickoff": item.get("kickoff"),
                 "status": item.get("status"),
                 "markets": markets,
+                "selectedMarkets": selected_markets,
                 "marketsAvailable": item.get("markets_available", []),
                 "sourceUpdatedAt": item.get("updated_at"),
                 "sourceGeneratedAt": generated_at,
@@ -152,6 +227,7 @@ def main():
                 history_ref = doc_ref.collection("history").document(history_id)
                 batch.set(history_ref, {
                     "markets": markets,
+                    "selectedMarkets": selected_markets,
                     "sourceUpdatedAt": item.get("updated_at"),
                     "sourceGeneratedAt": generated_at,
                     "capturedAt": firestore.SERVER_TIMESTAMP,

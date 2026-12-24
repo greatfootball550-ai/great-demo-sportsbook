@@ -21,6 +21,12 @@ test('one pick per match and six-pick Parley cap are preserved', () => {
   assert.match(dart, /slipType == 'Parley'[\s\S]{0,120}slip\.length >= 6/);
 });
 
+test('Agent bet placement and history fall back to the authoritative account role', () => {
+  assert.match(dart, /Own Agent profile lookup/);
+  assert.match(dart, /accountSnapshot\.data\(\)\?\['role'\] == 'agent'/);
+  assert.match(dart, /query = query\.where\('agentIdAtPlacement', isEqualTo: user\.uid\)/);
+});
+
 test('normal bet submission rejects rapid duplicate taps', () => {
   assert.match(dart, /if \(submittingBet\)/);
   assert.match(dart, /return await _confirmBetInternal\(/);

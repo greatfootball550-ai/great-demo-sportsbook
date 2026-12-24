@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { threeDPayoutMultiplier } = require('../index');
+const { threeDPayoutMultiplier } = require('../payout');
 
 test('exact three-digit match uses exact multiplier', () => {
   assert.equal(threeDPayoutMultiplier('027', '027', 550, 10), 550);

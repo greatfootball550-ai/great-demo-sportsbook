@@ -5700,10 +5700,11 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           'userId': user.uid,
           'drawId': drawId,
           'number': number,
+          if (!counterSnapshot.exists) 'agentId': agentIdAtPlacement,
           'totalStake': previousStake + amount,
           'lastBetId': betRef.id,
           'updatedAt': FieldValue.serverTimestamp(),
-        });
+        }, SetOptions(merge: true));
         transaction.set(betRef, {
           'userId': user.uid,
           'userName': profile['displayName']?.toString()

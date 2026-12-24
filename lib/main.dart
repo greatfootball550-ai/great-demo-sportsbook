@@ -2201,6 +2201,2212 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
           }
           fixtures.sort((a, b) => (a['kickoffMyanmar'] as DateTime).compareTo(b['kickoffMyanmar'] as DateTime));
           final store = AppStore.instance;
+          return AnimatedBuilder(
+            animation: store,
+            builder: (context, _) {
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+const navy = Color(0xFF07152F);
+const panel = Color(0xFF10264D);
+const appRole = String.fromEnvironment('APP_ROLE', defaultValue: 'user');
+const appAccent = appRole == 'owner' ? Color(0xFFDC2626) : appRole == 'agent' ? Color(0xFF2563EB) : Color(0xFF08C66A);
+const green = appAccent;
+const pale = Color(0xFFEAF0FA);
+const adminUid = 'hdUBFrU7loZ6Xm9tqven5xq11WD2';
+const phoneDomain = '@greatsportsbook.app';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  } catch (e) {
+    debugPrint('Firebase initialization: $e');
+  }
+  await AppStore.instance.load();
+  runApp(const GreatApp());
+}
+
+String phoneToEmail(String phone) {
+  final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  return '$digits$phoneDomain';
+}
+
+String normalizePhone(String phone) =>
+    phone.replaceAll(RegExp(r'[^0-9]'), '');
+
+int threeDPayoutMultiplier(String bet, String winner, {int exactMultiplier = 550, int relatedMultiplier = 10}) {
+  if (!RegExp(r'^\d{3}$').hasMatch(bet) ||
+      !RegExp(r'^\d{3}$').hasMatch(winner)) return 0;
+  if (bet == winner) return exactMultiplier;
+  final betDigits = bet.split('')..sort();
+  final winnerDigits = winner.split('')..sort();
+  if (betDigits.join() == winnerDigits.join()) return relatedMultiplier;
+  if (bet.substring(0, 2) == winner.substring(0, 2) &&
+      (int.parse(bet[2]) - int.parse(winner[2])).abs() == 1) return relatedMultiplier;
+  return 0;
+}
+
+int timeValue(String value) {
+  try {
+    final parts = value.trim().split(' ');
+    final hm = parts[0].split(':');
+    var hour = int.parse(hm[0]);
+    final minute = int.parse(hm[1]);
+    final period = parts.length > 1 ? parts[1].toUpperCase() : '';
+    if (period == 'PM' && hour != 12) hour += 12;
+    if (period == 'AM' && hour == 12) hour = 0;
+    return hour * 60 + minute;
+  } catch (_) {
+    return 99999;
+  }
+}
+
+String _formatMyanmarKickoff(DateTime utcKickoff) {
+  final local = utcKickoff.toUtc().add(const Duration(hours: 6, minutes: 30));
+  final hour24 = local.hour;
+  final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+  final period = hour24 >= 12 ? 'PM' : 'AM';
+  return '$hour12:${local.minute.toString().padLeft(2, '0')} $period';
+}
+
+String _fixtureDateKey(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+String _myanmarTodayKey() {
+  final now = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
+  return _fixtureDateKey(now);
+}
+
+String _displayDrawDate(dynamic value) {
+  final raw = value?.toString().trim() ?? '';
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) return raw.isEmpty ? 'မရှိသေးပါ' : raw;
+  return '${parsed.day.toString().padLeft(2, '0')}-${parsed.month.toString().padLeft(2, '0')}-${parsed.year}';
+}
+
+Map<String, dynamic>? _apiFixtureToCard(
+  String documentId,
+  Map<String, dynamic> data,
+  DateTime nowMyanmar,
+) {
+  final kickoffValue = data['kickoff']?.toString() ?? '';
+  final parsedKickoff = DateTime.tryParse(kickoffValue);
+  if (parsedKickoff == null) return null;
+  final kickoffMyanmar = parsedKickoff.toUtc().add(
+    const Duration(hours: 6, minutes: 30),
+  );
+  if (!kickoffMyanmar.isAfter(nowMyanmar)) return null;
+
+  final selected = data['selectedMarkets'] is Map
+      ? Map<String, dynamic>.from(data['selectedMarkets'] as Map)
+      : <String, dynamic>{};
+  final handicapMyanmar = selected['handicapMyanmar'] is Map
+      ? Map<String, dynamic>.from(selected['handicapMyanmar'] as Map)
+      : <String, dynamic>{};
+  final totalsMyanmar = selected['totalsMyanmar'] is Map
+      ? Map<String, dynamic>.from(selected['totalsMyanmar'] as Map)
+      : <String, dynamic>{};
+
+  final handicapOdds = handicapMyanmar['myanmarOdds']?.toString() ?? '';
+  final totalsOdds = totalsMyanmar['myanmarOdds']?.toString() ?? '';
+  final handicapSide = handicapMyanmar['team']?.toString() ?? '';
+  if (handicapOdds.isEmpty || totalsOdds.isEmpty ||
+      (handicapSide != 'home' && handicapSide != 'away')) {
+    return null;
+  }
+
+  final home = data['home']?.toString() ?? '';
+  final away = data['away']?.toString() ?? '';
+  if (home.isEmpty || away.isEmpty) return null;
+
+  final leagueData = data['league'] is Map
+      ? Map<String, dynamic>.from(data['league'] as Map)
+      : <String, dynamic>{};
+  final country = (leagueData['country'] ?? data['country'] ?? '').toString();
+  final leagueName = (leagueData['name'] ?? data['leagueName'] ?? '').toString();
+  final league = country.isEmpty
+      ? leagueName
+      : leagueName.isEmpty
+          ? country
+          : '$country - $leagueName';
+  final sourceLeagueId = leagueData['id']?.toString() ?? data['leagueId']?.toString() ?? '';
+  final leagueKey = sourceLeagueId.isNotEmpty
+      ? 'id:$sourceLeagueId'
+      : 'name:${country.trim().toLowerCase()}::${leagueName.trim().toLowerCase()}';
+
+  return {
+    'id': data['eventId']?.toString() ?? documentId,
+    'leagueKey': leagueKey,
+    'leagueCountry': country,
+    'leagueName': leagueName,
+    'league': league.isEmpty ? 'Football' : league,
+    'time': _formatMyanmarKickoff(parsedKickoff),
+    'home': home,
+    'away': away,
+    'handicapTeam': handicapSide == 'home' ? home : away,
+    'handicap': handicapOdds,
+    'overUnder': totalsOdds,
+    'kickoffMyanmar': kickoffMyanmar,
+  };
+}
+
+class AppStore extends ChangeNotifier {
+  AppStore._();
+  static final instance = AppStore._();
+
+  double balance = 1000;
+  bool english = false;
+  String slipType = 'Single';
+  bool sortByTime = false;
+
+  final List<Map<String, dynamic>> slip = [];
+  final List<Map<String, dynamic>> betHistory = [];
+  List<Map<String, dynamic>> announcements = [];
+  List<Map<String, dynamic>> competitions = [];
+  Map<String, bool> leagueVisibility = {};
+  List<Map<String, dynamic>> agents = [];
+  String? lastBetError;
+
+  Map<String, dynamic>? get currentAgent {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return null;
+    for (final agent in agents) {
+      if (agent['uid']?.toString() == uid) return agent;
+    }
+    return null;
+  }
+
+  final List<Map<String, dynamic>> matches = [
+    {
+      'id': 'm1',
+      'league': 'England - Premier League',
+      'time': '7:30 PM',
+      'home': 'Chelsea',
+      'away': 'Aston Villa',
+      'handicapTeam': 'Aston Villa',
+      'handicap': 'L-80',
+      'overUnder': '2-100'
+    },
+    {
+      'id': 'm2',
+      'league': 'Spain - La Liga',
+      'time': '8:00 PM',
+      'home': 'Real Madrid',
+      'away': 'Barcelona',
+      'handicapTeam': 'Real Madrid',
+      'handicap': '1+80',
+      'overUnder': '3+50'
+    },
+    {
+      'id': 'm3',
+      'league': 'Italy - Serie A',
+      'time': '9:00 PM',
+      'home': 'Inter Milan',
+      'away': 'AC Milan',
+      'handicapTeam': 'Inter Milan',
+      'handicap': 'L-50',
+      'overUnder': '2-50'
+    },
+    {
+      'id': 'm4',
+      'league': 'Germany - Bundesliga',
+      'time': '10:00 PM',
+      'home': 'Bayern Munich',
+      'away': 'Dortmund',
+      'handicapTeam': 'Bayern Munich',
+      'handicap': '1-80',
+      'overUnder': '3-50'
+    },
+    {
+      'id': 'm5',
+      'league': 'France - Ligue 1',
+      'time': '10:30 PM',
+      'home': 'PSG',
+      'away': 'Marseille',
+      'handicapTeam': 'PSG',
+      'handicap': '1+50',
+      'overUnder': '3+80'
+    },
+  ];
+
+  bool get isOwner =>
+      FirebaseAuth.instance.currentUser?.uid == adminUid;
+
+  List<String> get leagueNames {
+    final names = <String>{};
+    for (final m in matches) {
+      names.add(m['league'].toString());
+    }
+    for (final c in competitions) {
+      if (c['active'] != false) {
+        names.add(c['name'].toString());
+      }
+    }
+    return names.toList();
+  }
+
+  int rankOf(String name) {
+    for (final c in competitions) {
+      final configuredName = (c['name'] ?? '').toString().trim();
+      final configuredCountry = (c['country'] ?? '').toString().trim();
+      final fullName = configuredCountry.isEmpty
+          ? configuredName
+          : '$configuredCountry - $configuredName';
+      if (name == configuredName || name == fullName) {
+        final rank = (c['rank'] as num?)?.toInt() ?? 999;
+        return c['topFive'] == true && rank > 5 ? 5 : rank;
+      }
+    }
+    final defaults = [
+      'England - Premier League',
+      'Spain - La Liga',
+      'Italy - Serie A',
+      'Germany - Bundesliga',
+      'France - Ligue 1',
+    ];
+    final index = defaults.indexOf(name);
+    return index < 0 ? 999 : index + 1;
+  }
+
+  bool isTopFive(String name) => rankOf(name) <= 5;
+
+  bool isLeagueEnabled(Map<String, dynamic> fixture) {
+    final key = fixture['leagueKey']?.toString() ?? '';
+    return key.isEmpty || leagueVisibility[key] != false;
+  }
+
+  Future<void> setLeagueEnabled(String key, bool enabled) async {
+    if (!isOwner || key.isEmpty) throw StateError('Owner သာ League ကို စီမံနိုင်ပါသည်။');
+    final previous = Map<String, bool>.from(leagueVisibility);
+    leagueVisibility[key] = enabled;
+    notifyListeners();
+    try {
+      await FirebaseFirestore.instance.collection('app_config').doc('main').set(
+        {'leagueVisibility': leagueVisibility}, SetOptions(merge: true),
+      );
+    } catch (e) {
+      leagueVisibility = previous;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  bool pointsAccountLoaded = false;
+  String? pointsAccountListeningUid;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+      pointsAccountSubscription;
+  String? agentsListeningUid;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      agentsCollectionSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+      ownAgentSubscription;
+  String? pointsAccountError;
+
+  Future<void> loadPointsAccount() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      if (pointsAccountListeningUid != user.uid) {
+        await pointsAccountSubscription?.cancel();
+        pointsAccountSubscription = null;
+        pointsAccountListeningUid = user.uid;
+        pointsAccountLoaded = false;
+        balance = 0;
+        pointsAccountError = null;
+        notifyListeners();
+      }
+
+      if (isOwner) {
+        await pointsAccountSubscription?.cancel();
+        pointsAccountSubscription = null;
+        balance = 0;
+        pointsAccountLoaded = true;
+        pointsAccountError = null;
+        notifyListeners();
+        return;
+      }
+
+      final accountRef = FirebaseFirestore.instance
+          .collection('pointsAccounts').doc(user.uid);
+      final snapshot = await accountRef.get();
+      if (FirebaseAuth.instance.currentUser?.uid != user.uid ||
+          pointsAccountListeningUid != user.uid) return;
+
+      balance = snapshot.exists
+          ? ((snapshot.data()?['balance'] as num?)?.toDouble() ?? 0)
+          : 0;
+      pointsAccountLoaded = true;
+      pointsAccountError = snapshot.exists
+          ? null
+          : 'Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပြီးမှ အသုံးပြုနိုင်ပါသည်။';
+
+      if (pointsAccountSubscription == null) {
+        pointsAccountSubscription = accountRef.snapshots().listen((liveSnapshot) {
+          if (FirebaseAuth.instance.currentUser?.uid != user.uid ||
+              pointsAccountListeningUid != user.uid) return;
+          balance = liveSnapshot.exists
+              ? ((liveSnapshot.data()?['balance'] as num?)?.toDouble() ?? 0)
+              : 0;
+          pointsAccountError = liveSnapshot.exists
+              ? null
+              : 'Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပြီးမှ အသုံးပြုနိုင်ပါသည်။';
+          pointsAccountLoaded = true;
+          notifyListeners();
+        }, onError: (Object error) {
+          if (FirebaseAuth.instance.currentUser?.uid != user.uid ||
+              pointsAccountListeningUid != user.uid) return;
+          pointsAccountError = 'Demo Points လက်ကျန် Update မရပါ။';
+          debugPrint('Points account listener: $error');
+          notifyListeners();
+        });
+      }
+      notifyListeners();
+    } catch (e) {
+      if (FirebaseAuth.instance.currentUser?.uid == user.uid) {
+        pointsAccountLoaded = false;
+        pointsAccountError = 'Demo Points လက်ကျန် ဖတ်မရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။';
+        debugPrint('Points account load: $e');
+        notifyListeners();
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    balance = 0;
+    pointsAccountLoaded = false;
+    english = p.getBool('english') ?? false;
+
+    final saved = p.getString('betHistory');
+    if (saved != null) {
+      try {
+        final data = jsonDecode(saved);
+        if (data is List) {
+          betHistory.addAll(
+            data.map((e) => Map<String, dynamic>.from(e)),
+          );
+        }
+      } catch (e) {
+        debugPrint('History load: $e');
+      }
+    }
+
+    try {
+      final ref = FirebaseFirestore.instance
+          .collection('app_config')
+          .doc('main');
+
+      final snapshot = await ref.get();
+      final data = snapshot.data() ?? {};
+
+      if (data['announcements'] is List) {
+        announcements = List<Map<String, dynamic>>.from(
+          (data['announcements'] as List)
+              .map((e) => Map<String, dynamic>.from(e)),
+        );
+      }
+
+      if (data['competitions'] is List) {
+        competitions = List<Map<String, dynamic>>.from(
+          (data['competitions'] as List)
+              .map((e) => Map<String, dynamic>.from(e)),
+        );
+      }
+      if (data['leagueVisibility'] is Map) {
+        leagueVisibility = Map<String, bool>.from(
+          (data['leagueVisibility'] as Map).map((k, v) => MapEntry(k.toString(), v != false)),
+        );
+      }
+
+      if (isOwner && data['agents'] is List) {
+        await migrateLegacyAgents(data['agents'] as List);
+      }
+      await loadPrivateAgents();
+      ref.snapshots().listen((s) {
+        if (!s.exists) return;
+        final d = s.data() ?? {};
+
+        if (d['announcements'] is List) {
+          announcements = List<Map<String, dynamic>>.from(
+            (d['announcements'] as List)
+                .map((e) => Map<String, dynamic>.from(e)),
+          );
+        }
+
+        if (d['competitions'] is List) {
+          competitions = List<Map<String, dynamic>>.from(
+            (d['competitions'] as List)
+                .map((e) => Map<String, dynamic>.from(e)),
+          );
+        }
+        if (d['leagueVisibility'] is Map) {
+          leagueVisibility = Map<String, bool>.from(
+            (d['leagueVisibility'] as Map).map((k, v) => MapEntry(k.toString(), v != false)),
+          );
+        }
+
+        notifyListeners();
+      });
+    } catch (e) {
+      debugPrint('Firestore load: $e');
+    }
+
+    notifyListeners();
+  }
+
+  Future<void> save() async {
+    final p = await SharedPreferences.getInstance();
+    // Demo Points are Firestore-authoritative; only preferences/history stay local.
+    await p.setBool('english', english);
+    await p.setString('betHistory', jsonEncode(betHistory));
+  }
+
+  Future<void> saveCompetitions() async {
+    await FirebaseFirestore.instance
+        .collection('app_config')
+        .doc('main')
+        .set({'competitions': competitions}, SetOptions(merge: true));
+    notifyListeners();
+  }
+
+  Future<void> migrateLegacyAgents(List legacyAgents) async {
+    final db = FirebaseFirestore.instance;
+    final batch = db.batch();
+    final usedCodes = <String>{};
+
+    for (final item in legacyAgents) {
+      if (item is! Map) continue;
+      final agent = Map<String, dynamic>.from(item);
+      final uid = agent['uid']?.toString() ?? '';
+      if (uid.isEmpty) continue;
+
+      var code = agent['agentCode']?.toString() ?? '';
+      if (code.length != 6 || int.tryParse(code) == null || usedCodes.contains(code)) {
+        do {
+          code = (100000 + Random.secure().nextInt(900000)).toString();
+        } while (usedCodes.contains(code));
+      }
+      usedCodes.add(code);
+      agent['agentCode'] = code;
+
+      batch.set(db.collection('agents').doc(uid), agent);
+      batch.set(db.collection('agentCodes').doc(code), {
+        'uid': uid,
+        'name': agent['name']?.toString() ?? '',
+        'phone': agent['phone']?.toString() ?? '',
+        'minLimit': agent['minLimit'] ?? 0,
+        'maxLimit': agent['maxLimit'] ?? 0,
+        'active': agent['active'] != false,
+        'bettingEnabled': agent['bettingEnabled'] != false,
+      });
+    }
+
+    batch.set(
+      db.collection('app_config').doc('main'),
+      {'agents': FieldValue.delete()},
+      SetOptions(merge: true),
+    );
+    await batch.commit();
+  }
+
+  Future<void> loadPrivateAgents() async {
+    final db = FirebaseFirestore.instance;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final owner = isOwner;
+
+    if (agentsListeningUid != user.uid) {
+      await agentsCollectionSubscription?.cancel();
+      await ownAgentSubscription?.cancel();
+      agentsCollectionSubscription = null;
+      ownAgentSubscription = null;
+      agentsListeningUid = user.uid;
+      agents = [];
+      notifyListeners();
+    }
+
+    bool isCurrentLoad() =>
+        FirebaseAuth.instance.currentUser?.uid == user.uid &&
+        agentsListeningUid == user.uid;
+
+    try {
+      QuerySnapshot<Map<String, dynamic>>? result;
+      if (owner) {
+        final configSnapshot =
+            await db.collection('app_config').doc('main').get();
+        if (!isCurrentLoad()) return;
+        final legacyAgents = configSnapshot.data()?['agents'];
+        if (legacyAgents is List && legacyAgents.isNotEmpty) {
+          await migrateLegacyAgents(legacyAgents);
+          if (!isCurrentLoad()) return;
+        }
+        result = await db.collection('agents').get();
+      } else {
+        final own = await db.collection('agents').doc(user.uid).get();
+        if (!isCurrentLoad()) return;
+        agents = own.exists ? [own.data()!] : [];
+        notifyListeners();
+      }
+
+      if (!isCurrentLoad()) return;
+      if (result != null) {
+        agents = result.docs.map((doc) => doc.data()).toList();
+        agents.sort((a, b) =>
+            (a['name'] ?? '').toString().compareTo((b['name'] ?? '').toString()));
+
+        // Upgrade existing lookup documents with current Owner-set limit ceilings.
+        final codeBatch = db.batch();
+        var codeUpdates = 0;
+        for (final agent in agents) {
+          final code = agent['agentCode']?.toString() ?? '';
+          final uid = agent['uid']?.toString() ?? '';
+          if (code.length != 6 || uid.isEmpty) continue;
+          codeBatch.set(db.collection('agentCodes').doc(code), {
+            'uid': uid,
+            'name': agent['name']?.toString() ?? '',
+            'minLimit': agent['minLimit'] ?? 0,
+            'maxLimit': agent['maxLimit'] ?? 0,
+            'active': agent['active'] != false,
+            'bettingEnabled': agent['bettingEnabled'] != false,
+          });
+          codeUpdates++;
+        }
+        if (codeUpdates > 0) await codeBatch.commit();
+        if (!isCurrentLoad()) return;
+        notifyListeners();
+      }
+
+      if (!isCurrentLoad()) return;
+      if (owner) {
+        if (agentsCollectionSubscription == null) {
+          agentsCollectionSubscription =
+              db.collection('agents').snapshots().listen((snapshot) {
+            if (!isCurrentLoad() || !isOwner) return;
+            agents = snapshot.docs.map((doc) => doc.data()).toList();
+            agents.sort((a, b) =>
+                (a['name'] ?? '').toString().compareTo((b['name'] ?? '').toString()));
+            notifyListeners();
+          });
+        }
+      } else if (ownAgentSubscription == null) {
+        ownAgentSubscription =
+            db.collection('agents').doc(user.uid).snapshots().listen((snapshot) {
+          if (!isCurrentLoad() || isOwner) return;
+          agents = snapshot.exists ? [snapshot.data()!] : [];
+          notifyListeners();
+        });
+      }
+    } catch (e) {
+      if (isCurrentLoad()) {
+        debugPrint('Private Agent load: $e');
+      }
+    }
+  }
+
+  Future<void> saveAgents() async {
+    final db = FirebaseFirestore.instance;
+    final batch = db.batch();
+
+    for (final agent in agents) {
+      final uid = agent['uid']?.toString() ?? '';
+      final code = agent['agentCode']?.toString() ?? '';
+      if (uid.isEmpty || code.length != 6) {
+        throw StateError('Agent UID သို့မဟုတ် Agent Code မမှန်ပါ။');
+      }
+
+      batch.set(db.collection('agents').doc(uid), agent);
+      batch.set(db.collection('agentCodes').doc(code), {
+        'uid': uid,
+        'name': agent['name']?.toString() ?? '',
+        'phone': agent['phone']?.toString() ?? '',
+        'minLimit': agent['minLimit'] ?? 0,
+        'maxLimit': agent['maxLimit'] ?? 0,
+        'active': agent['active'] != false,
+        'bettingEnabled': agent['bettingEnabled'] != false,
+      });
+    }
+
+    batch.set(
+      db.collection('app_config').doc('main'),
+      {'agents': FieldValue.delete()},
+      SetOptions(merge: true),
+    );
+    await batch.commit();
+    notifyListeners();
+  }
+
+  Map<String, dynamic>? pickFor(String id) {
+    for (final p in slip) {
+      if (p['matchId'] == id) return p;
+    }
+    return null;
+  }
+
+  void addPick({
+    required String matchId,
+    required String match,
+    required String team,
+    required String odds,
+    required String type,
+  }) {
+    final existing = pickFor(matchId);
+
+    if (existing != null &&
+        existing['team'] == team &&
+        existing['odds'] == odds &&
+        existing['type'] == type) {
+      slip.removeWhere((p) => p['matchId'] == matchId);
+    } else {
+      if (slipType == 'Parley' &&
+          existing == null &&
+          slip.length >= 6) return;
+
+      slip.removeWhere((p) => p['matchId'] == matchId);
+      slip.add({
+        'matchId': matchId,
+        'match': match,
+        'team': team,
+        'odds': odds,
+        'type': type,
+        'amount': 0.0,
+      });
+    }
+    notifyListeners();
+  }
+
+  void removePick(String id) {
+    slip.removeWhere((p) => p['matchId'] == id);
+    notifyListeners();
+  }
+
+  void clearSlip() {
+    slip.clear();
+    notifyListeners();
+  }
+
+  void setSlipType(String type) {
+    slipType = type;
+    notifyListeners();
+  }
+
+  void changeAmount(String id, double amount) {
+    final p = pickFor(id);
+    if (p == null) return;
+    p['amount'] = amount;
+    notifyListeners();
+  }
+
+  double get totalAmount => slip.fold<double>(
+    0,
+    (sum, p) => sum + ((p['amount'] ?? 0) as num).toDouble(),
+  );
+
+  Future<bool> confirmBet(double stake, {String? singleMatchId}) async {
+    lastBetError = null;
+    final signedInUser = FirebaseAuth.instance.currentUser;
+    if (signedInUser == null || isOwner || appRole == 'owner') {
+      lastBetError = 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။';
+      return false;
+    }
+    if (!pointsAccountLoaded) {
+      try {
+        await loadPointsAccount();
+      } catch (_) {
+        lastBetError = pointsAccountError ?? 'Demo Points လက်ကျန် ဖတ်မရပါ။';
+        return false;
+      }
+    }
+    final betPicks = slipType == 'Single' && singleMatchId != null
+        ? slip.where((p) => p['matchId'] == singleMatchId).toList()
+        : slip;
+    if (slip.isEmpty || betPicks.isEmpty ||
+        (slipType == 'Single' && singleMatchId == null) ||
+        stake <= 0 || stake > balance) {
+      lastBetError = 'Bet ပမာဏ သို့မဟုတ် ရွေးချယ်ထားသောပွဲကို စစ်ဆေးပါ။';
+      return false;
+    }
+
+    Map<String, dynamic>? agent = currentAgent;
+    if (agent != null) {
+      final freshAgent = await FirebaseFirestore.instance.collection('agents').doc(signedInUser.uid).get();
+      final agentData = freshAgent.data();
+      if (!freshAgent.exists || agentData == null || agentData['active'] != true) {
+        lastBetError = 'Agent အကောင့်သည် Active မဖြစ်ပါ။';
+        return false;
+      }
+      agent = agentData;
+      if (agentData['bettingEnabled'] == false) { lastBetError = 'Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။'; return false; }
+      final minLimit = (agentData['minLimit'] as num?)?.toDouble() ?? 0;
+      final maxLimit = (agentData['maxLimit'] as num?)?.toDouble() ?? 0;
+      if (stake < minLimit || stake > maxLimit) {
+        lastBetError = 'Agent Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
+        return false;
+      }
+    }
+
+    String agentIdAtPlacement = '';
+    String agentNameAtPlacement = '';
+    String accountDisplayName = 'Account';
+    try {
+      final profileSnapshot = await FirebaseFirestore.instance
+          .collection('userProfiles').doc(signedInUser.uid).get();
+      final profile = profileSnapshot.data();
+      accountDisplayName = profile?['displayName']?.toString()
+          ?? agent?['name']?.toString() ?? 'Account';
+      if (agent == null && (profile == null || profile['role'] != 'user' || profile['isActive'] == false || profile['ownerBanned'] == true || profile['bettingEnabled'] == false)) {
+        lastBetError = 'User အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။'; return false;
+      }
+      final assignedAgentId = profile?['agentId']?.toString() ?? '';
+      if (assignedAgentId.isNotEmpty) {
+        final code = profile?['agentCode']?.toString() ?? '';
+        final codeSnapshot = code.isEmpty ? null : await FirebaseFirestore.instance
+            .collection('agentCodes').doc(code).get();
+        final linked = codeSnapshot?.data();
+        if (codeSnapshot == null || !codeSnapshot.exists ||
+            linked?['uid'] != assignedAgentId || linked?['active'] != true || linked?['bettingEnabled'] == false) {
+          lastBetError = 'ချိတ်ဆက်ထားသော Agent သည် Active မဖြစ်တော့ပါ။';
+          return false;
+        }
+        final minLimit = (profile?['minBetLimit'] as num?)?.toDouble() ?? 0;
+        final maxLimit = (profile?['maxBetLimit'] as num?)?.toDouble() ?? 0;
+        final agentMin = (linked?['minLimit'] as num?)?.toDouble() ?? 0;
+        final agentMax = (linked?['maxLimit'] as num?)?.toDouble() ?? 0;
+        if (maxLimit <= 0 || stake < minLimit || stake > maxLimit ||
+            stake < agentMin || stake > agentMax) {
+          lastBetError = maxLimit <= 0
+              ? 'Agent မှ User Bet Limit မသတ်မှတ်ရသေးပါ။'
+              : 'User Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
+          return false;
+        }
+        agentIdAtPlacement = assignedAgentId;
+        agentNameAtPlacement = profile?['agentName']?.toString() ?? '';
+      } else if (agent != null) {
+        agentIdAtPlacement = signedInUser.uid;
+        agentNameAtPlacement = agent['name']?.toString() ?? '';
+      }
+    } catch (e) {
+      debugPrint('Bet Agent attribution read: $e');
+      lastBetError = 'User / Agent Limit စစ်ဆေးမရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။';
+      return false;
+    }
+
+    final selections = betPicks.map((p) => <String, dynamic>{
+      'matchId': p['matchId'], 'match': p['match'], 'team': p['team'],
+      'odds': p['odds'], 'type': p['type'],
+      'amount': slipType == 'Single' ? p['amount'] : stake,
+    }).toList();
+    final record = <String, dynamic>{
+      'userId': signedInUser.uid,
+      'userName': accountDisplayName,
+      'betType': slipType, 'type': slipType, 'stake': stake,
+      'agentIdAtPlacement': agentIdAtPlacement,
+      'agentNameAtPlacement': agentNameAtPlacement,
+      'selections': selections, 'status': 'pending',
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+
+    try {
+      final db = FirebaseFirestore.instance;
+      final accountRef = db.collection('pointsAccounts').doc(signedInUser.uid);
+      final betRef = db.collection('betRecords').doc();
+      final txRef = db.collection('pointsTransactions').doc();
+      var updatedBalance = 0.0;
+      await db.runTransaction((transaction) async {
+        final accountSnapshot = await transaction.get(accountRef);
+        if (!accountSnapshot.exists) {
+          throw StateError('Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပါ။');
+        }
+        final account = accountSnapshot.data()!;
+        final before = (account['balance'] as num?)?.toDouble() ?? 0;
+        if (before < stake) throw StateError('Demo Points မလုံလောက်ပါ။');
+        if (account['role'] != 'user' && account['role'] != 'agent') {
+          throw StateError('Demo Points Account အမျိုးအစား မမှန်ပါ။');
+        }
+        updatedBalance = before - stake;
+        transaction.update(accountRef, {
+          'balance': updatedBalance,
+          'updatedAt': FieldValue.serverTimestamp(),
+          'lastTransactionId': txRef.id,
+        });
+        transaction.set(betRef, {
+          ...record,
+          'createdAt': FieldValue.serverTimestamp(),
+          'pointsTransactionId': txRef.id,
+        });
+        transaction.set(txRef, {
+          'type': 'bet', 'actorUid': signedInUser.uid,
+          'senderUid': signedInUser.uid, 'receiverUid': '',
+          'senderName': accountDisplayName,
+          'receiverName': '', 'userId': signedInUser.uid,
+          'agentId': agentIdAtPlacement, 'amount': stake,
+          'senderBefore': before, 'senderAfter': updatedBalance,
+          'receiverBefore': 0, 'receiverAfter': 0,
+          'balanceBefore': before, 'balanceAfter': updatedBalance,
+          'betType': slipType,
+          'selections': selections,
+          'betRecordId': betRef.id,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      });
+
+      balance = updatedBalance;
+      pointsAccountLoaded = true;
+      betHistory.insert(0, record);
+      try {
+        await save();
+      } catch (e) {
+        debugPrint('Local bet history cache save: $e');
+      }
+      slip.clear();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      lastBetError = e is StateError
+          ? e.message
+          : 'Bet သိမ်းမရပါ။ Internet / Firestore Rules ကို စစ်ဆေးပါ။';
+      debugPrint('Firestore bet transaction: $e');
+      return false;
+    }
+  }
+
+
+  void toggleLanguage() {
+    english = !english;
+    save();
+    notifyListeners();
+  }
+}
+
+// APP
+class GreatApp extends StatelessWidget {
+  const GreatApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: appRole == 'owner' ? 'Great Owner' : appRole == 'agent' ? 'Great Agent' : 'Great User',
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: navy,
+        primaryColor: green,
+        colorScheme: const ColorScheme.dark(
+          primary: green,
+          secondary: green,
+          surface: panel,
+        ),
+        useMaterial3: true,
+      ),
+      home: const AuthGate(),
+    );
+  }
+}
+
+// LOGIN GATE
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  String? _checkingUid;
+  Future<bool>? _roleCheck;
+
+  Future<bool> _checkRole(User user) {
+    if (_checkingUid != user.uid || _roleCheck == null) {
+      _checkingUid = user.uid;
+      _roleCheck = _accountMatchesAppRole(user).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw TimeoutException(
+          'အကောင့်အခန်းကဏ္ဍ စစ်ဆေးချိန်ကြာမြင့်နေပါသည်။ Internet နှင့် Firestore ချိတ်ဆက်မှုကို စစ်ဆေးပါ။',
+        ),
+      );
+    }
+    return _roleCheck!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator(color: green)),
+          );
+        }
+
+        final user = snapshot.data;
+        if (user == null) {
+          _checkingUid = null;
+          _roleCheck = null;
+          return const UserLoginPage();
+        }
+
+        return FutureBuilder<bool>(
+          future: _checkRole(user),
+          builder: (context, roleSnapshot) {
+            if (roleSnapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator(color: green)),
+              );
+            }
+            if (roleSnapshot.hasError) {
+              final error = roleSnapshot.error;
+              var message = 'အကောင့်အချက်အလက် စစ်ဆေးမရပါ။';
+              if (error is FirebaseException) {
+                if (error.code == 'permission-denied') {
+                  message = 'Firestore ခွင့်ပြုချက် မရှိပါ။ Firebase Console မှ Firestore Rules ကို Publish လုပ်ထားခြင်း ရှိ၊ မရှိ စစ်ဆေးပါ။';
+                } else if (error.code == 'unavailable' ||
+                    error.code == 'deadline-exceeded') {
+                  message = 'Firebase ချိတ်ဆက်မှု မရပါ။ Internet ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။';
+                } else {
+                  message = 'Firebase အမှား (' + error.code + '): ' + (error.message ?? '');
+                }
+              } else if (error is TimeoutException) {
+                message = error.message ?? message;
+              }
+              return RoleCheckErrorPage(
+                message: message,
+                onRetry: () => setState(() => _roleCheck = _accountMatchesAppRole(user).timeout(
+                  const Duration(seconds: 15),
+                )),
+                onLogout: () => FirebaseAuth.instance.signOut(),
+              );
+            }
+            if (roleSnapshot.data != true) {
+              final retryRoleCheck = () {
+                setState(() {
+                  _checkingUid = null;
+                  _roleCheck = null;
+                });
+              };
+              if (appRole == 'user') {
+                return UserProfileRecoveryPage(
+                  user: user,
+                  onCompleted: retryRoleCheck,
+                  onLogout: () => FirebaseAuth.instance.signOut(),
+                );
+              }
+              return RoleMismatchPage(user: user, onRetry: retryRoleCheck);
+            }
+            return const MainShell();
+          },
+        );
+      },
+    );
+  }
+}
+
+Future<bool> _accountMatchesAppRole(User user) async {
+  if (appRole == 'owner') return user.uid == adminUid;
+  if (user.uid == adminUid) return false;
+  if (appRole == 'agent') {
+    final d = await FirebaseFirestore.instance
+        .collection('agents')
+        .doc(user.uid)
+        .get()
+        .timeout(const Duration(seconds: 12));
+    return d.exists && d.data()?['active'] == true;
+  }
+  final d = await FirebaseFirestore.instance
+      .collection('userProfiles')
+      .doc(user.uid)
+      .get()
+      .timeout(const Duration(seconds: 12));
+  return d.exists && d.data()?['role'] == 'user';
+}
+
+class RoleCheckErrorPage extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onLogout;
+
+  const RoleCheckErrorPage({
+    super.key,
+    required this.message,
+    required this.onRetry,
+    required this.onLogout,
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: Colors.orangeAccent, size: 42),
+              const SizedBox(height: 16),
+              const Text('အကောင့်ဝင်ပြီးပါပြီ။ Agent ခွင့်ပြုချက်စစ်ဆေးရာတွင် ပြဿနာရှိနေပါသည်။',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: pale, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              Text(message, textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70)),
+              const SizedBox(height: 20),
+              ElevatedButton(onPressed: onRetry, child: const Text('ပြန်စစ်မည်')),
+              TextButton(onPressed: onLogout, child: const Text('LOG OUT')),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+// Self-service repair for an authenticated User whose Firestore profile is missing.
+class UserProfileRecoveryPage extends StatefulWidget {
+  final User user;
+  final VoidCallback onCompleted;
+  final VoidCallback onLogout;
+
+  const UserProfileRecoveryPage({
+    super.key,
+    required this.user,
+    required this.onCompleted,
+    required this.onLogout,
+  });
+
+  @override
+  State<UserProfileRecoveryPage> createState() => _UserProfileRecoveryPageState();
+}
+
+class _UserProfileRecoveryPageState extends State<UserProfileRecoveryPage> {
+  final agentCode = TextEditingController();
+  bool loading = false;
+  String? errorText;
+
+  @override
+  void dispose() {
+    agentCode.dispose();
+    super.dispose();
+  }
+
+  Future<void> linkProfile() async {
+    final code = agentCode.text.trim();
+    if (code.length != 6 || int.tryParse(code) == null) {
+      setState(() => errorText = 'Agent Code ဂဏန်း ၆ လုံး ထည့်ပါ။');
+      return;
+    }
+    if (FirebaseAuth.instance.currentUser?.uid != widget.user.uid) {
+      setState(() => errorText = 'Login အကောင့် ပြောင်းလဲသွားပါသည်။ ပြန်ဝင်ပါ။');
+      return;
+    }
+
+    setState(() {
+      loading = true;
+      errorText = null;
+    });
+
+    try {
+      final db = FirebaseFirestore.instance;
+      final profileRef = db.collection('userProfiles').doc(widget.user.uid);
+      final existingProfile = await profileRef.get();
+      if (existingProfile.exists) {
+        throw StateError('ဒီအကောင့်အတွက် Profile ရှိပြီးသားဖြစ်နေပါသည်။ Agent သို့ Owner ထံ ဆက်သွယ်ပါ။');
+      }
+
+      final codeSnapshot = await db.collection('agentCodes').doc(code).get();
+      final codeData = codeSnapshot.data();
+      if (!codeSnapshot.exists ||
+          codeData == null ||
+          codeData['active'] != true ||
+          (codeData['uid']?.toString() ?? '').isEmpty) {
+        throw StateError('Agent Code မမှန်ပါ သို့မဟုတ် Agent အသုံးပြုခွင့် ပိတ်ထားပါသည်။');
+      }
+
+      final agentUid = codeData['uid'].toString();
+      final minLimit = (codeData['minLimit'] as num?)?.toDouble() ?? -1;
+      final maxLimit = (codeData['maxLimit'] as num?)?.toDouble() ?? -1;
+      if (minLimit < 0 || maxLimit <= 0 || minLimit > maxLimit) {
+        throw StateError('Agent Bet Limit အချက်အလက် မမှန်ပါ။ Agent ထံ ဆက်သွယ်ပါ။');
+      }
+
+      final email = widget.user.email ?? '';
+      final emailLocal = email.contains('@') ? email.split('@').first : '';
+      final phoneNumber = normalizePhone(emailLocal);
+      final now = DateTime.now().toUtc().toIso8601String();
+      final profile = <String, dynamic>{
+        'uid': widget.user.uid,
+        'displayName': (widget.user.displayName ?? '').trim().isEmpty
+            ? 'User'
+            : widget.user.displayName!.trim(),
+        'role': 'user',
+        'agentId': agentUid,
+        'agentName': codeData['name']?.toString() ?? '',
+        'agentCode': code,
+        'minBetLimit': minLimit,
+        'maxBetLimit': maxLimit,
+        'isActive': true,
+        'bettingEnabled': true,
+        'is3DEnabled': true,
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      if (phoneNumber.isNotEmpty) profile['phone'] = phoneNumber;
+
+      await profileRef.set(profile);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Agent နှင့် ချိတ်ဆက်ပြီးပါပြီ။ Home Page ဝင်နေပါသည်။')),
+      );
+      widget.onCompleted();
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        setState(() => errorText = e.code == 'permission-denied'
+            ? 'Profile ဖန်တီးခွင့် မရှိပါ။ လက်ရှိ Firestore Rules ကို Publish လုပ်ထားခြင်း ရှိ၊ မရှိ စစ်ဆေးပါ။'
+            : 'Firebase အမှား: ${e.message ?? e.code}');
+      }
+    } catch (e) {
+      if (mounted) {
+        final message = e is StateError ? e.message.toString() : e.toString();
+        setState(() => errorText = message);
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.link, color: green, size: 48),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'USER ACCOUNT ချိတ်ဆက်ရန်',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: green, fontSize: 21, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'ဒီ Login အကောင့်အတွက် User Profile မတွေ့သေးပါ။ မိမိကို ဖန်တီးပေးထားသော Agent ရဲ့ ၆ လုံးပါ Agent Code ကို ထည့်ပါ။',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 18),
+                  TextField(
+                    controller: agentCode,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    textAlign: TextAlign.center,
+                    decoration: const InputDecoration(
+                      labelText: 'Agent Code',
+                      hintText: 'ဥပမာ 606924',
+                      filled: true,
+                      fillColor: panel,
+                      counterText: '',
+                    ),
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 12),
+                    Text(errorText!, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.orangeAccent)),
+                  ],
+                  const SizedBox(height: 18),
+                  ElevatedButton(
+                    onPressed: loading ? null : linkProfile,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: green,
+                      foregroundColor: navy,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    child: loading
+                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('AGENT နှင့် ချိတ်ဆက်မည်'),
+                  ),
+                  TextButton(
+                    onPressed: loading ? null : widget.onLogout,
+                    child: const Text('LOG OUT'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class RoleMismatchPage extends StatelessWidget {
+  final User user;
+  final VoidCallback onRetry;
+
+  const RoleMismatchPage({
+    super.key,
+    required this.user,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final agentDoc = FirebaseFirestore.instance
+        .collection('agents')
+        .doc(user.uid)
+        .get();
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.no_accounts_outlined,
+                    color: Colors.orangeAccent, size: 42),
+                const SizedBox(height: 16),
+                const Text(
+                  'ဒီ App အတွက် ခွင့်ပြုထားသော Account မဟုတ်ပါ။',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: pale, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 18),
+                Text('App Role: $appRole',
+                    style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 8),
+                SelectableText('Login UID: ${user.uid}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 16),
+                if (appRole == 'agent')
+                  FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                    future: agentDoc,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const CircularProgressIndicator();
+                      }
+                      if (snapshot.hasError) {
+                        return Text(
+                          'Agent Document ဖတ်မရပါ: ${snapshot.error}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.orangeAccent),
+                        );
+                      }
+                      final exists = snapshot.data?.exists ?? false;
+                      final data = snapshot.data?.data();
+                      final active = data?['active'];
+                      return Column(
+                        children: [
+                          Text('agents/${user.uid} ရှိ/မရှိ: ${exists ? "ရှိသည်" : "မရှိပါ"}',
+                              style: const TextStyle(color: Colors.white70)),
+                          const SizedBox(height: 6),
+                          Text('active: ${active ?? "မတွေ့ပါ"} (${active.runtimeType})',
+                              style: const TextStyle(color: Colors.white70)),
+                          const SizedBox(height: 6),
+                          Text('Document UID Field: ${data?['uid'] ?? "မတွေ့ပါ"}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white70)),
+                        ],
+                      );
+                    },
+                  ),
+                const SizedBox(height: 22),
+                ElevatedButton(
+                  onPressed: onRetry,
+                  child: const Text('ပြန်စစ်မည်'),
+                ),
+                TextButton(
+                  onPressed: () => FirebaseAuth.instance.signOut(),
+                  child: const Text('LOG OUT'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// USER LOGIN / REGISTER
+class UserLoginPage extends StatefulWidget {
+  const UserLoginPage({super.key});
+
+  @override
+  State<UserLoginPage> createState() => _UserLoginPageState();
+}
+
+class _UserLoginPageState extends State<UserLoginPage> {
+  final phone = TextEditingController();
+  final password = TextEditingController();
+  final displayName = TextEditingController();
+  final agentCode = TextEditingController();
+
+  bool registerMode = false;
+  bool loading = false;
+  bool hidePassword = true;
+
+  @override
+  void dispose() {
+    phone.dispose();
+    password.dispose();
+    displayName.dispose();
+    agentCode.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() async {
+    final entered = phone.text.trim();
+    final pass = password.text;
+
+    if (entered.isEmpty) {
+      showMessage(
+        context,
+        registerMode
+            ? 'ဖုန်းနံပါတ် ထည့်ပါ။'
+            : 'ဖုန်းနံပါတ် သို့မဟုတ် Owner Email ထည့်ပါ။',
+      );
+      return;
+    }
+
+    if (pass.length < 6) {
+      showMessage(context, 'Password အနည်းဆုံး ၆ လုံး ထည့်ပါ။');
+      return;
+    }
+
+    final name = displayName.text.trim();
+    final code = agentCode.text.trim();
+    if (registerMode && name.isEmpty) {
+      showMessage(context, 'အမည် ထည့်ပါ။');
+      return;
+    }
+    if (registerMode && code.isNotEmpty &&
+        (code.length != 6 || int.tryParse(code) == null)) {
+      showMessage(context, 'Agent Code သည် ဂဏန်း ၆ လုံး ဖြစ်ရပါမည်။');
+      return;
+    }
+
+    String loginEmail;
+
+    if (registerMode) {
+      final number = normalizePhone(entered);
+      if (number.length < 7 || number.length > 15) {
+        showMessage(context, 'မှန်ကန်တဲ့ ဖုန်းနံပါတ် ထည့်ပါ။');
+        return;
+      }
+      loginEmail = phoneToEmail(number);
+    } else {
+      if (entered.contains('@')) {
+        loginEmail = entered.toLowerCase();
+      } else {
+        final number = normalizePhone(entered);
+        if (number.length < 7 || number.length > 15) {
+          showMessage(
+            context,
+            'ဖုန်းနံပါတ် သို့မဟုတ် မှန်ကန်တဲ့ Email ထည့်ပါ။',
+          );
+          return;
+        }
+        loginEmail = phoneToEmail(number);
+      }
+    }
+
+    setState(() => loading = true);
+
+    try {
+      if (registerMode) {
+        final credential =
+            await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: loginEmail,
+          password: pass,
+        );
+        final uid = credential.user!.uid;
+        String? assignedAgentId;
+        String? assignedAgentName;
+        String? assignedAgentCode;
+        double assignedMinLimit = 0;
+        double assignedMaxLimit = 0;
+
+        if (code.isNotEmpty) {
+          final codeSnapshot = await FirebaseFirestore.instance
+              .collection('agentCodes')
+              .doc(code)
+              .get();
+          final codeData = codeSnapshot.data();
+          if (!codeSnapshot.exists ||
+              codeData == null ||
+              codeData['active'] != true ||
+              (codeData['uid']?.toString() ?? '').isEmpty) {
+            await credential.user!.delete();
+            throw StateError('Agent Code မမှန်ပါ သို့မဟုတ် အသုံးပြုခွင့်မရှိပါ။');
+          }
+          assignedAgentId = codeData['uid'].toString();
+          assignedAgentName = codeData['name']?.toString() ?? '';
+          assignedMinLimit = (codeData['minLimit'] as num?)?.toDouble() ?? 0;
+          assignedMaxLimit = (codeData['maxLimit'] as num?)?.toDouble() ?? 0;
+          assignedAgentCode = code;
+        }
+
+        try {
+          final now = DateTime.now().toUtc().toIso8601String();
+          await FirebaseFirestore.instance
+              .collection('userProfiles')
+              .doc(uid)
+              .set({
+            'uid': uid,
+            'displayName': name,
+            'phone': normalizePhone(entered),
+            'role': 'user',
+            'agentId': assignedAgentId,
+            'agentName': assignedAgentName,
+            'agentCode': assignedAgentCode,
+            'minBetLimit': assignedMinLimit,
+            'maxBetLimit': assignedMaxLimit,
+            'isActive': true,
+            'bettingEnabled': true,
+            'is3DEnabled': true,
+            'createdAt': now,
+            'updatedAt': now,
+          });
+        } catch (_) {
+          try {
+            await credential.user!.delete();
+          } catch (_) {}
+          rethrow;
+        }
+
+        if (mounted) {
+          showMessage(context, 'အကောင့်ဖွင့်ခြင်း အောင်မြင်ပါသည်။');
+        }
+      } else {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: loginEmail,
+          password: pass,
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      var message = e.message ?? e.code;
+
+      if (e.code == 'email-already-in-use') {
+        message = 'ဒီဖုန်းနံပါတ်ဖြင့် အကောင့်ရှိပြီးသားပါ။';
+      } else if (e.code == 'user-not-found' ||
+          e.code == 'wrong-password' ||
+          e.code == 'invalid-credential') {
+        message = 'Email / ဖုန်းနံပါတ် သို့မဟုတ် Password မှားနေပါတယ်။';
+      } else if (e.code == 'weak-password') {
+        message = 'Password ပိုမိုခိုင်မာအောင် ထည့်ပါ။';
+      } else if (e.code == 'invalid-email') {
+        message = 'Email ပုံစံ မှန်ကန်မှုမရှိပါ။';
+      } else if (e.code == 'network-request-failed') {
+        message = 'Internet Connection စစ်ဆေးပါ။';
+      } else if (e.code == 'too-many-requests') {
+        message = 'Login ကြိုးစားမှုများလွန်းနေပါသည်။ ခဏစောင့်ပါ။';
+      }
+
+      if (mounted) showMessage(context, message);
+    } catch (e) {
+      if (mounted) showMessage(context, 'လုပ်ဆောင်မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              children: [
+                const SizedBox(height: 25),
+                const Text(
+                  'Great✅',
+                  style: TextStyle(
+                    color: green,
+                    fontSize: 42,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                const Text(
+                  appRole == 'owner' ? 'GREAT OWNER' : appRole == 'agent' ? 'GREAT AGENT' : 'GREAT USER',
+                  style: TextStyle(
+                    color: pale,
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  appRole == 'owner' ? 'OWNER MANAGEMENT APP' : appRole == 'agent' ? 'AGENT MANAGEMENT APP' : 'USER SPORTSBOOK APP',
+                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                ),
+                const SizedBox(height: 35),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: panel,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        registerMode ? 'CREATE ACCOUNT' : (appRole == 'owner' ? 'OWNER LOGIN' : appRole == 'agent' ? 'AGENT LOGIN' : 'USER LOGIN'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: green,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 20,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      if (registerMode) ...[
+                        TextField(
+                          controller: displayName,
+                          decoration: const InputDecoration(
+                            labelText: 'အမည်',
+                            prefixIcon: Icon(Icons.badge_outlined),
+                            filled: true,
+                            fillColor: navy,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      TextField(
+                        controller: phone,
+                        keyboardType: appRole == 'owner' ? TextInputType.emailAddress : TextInputType.phone,
+                        decoration: InputDecoration(
+                          labelText: appRole == 'owner' ? 'Owner Email' : 'Phone Number',
+                          prefixIcon: Icon(
+                            registerMode ? Icons.phone : Icons.person,
+                          ),
+                          filled: true,
+                          fillColor: navy,
+                        ),
+                      ),
+                      if (registerMode) ...[
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: agentCode,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          decoration: const InputDecoration(
+                            labelText: 'Agent Code (ရှိပါက ထည့်ပါ)',
+                            prefixIcon: Icon(Icons.support_agent),
+                            filled: true,
+                            fillColor: navy,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: password,
+                        obscureText: hidePassword,
+                        decoration: InputDecoration(
+                          labelText: 'Password',
+                          prefixIcon: const Icon(Icons.lock),
+                          filled: true,
+                          fillColor: navy,
+                          suffixIcon: IconButton(
+                            onPressed: () => setState(
+                              () => hidePassword = !hidePassword,
+                            ),
+                            icon: Icon(
+                              hidePassword
+                                  ? Icons.visibility
+                                  : Icons.visibility_off,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      ElevatedButton(
+                        onPressed: loading ? null : submit,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: green,
+                          foregroundColor: navy,
+                          minimumSize: const Size(double.infinity, 50),
+                        ),
+                        child: Text(
+                          loading
+                              ? 'PLEASE WAIT...'
+                              : registerMode ? 'REGISTER' : 'LOGIN',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (appRole == 'user') OutlinedButton(
+                        onPressed: loading
+                            ? null
+                            : () {
+                                setState(() {
+                                  registerMode = !registerMode;
+                                  phone.clear();
+                                  password.clear();
+                                  displayName.clear();
+                                  agentCode.clear();
+                                });
+                              },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: green,
+                          side: const BorderSide(color: green),
+                          minimumSize: const Size(double.infinity, 48),
+                        ),
+                        child: Text(
+                          registerMode
+                              ? 'BACK TO LOGIN'
+                              : 'CREATE NEW ACCOUNT / REGISTER',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Demo points only • No cash value',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white38,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// MAIN SHELL
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int current = 0;
+  bool initializing = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeAccount();
+  }
+
+  Future<void> _initializeAccount() async {
+    try {
+      await AppStore.instance.loadPrivateAgents();
+      await AppStore.instance.loadPointsAccount();
+    } catch (e) {
+      debugPrint('Account initialization: $e');
+    } finally {
+      if (mounted) setState(() => initializing = false);
+    }
+  }
+
+  final pages = const [
+    HomePage(),
+    FootballPage(),
+    BetSlipPage(),
+    AccountPage(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    if (initializing) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator(color: green)),
+      );
+    }
+    return Scaffold(
+      body: SafeArea(child: pages[current]),
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: panel,
+        indicatorColor: green.withOpacity(.2),
+        selectedIndex: current,
+        onDestinationSelected: (i) => setState(() => current = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.sports_soccer_outlined),
+            selectedIcon: Icon(Icons.sports_soccer),
+            label: 'Football',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Bet Slip',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Account',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Widget pageTitle(String title, {Widget? trailing}) => Padding(
+  padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+  child: Row(
+    children: [
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.bold,
+            color: pale,
+          ),
+        ),
+      ),
+      if (trailing != null) trailing,
+    ],
+  ),
+);
+
+Widget balanceCard() => Container(
+  width: double.infinity,
+  padding: const EdgeInsets.all(18),
+  decoration: BoxDecoration(
+    gradient: const LinearGradient(
+      colors: [Color(0xFF123C61), appAccent],
+    ),
+    borderRadius: BorderRadius.circular(16),
+  ),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'YOUR DEMO POINTS',
+        style: TextStyle(color: Colors.white70, fontSize: 12),
+      ),
+      const SizedBox(height: 8),
+      AnimatedBuilder(
+        animation: AppStore.instance,
+        builder: (context, _) => Text(
+          '${AppStore.instance.balance.toStringAsFixed(0)} PTS',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 28,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+      const SizedBox(height: 5),
+      const Text(
+        'Demo points only • No cash value',
+        style: TextStyle(color: Colors.white70, fontSize: 11),
+      ),
+    ],
+  ),
+);
+
+Widget sectionTitle(String title) => Padding(
+  padding: const EdgeInsets.fromLTRB(16, 22, 16, 12),
+  child: Text(
+    title,
+    style: const TextStyle(
+      color: pale,
+      fontSize: 17,
+      fontWeight: FontWeight.bold,
+    ),
+  ),
+);
+
+void showMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(message)),
+  );
+}
+
+// HOME
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 20),
+      children: [
+        pageTitle('Great✅ SPORTSBOOK'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: balanceCard(),
+        ),
+        sectionTitle('Announcement'),
+        AnimatedBuilder(
+          animation: AppStore.instance,
+          builder: (context, _) {
+            final items = AppStore.instance.announcements;
+            if (items.isEmpty) {
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: panel,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Text(
+                  'Welcome to Great SPORTSBOOK Demo.',
+                  style: TextStyle(color: pale),
+                ),
+              );
+            }
+
+            return Column(
+              children: items.map((item) => Container(
+                width: double.infinity,
+                margin: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: panel,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if ((item['imageUrl']?.toString() ?? '').startsWith('https://') ||
+                        (item['imageUrl']?.toString() ?? '').startsWith('http://')) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          item['imageUrl'].toString(),
+                          width: double.infinity,
+                          height: 150,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Text(
+                      item['title']?.toString() ?? '',
+                      style: const TextStyle(
+                        color: green,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      item['message']?.toString() ?? '',
+                      style: const TextStyle(color: pale),
+                    ),
+                  ],
+                ),
+              )).toList(),
+            );
+          },
+        ),
+        sectionTitle('Quick Access'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.1,
+            children: [
+              _shortcut(context, 'Parley', Icons.link, 'Parley'),
+              _shortcut(context, 'Single', Icons.sports_soccer, 'Single'),
+              _shortcut(context, '3D Demo', Icons.confirmation_number, '3D Demo'),
+              _shortcut(context, 'Result', Icons.emoji_events, 'Result'),
+              _shortcut(context, 'Myanmar Style', Icons.chat, 'Myanmar Style'),
+              _shortcut(context, 'My Bet Slip', Icons.receipt_long, 'Bet Slip'),
+              _shortcut(context, 'Recharge', Icons.add_circle, 'Recharge'),
+              _shortcut(context, 'Withdraw', Icons.remove_circle, 'Withdraw'),
+              if (appRole == 'agent') _shortcut(context, 'My Users', Icons.people_alt, 'My Users'),
+              if (appRole == 'user') _shortcut(context, 'My Agent', Icons.support_agent, 'My Agent'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _shortcut(
+    BuildContext context,
+    String title,
+    IconData icon,
+    String action,
+  ) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () {
+        if (action == 'Single' || action == 'Parley') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => FixturePage(mode: action),
+            ),
+          );
+        } else if (action == 'Bet Slip') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const BetHistoryPage(),
+            ),
+          );
+        } else if (action == 'My Agent') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const MyAgentPage()));
+        } else if (action == 'My Users') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const UserManagementPage()));
+        } else if (action == '3D Demo') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const ThreeDDemoPage()),
+          );
+        } else if (action == 'Myanmar Style') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MyanmarStylePage()),
+          );
+        } else {
+          showMessage(
+            context,
+            action == 'Recharge' || action == 'Withdraw'
+                ? '$action သည် Demo Points အတွက်သာ ဖြစ်ပါတယ်။'
+                : '$action ကို နောက်အဆင့်တွင် ထည့်သွင်းပါမည်။',
+          );
+        }
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: panel,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: green, size: 27),
+            const SizedBox(height: 9),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: pale,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class _ChatBubble extends StatelessWidget {
+  final String text;
+  final bool mine;
+  const _ChatBubble({required this.text, required this.mine});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      constraints: const BoxConstraints(maxWidth: 280),
+      decoration: BoxDecoration(
+        color: mine ? const Color(0xFFDCF8C6) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(text, style: const TextStyle(color: Colors.black87, fontSize: 13)),
+    );
+  }
+}
+
+class MyanmarStylePage extends StatefulWidget {
+  const MyanmarStylePage({super.key});
+  @override
+  State<MyanmarStylePage> createState() => _MyanmarStylePageState();
+}
+
+class _MyanmarStylePageState extends State<MyanmarStylePage> {
+  final chatController = TextEditingController();
+  bool sending = false;
+
+  @override
+  void dispose() {
+    chatController.dispose();
+    super.dispose();
+  }
+
+  Future<void> sendBets(List<Map<String, dynamic>> fixtures) async {
+    if (sending || AppStore.instance.isOwner) {
+      showMessage(context, 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။');
+      return;
+    }
+    final raw = chatController.text.trim();
+    if (raw.isEmpty) return;
+    final lines = raw.split(RegExp(r'[\n,;]+'))
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    setState(() {
+      sending = true;
+      chatController.clear();
+    });
+    var accepted = 0;
+    try {
+      for (final line in lines) {
+        final match = RegExp(r'^(.+?)\s+(\d+(?:\.\d+)?)$').firstMatch(line);
+        if (match == null) {
+          showMessage(context, 'စာရိုက်ပုံ မမှန်ပါ။ ဥပမာ Liverpool 2000');
+          break;
+        }
+        final teamQuery = match.group(1)!.trim().toLowerCase();
+        final stake = double.tryParse(match.group(2)!) ?? 0;
+        if (stake <= 0) {
+          showMessage(context, 'Bet ပမာဏ မှန်ကန်စွာ ထည့်ပါ။');
+          break;
+        }
+        final candidates = fixtures.where((fixture) {
+          final handicapTeam = fixture['handicapTeam'].toString().toLowerCase();
+          return handicapTeam == teamQuery || handicapTeam.startsWith(teamQuery);
+        }).toList();
+        if (candidates.length != 1) {
+          showMessage(context, candidates.isEmpty
+              ? 'အသင်းအမည် မတွေ့ပါ: ${match.group(1)}'
+              : 'အသင်းအမည် မရှင်းလင်းပါ။ အသင်းအမည်ကို ပိုပြည့်စုံစွာ ရိုက်ပါ။');
+          break;
+        }
+        final fixture = candidates.first;
+        final store = AppStore.instance;
+        store.clearSlip();
+        store.setSlipType('Single');
+        final handicapTeam = fixture['handicapTeam'].toString();
+        store.addPick(
+          matchId: fixture['id'].toString(),
+          match: '${fixture['home']} vs ${fixture['away']}',
+          team: handicapTeam,
+          odds: fixture['handicap'].toString(),
+          type: 'Handicap',
+        );
+        store.changeAmount(fixture['id'].toString(), stake);
+        final ok = await store.confirmBet(stake, singleMatchId: fixture['id'].toString());
+        if (!ok) {
+          showMessage(context, store.lastBetError ?? 'Bet သိမ်းမရပါ။');
+          break;
+        }
+        accepted++;
+      }
+      if (mounted && accepted > 0) {
+        showMessage(context, '$accepted ပွဲ Bet အောင်မြင်ပါသည်။');
+      }
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Widget fixtureCard(Map<String, dynamic> fixture) {
+    final homeIsHandicap = fixture['handicapTeam'] == fixture['home'];
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(9)),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: homeIsHandicap
+                      ? Text(fixture['handicap'].toString(), style: const TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 12))
+                      : const SizedBox(height: 15),
+                ),
+              ),
+              const Expanded(flex: 2, child: SizedBox(height: 15)),
+              Expanded(
+                flex: 4,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: !homeIsHandicap
+                      ? Text(fixture['handicap'].toString(), style: const TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 12))
+                      : const SizedBox(height: 15),
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(flex: 4, child: Text(fixture['home'].toString(), textAlign: TextAlign.left, style: const TextStyle(color: pale, fontSize: 12, fontWeight: FontWeight.w600))),
+              Expanded(flex: 2, child: Text('(${fixture['overUnder']})', textAlign: TextAlign.center, style: const TextStyle(color: green, fontSize: 12, fontWeight: FontWeight.bold))),
+              Expanded(flex: 4, child: Text(fixture['away'].toString(), textAlign: TextAlign.right, style: const TextStyle(color: pale, fontSize: 12, fontWeight: FontWeight.w600))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nowMyanmar = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
+    final minuteOfDay = nowMyanmar.hour * 60 + nowMyanmar.minute;
+    final today = DateTime(nowMyanmar.year, nowMyanmar.month, nowMyanmar.day);
+    final fixtureDay = minuteOfDay >= 12 * 60
+        ? today
+        : minuteOfDay < 6 * 60 ? today.subtract(const Duration(days: 1)) : null;
+    final stream = fixtureDay == null ? null : FirebaseFirestore.instance
+        .collection('odds_matches')
+        .where('fixtureDayMyanmar', isEqualTo: _fixtureDateKey(fixtureDay))
+        .snapshots();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Myanmar Style')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: stream,
+        builder: (context, snapshot) {
+          final fixtures = <Map<String, dynamic>>[];
+          if (snapshot.hasData) {
+            for (final doc in snapshot.data!.docs) {
+              final fixture = _apiFixtureToCard(doc.id, doc.data(), nowMyanmar);
+              if (fixture != null) fixtures.add(fixture);
+            }
+          }
+          fixtures.sort((a, b) => (a['kickoffMyanmar'] as DateTime).compareTo(b['kickoffMyanmar'] as DateTime));
+          final store = AppStore.instance;
           final selected = fixtures.where(store.isLeagueEnabled).toList();
           final grouped = <String, List<Map<String, dynamic>>>{};
           for (final fixture in selected) {
@@ -2267,6 +4473,8 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
                 ),
               ),
             ],
+
+            },
           );
         },
       ),

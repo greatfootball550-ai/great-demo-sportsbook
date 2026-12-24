@@ -168,6 +168,7 @@ class AppStore extends ChangeNotifier {
   Map<String, bool> leagueVisibility = {};
   List<Map<String, dynamic>> agents = [];
   String? lastBetError;
+  bool submittingBet = false;
 
   Map<String, dynamic>? get currentAgent {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -704,7 +705,32 @@ class AppStore extends ChangeNotifier {
     (sum, p) => sum + ((p['amount'] ?? 0) as num).toDouble(),
   );
 
-  Future<bool> confirmBet(double stake, {String? singleMatchId, String sourceMode = 'Sportsbook'}) async {
+  Future<bool> confirmBet(
+    double stake, {
+    String? singleMatchId,
+    String sourceMode = 'Sportsbook',
+  }) async {
+    if (submittingBet) {
+      lastBetError = 'Bet လုပ်ဆောင်နေပါသည်။ ခဏစောင့်ပါ။';
+      return false;
+    }
+    submittingBet = true;
+    try {
+      return await _confirmBetInternal(
+        stake,
+        singleMatchId: singleMatchId,
+        sourceMode: sourceMode,
+      );
+    } finally {
+      submittingBet = false;
+    }
+  }
+
+  Future<bool> _confirmBetInternal(
+    double stake, {
+    String? singleMatchId,
+    String sourceMode = 'Sportsbook',
+  }) async {
     lastBetError = null;
     final signedInUser = FirebaseAuth.instance.currentUser;
     if (signedInUser == null || isOwner || appRole == 'owner') {

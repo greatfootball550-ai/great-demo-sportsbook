@@ -1252,10 +1252,21 @@ class _FixturePageState extends State<FixturePage> {
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        final visible = store.matches.where((m) {
-          return selectedLeague == 'All' ||
-              m['league'] == selectedLeague;
-        }).toList();
+        // Today Fixtures are available only from 12:00 noon to 06:00
+        // the following morning in Myanmar time (UTC+06:30).
+        final myanmarNow = DateTime.now().toUtc().add(
+          const Duration(hours: 6, minutes: 30),
+        );
+        final minuteOfDay = myanmarNow.hour * 60 + myanmarNow.minute;
+        final withinTodayFixturesWindow =
+            minuteOfDay >= 12 * 60 || minuteOfDay < 6 * 60;
+
+        final visible = withinTodayFixturesWindow
+            ? store.matches.where((m) {
+                return selectedLeague == 'All' ||
+                    m['league'] == selectedLeague;
+              }).toList()
+            : <Map<String, dynamic>>[];
 
         final leagues = <String, List<Map<String, dynamic>>>{};
         for (final m in visible) {
@@ -1336,7 +1347,7 @@ class _FixturePageState extends State<FixturePage> {
                 const Padding(
                   padding: EdgeInsets.all(30),
                   child: Text(
-                    'ဒီ League မှာ ပွဲစဉ်မရှိသေးပါ။',
+                    'ပွဲစဉ်များမရှိသေးပါ။',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white60),
                   ),

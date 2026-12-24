@@ -2016,7 +2016,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
     }
     final raw = chatController.text.trim();
     if (raw.isEmpty) return;
-    final lines = raw.split(RegExp(r'[\\n,;]+'))
+    final lines = raw.split(RegExp(r'[\n,;]+'))
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .toList();
@@ -2028,7 +2028,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
     var accepted = 0;
     try {
       for (final line in lines) {
-        final match = RegExp(r'^(.+?)\\s+(\\d+(?:\\.\\d+)?)$').firstMatch(line);
+        final match = RegExp(r'^(.+?)\s+(\d+(?:\.\d+)?)$').firstMatch(line);
         if (match == null) {
           showMessage(context, 'စာရိုက်ပုံ မမှန်ပါ။ ဥပမာ Liverpool 2000');
           break;
@@ -5432,7 +5432,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     if (saving) return;
     final raw = chatController.text.trim();
     if (raw.isEmpty) return;
-    final lines = raw.split(RegExp(r'[\\n,;]+'))
+    final lines = raw.split(RegExp(r'[\n,;]+'))
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .toList();
@@ -5442,7 +5442,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     if (mounted) setState(() {});
     var accepted = 0;
     for (final line in lines) {
-      final match = RegExp(r'^(\\d{3})\\s*r?\\s+(\\d+)$', caseSensitive: false)
+      final match = RegExp(r'^(\d{3})\s*r?\s+(\d+)$', caseSensitive: false)
           .firstMatch(line);
       if (match == null) {
         if (mounted) showMessage(context, 'စာရိုက်ပုံ မမှန်ပါ။ ဥပမာ 546 3000 သို့မဟုတ် 123r 5000');
@@ -5450,7 +5450,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       }
       final number = match.group(1)!;
       final amount = int.tryParse(match.group(2)!) ?? 0;
-      final isPermutation = RegExp(r'^\\d{3}\\s*r', caseSensitive: false).hasMatch(line);
+      final isPermutation = RegExp(r'^\d{3}\s*r', caseSensitive: false).hasMatch(line);
       if (amount < 1 || amount > 5000) {
         if (mounted) showMessage(context, 'တစ်နံပါတ်လျှင် 5,000 Demo Points အထိသာ ထိုးနိုင်ပါတယ်။');
         break;

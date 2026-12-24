@@ -2040,10 +2040,8 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
           break;
         }
         final candidates = fixtures.where((fixture) {
-          final home = fixture['home'].toString().toLowerCase();
-          final away = fixture['away'].toString().toLowerCase();
-          return home == teamQuery || away == teamQuery ||
-              home.startsWith(teamQuery) || away.startsWith(teamQuery);
+          final handicapTeam = fixture['handicapTeam'].toString().toLowerCase();
+          return handicapTeam == teamQuery || handicapTeam.startsWith(teamQuery);
         }).toList();
         if (candidates.length != 1) {
           showMessage(context, candidates.isEmpty

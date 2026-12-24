@@ -15,7 +15,7 @@ MYANMAR_TZ = ZoneInfo("Asia/Yangon")
 
 TARGET_LEAGUES = {
     "england": {"premier league", "championship"},
-    "spain": {"la liga", "laliga", "primera division", "segunda division", "laliga hyermotion"},
+    "spain": {"la liga", "laliga", "primera division", "segunda division", "laliga hypermotion"},
     "italy": {"serie a", "serie b"},
     "germany": {"bundesliga", "2 bundesliga"},
     "france": {"ligue 1", "ligue 2"},

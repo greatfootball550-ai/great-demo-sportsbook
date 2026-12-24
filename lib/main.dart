@@ -6145,7 +6145,11 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
   Future<void> createDraw() async {
     if (!AppStore.instance.isOwner) return;
     final date = dateController.text.trim();
-    if (!RegExp(r'^\d{4}-\d{2}-\d{2}
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) ||
+        DateTime.tryParse(date) == null) {
+      showMessage(context, 'Draw ရက်စွဲကို YYYY-MM-DD ပုံစံဖြင့် ထည့်ပါ။');
+      return;
+    }
     try {
       final snapshot = await drawRef.get();
       final previous = snapshot.data()?['threeDDraw'];

@@ -36,15 +36,15 @@ String phoneToEmail(String phone) {
 String normalizePhone(String phone) =>
     phone.replaceAll(RegExp(r'[^0-9]'), '');
 
-int threeDPayoutMultiplier(String bet, String winner) {
+int threeDPayoutMultiplier(String bet, String winner, {int exactMultiplier = 550, int relatedMultiplier = 10}) {
   if (!RegExp(r'^\d{3}$').hasMatch(bet) ||
       !RegExp(r'^\d{3}$').hasMatch(winner)) return 0;
-  if (bet == winner) return 550;
+  if (bet == winner) return exactMultiplier;
   final betDigits = bet.split('')..sort();
   final winnerDigits = winner.split('')..sort();
-  if (betDigits.join() == winnerDigits.join()) return 10;
+  if (betDigits.join() == winnerDigits.join()) return relatedMultiplier;
   if (bet.substring(0, 2) == winner.substring(0, 2) &&
-      (int.parse(bet[2]) - int.parse(winner[2])).abs() == 1) return 10;
+      (int.parse(bet[2]) - int.parse(winner[2])).abs() == 1) return relatedMultiplier;
   return 0;
 }
 
@@ -5373,6 +5373,11 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   final chatController = TextEditingController();
   final List<String> chatMessages = [];
   String? _chatHistoryKey;
+  String? _chatHistoryDrawDate;
+  Timer? _historyExpiryTimer;
+  final exactMultiplierController = TextEditingController(text: '550');
+  final relatedMultiplierController = TextEditingController(text: '10');
+  String? loadedMultiplierDrawId;
   List<Map<String, dynamic>> bets = [];
   bool loading = true;
   bool saving = false;
@@ -5387,20 +5392,91 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   @override
   void initState() {
     super.initState();
+    _cleanupExpiredChatHistory();
     loadBets();
   }
 
-  Future<void> _restoreChatHistory(String key) async {
+  DateTime? _chatHistoryCutoffUtc(String? rawDate) {
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(rawDate?.trim() ?? '');
+    if (match == null) return null;
+    final year = int.tryParse(match.group(1)!);
+    final month = int.tryParse(match.group(2)!);
+    final day = int.tryParse(match.group(3)!);
+    if (year == null || month == null || day == null) return null;
+    return DateTime.utc(year, month, day, 15, 30);
+  }
+
+  bool _historyExpired(String? rawDate) {
+    final cutoff = _chatHistoryCutoffUtc(rawDate);
+    return cutoff != null && !DateTime.now().toUtc().isBefore(cutoff);
+  }
+
+  Future<void> _cleanupExpiredChatHistory() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+      final prefs = await SharedPreferences.getInstance();
+      final prefix = 'threeDChatHistory_${user.uid}_';
+      for (final key in prefs.getKeys().where((k) => k.startsWith(prefix)).toList()) {
+        final raw = prefs.getString(key);
+        if (raw == null) continue;
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map && _historyExpired(decoded['drawDate']?.toString())) {
+            await prefs.remove(key);
+          }
+        } catch (_) {
+          // Legacy list-only entries are checked against their draw when opened.
+        }
+      }
+    } catch (e) {
+      debugPrint('3D chat history cleanup: $e');
+    }
+  }
+
+  void _scheduleHistoryExpiry(String key, String? drawDate) {
+    _historyExpiryTimer?.cancel();
+    final cutoff = _chatHistoryCutoffUtc(drawDate);
+    if (cutoff == null) return;
+    final remaining = cutoff.difference(DateTime.now().toUtc());
+    if (remaining.isNegative || remaining == Duration.zero) {
+      _expireChatHistory(key);
+    } else {
+      _historyExpiryTimer = Timer(remaining, () => _expireChatHistory(key));
+    }
+  }
+
+  Future<void> _expireChatHistory(String key) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(key);
+      if (!mounted || _chatHistoryKey != key) return;
+      setState(() => chatMessages.clear());
+    } catch (e) {
+      debugPrint('3D chat history expiry: $e');
+    }
+  }
+
+  Future<void> _restoreChatHistory(String key, String? drawDate) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_historyExpired(drawDate)) {
+        await prefs.remove(key);
+        if (!mounted || _chatHistoryKey != key) return;
+        setState(() => chatMessages.clear());
+        return;
+      }
       final raw = prefs.getString(key);
       final decoded = raw == null ? <dynamic>[] : jsonDecode(raw);
+      final messages = decoded is Map && decoded['messages'] is List
+          ? (decoded['messages'] as List).map((e) => e.toString()).toList()
+          : decoded is List ? decoded.map((e) => e.toString()).toList() : <String>[];
       if (!mounted || _chatHistoryKey != key) return;
       setState(() {
-        chatMessages
-          ..clear()
-          ..addAll(decoded is List ? decoded.map((e) => e.toString()) : <String>[]);
+        _chatHistoryDrawDate = drawDate;
+        chatMessages..clear()..addAll(messages);
       });
+      if (decoded is List && messages.isNotEmpty) await _saveChatHistory();
     } catch (e) {
       debugPrint('3D chat history load: $e');
     }
@@ -5408,10 +5484,13 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
 
   Future<void> _saveChatHistory() async {
     final key = _chatHistoryKey;
-    if (key == null) return;
+    if (key == null || _historyExpired(_chatHistoryDrawDate)) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, jsonEncode(chatMessages));
+      await prefs.setString(key, jsonEncode({
+        'drawDate': _chatHistoryDrawDate ?? '',
+        'messages': chatMessages,
+      }));
     } catch (e) {
       debugPrint('3D chat history save: $e');
     }
@@ -5542,13 +5621,15 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
         final previousCount = bets.length;
         await placeBet(draw);
         if (bets.length <= previousCount) return;
-        chatMessages.add('$betNumber  $amount pts');
+        if (!_historyExpired(_chatHistoryDrawDate)) {
+          chatMessages.add('$betNumber  $amount pts');
+          await _saveChatHistory();
+          if (mounted) setState(() {});
+        }
         accepted++;
-        await _saveChatHistory();
-        if (mounted) setState(() {});
       }
     }
-    if (mounted && accepted > 0) {
+    if (mounted && accepted > 0 && !_historyExpired(_chatHistoryDrawDate)) {
       chatMessages.add('လက်ခံပြီး: $accepted နံပါတ်');
       await _saveChatHistory();
       setState(() {});
@@ -5585,14 +5666,15 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     final drawRef = db.collection('threeDDraws').doc(drawId);
     final profileRef = db.collection('userProfiles').doc(user.uid);
     try {
-      final accountRoleSnapshot = await accountRef.get();
-      final isAgentAccount = AppStore.instance.currentAgent != null ||
-          accountRoleSnapshot.data()?['role'] == 'agent';
       final profileSnapshot = await profileRef.get();
       final profile = profileSnapshot.data() ?? {};
+      final agentSnapshot = await db.collection('agents').doc(user.uid).get();
+      final accountRoleSnapshot = await accountRef.get();
+      final isAgentAccount = agentSnapshot.exists ||
+          AppStore.instance.currentAgent != null ||
+          accountRoleSnapshot.data()?['role'] == 'agent';
       Map<String, dynamic>? agentData;
       if (isAgentAccount) {
-        final agentSnapshot = await db.collection('agents').doc(user.uid).get();
         agentData = agentSnapshot.data();
         if (!agentSnapshot.exists || agentData == null || agentData['active'] != true || agentData['bettingEnabled'] == false) {
           throw StateError('Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။');
@@ -5720,7 +5802,9 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       debugPrint('3D bet transaction: $e');
       if (mounted) showMessage(context, e is StateError
           ? e.message.toString()
-          : 'ထိုးကြေးသိမ်းမရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။');
+          : e is FirebaseException
+              ? '3D သိမ်းဆည်းမှုအမှား (${e.code})။ ${e.message ?? 'Firestore ခွင့်ပြုချက်/ချိတ်ဆက်မှု စစ်ပါ။'}'
+              : 'ထိုးကြေးသိမ်းမရပါ။ $e');
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -5763,7 +5847,13 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
             throw StateError('Owner ထုတ်ပြန်ထားသော Draw Result နှင့် မကိုက်ညီပါ။');
           }
           final stake = (bet['amount'] as num?)?.toInt() ?? 0;
-          final multiplier = threeDPayoutMultiplier(bet['number']?.toString() ?? '', winner);
+          final exactMultiplier = (liveDraw['exactMultiplier'] as num?)?.toInt() ?? 550;
+          final relatedMultiplier = (liveDraw['relatedMultiplier'] as num?)?.toInt() ?? 10;
+          final multiplier = threeDPayoutMultiplier(
+            bet['number']?.toString() ?? '', winner,
+            exactMultiplier: exactMultiplier,
+            relatedMultiplier: relatedMultiplier,
+          );
           final won = multiplier > 0;
           final payout = stake * multiplier;
           final account = accountSnapshot.data()!;
@@ -5834,6 +5924,9 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     numberController.dispose();
     amountController.dispose();
     chatController.dispose();
+    _historyExpiryTimer?.cancel();
+    exactMultiplierController.dispose();
+    relatedMultiplierController.dispose();
     super.dispose();
   }
 
@@ -5865,9 +5958,13 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
             (draw['winningNumber']?.toString() ?? '').isEmpty;
           final drawId = draw['id']?.toString() ?? '';
           final historyKey = drawId.isEmpty ? null : 'threeDChatHistory_${user.uid}_$drawId';
+          final drawDate = draw['drawDate']?.toString() ?? '';
           if (historyKey != null && _chatHistoryKey != historyKey) {
             _chatHistoryKey = historyKey;
-            WidgetsBinding.instance.addPostFrameCallback((_) => _restoreChatHistory(historyKey));
+            _chatHistoryDrawDate = drawDate;
+            chatMessages.clear();
+            _scheduleHistoryExpiry(historyKey, drawDate);
+            WidgetsBinding.instance.addPostFrameCallback((_) => _restoreChatHistory(historyKey, drawDate));
           }
           final chosen = numberController.text.trim();
           final used = bets.where((b) =>
@@ -5881,7 +5978,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
               Card(
                 color: panel,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -5891,12 +5988,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                         animation: AppStore.instance,
                         builder: (context, _) => Text(
                           AppStore.instance.balance.toStringAsFixed(0),
-                          style: const TextStyle(color: green, fontSize: 19, fontWeight: FontWeight.bold),
+                          style: const TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold),
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text('Draw ရက်စွဲ: ${_displayDrawDate(draw['drawDate'])}',
-                        style: const TextStyle(color: pale, fontSize: 11)),
+                      const SizedBox(height: 2),
                       Text(isOpen ? 'ထိုးကြေး လက်ခံနေသည်' :
                         (draw.isEmpty ? 'Draw မရှိသေးပါ' : 'ထိုးကြေး ပိတ်ထားသည်'),
                         style: TextStyle(color: isOpen ? green : Colors.orangeAccent)),
@@ -5919,12 +6014,12 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                         child: Text('3D BET CHAT', style: TextStyle(color: Colors.black54, fontWeight: FontWeight.bold, fontSize: 12)),
                       ),
                       const SizedBox(height: 8),
-                      if (chatMessages.isEmpty)
+                      if (chatMessages.isEmpty && !historyExpired)
                         const Align(
                           alignment: Alignment.centerLeft,
                           child: _ChatBubble(text: 'ဥပမာ\n546 3000\n878 5000\n123r 5000', mine: false),
                         ),
-                      ...chatMessages.map((message) => Align(
+                      ...(historyExpired ? <String>[] : chatMessages).map((message) => Align(
                         alignment: message.startsWith('လက်ခံပြီး:') ? Alignment.centerLeft : Alignment.centerRight,
                         child: _ChatBubble(text: message, mine: !message.startsWith('လက်ခံပြီး:')),
                       )),
@@ -6000,10 +6095,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                         ? ((bet['userName']?.toString().isNotEmpty == true)
                             ? bet['userName'].toString()
                             : (bet['userId']?.toString() ?? 'User'))
-                        : (bet['drawDate'] ?? '').toString()) +
-                    ((viewingAllBets || viewingAgentBets)
-                        ? ' • ' + (bet['drawDate'] ?? '').toString()
-                        : '') +
+                        : '3D Demo') +
                     ' • ' +
                     (bet['settled'] == true ? (won ? 'အနိုင်' : 'ရှုံး') : 'စောင့်ဆိုင်းဆဲ'),
                     style: const TextStyle(color: pale),

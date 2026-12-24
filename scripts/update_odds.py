@@ -343,6 +343,7 @@ def convert_totals_to_myanmar(pair):
 
 
 def select_markets(markets):
+    """Read every API line, then retain only the complete pair closest to 2.00."""
     selected = {}
     handicap_lines = select_all_paired_lines(
         markets, "handicap", "home", "away", True
@@ -351,12 +352,11 @@ def select_markets(markets):
         markets, "totals", "over", "under", False
     )
 
-    # Keep the legacy single-pair fields for existing app compatibility.
+    # Keep only the best paired line to reduce Firestore storage.
+    # A pair must come from the same handicap/total line on both sides.
     if handicap_lines:
-        selected["handicapLines"] = handicap_lines
         selected["handicap"] = select_closest_pair_from_pairs(handicap_lines)
     if totals_lines:
-        selected["totalsLines"] = totals_lines
         selected["totals"] = select_closest_pair_from_pairs(totals_lines)
     return selected
 
@@ -431,20 +431,6 @@ def main():
             selected_markets["totalsMyanmar"] = convert_totals_to_myanmar(
                 selected_markets.get("totals")
             )
-            selected_markets["handicapLinesMyanmar"] = [
-                converted for pair in selected_markets.get("handicapLines", [])
-                if (converted := {
-                    "pair": pair,
-                    "myanmar": convert_handicap_to_myanmar(pair),
-                })["myanmar"] is not None
-            ]
-            selected_markets["totalsLinesMyanmar"] = [
-                converted for pair in selected_markets.get("totalsLines", [])
-                if (converted := {
-                    "pair": pair,
-                    "myanmar": convert_totals_to_myanmar(pair),
-                })["myanmar"] is not None
-            ]
             doc_ref = db.collection("odds_matches").document(event_id)
             old_snapshot = doc_ref.get()
             old_data = old_snapshot.to_dict() if old_snapshot.exists else {}

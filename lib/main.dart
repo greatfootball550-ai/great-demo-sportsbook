@@ -74,6 +74,18 @@ String _formatMyanmarKickoff(DateTime utcKickoff) {
 String _fixtureDateKey(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
+String _myanmarTodayKey() {
+  final now = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
+  return _fixtureDateKey(now);
+}
+
+String _displayDrawDate(dynamic value) {
+  final raw = value?.toString().trim() ?? '';
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) return raw.isEmpty ? 'မရှိသေးပါ' : raw;
+  return '${parsed.day.toString().padLeft(2, '0')}-${parsed.month.toString().padLeft(2, '0')}-${parsed.year}';
+}
+
 Map<String, dynamic>? _apiFixtureToCard(
   String documentId,
   Map<String, dynamic> data,
@@ -2000,7 +2012,6 @@ class MyanmarStylePage extends StatefulWidget {
 
 class _MyanmarStylePageState extends State<MyanmarStylePage> {
   final chatController = TextEditingController();
-  final List<String> messages = [];
   bool sending = false;
 
   @override
@@ -2022,7 +2033,6 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
         .toList();
     setState(() {
       sending = true;
-      messages.add(raw);
       chatController.clear();
     });
     var accepted = 0;
@@ -2070,7 +2080,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
         accepted++;
       }
       if (mounted && accepted > 0) {
-        setState(() => messages.add('လက်ခံပြီး: $accepted ပွဲ'));
+        showMessage(context, '$accepted ပွဲ Bet အောင်မြင်ပါသည်။');
       }
     } finally {
       if (mounted) setState(() => sending = false);
@@ -2148,8 +2158,13 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
           final store = AppStore.instance;
           final selected = fixtures.where((fixture) =>
             store.isTopFive(fixture['league'].toString()) ||
-            store.competitions.any((competition) =>
-              competition['name'] == fixture['league'] && competition['active'] != false)
+            store.competitions.any((competition) {
+              if (competition['active'] == false) return false;
+              final configured = (competition['name'] ?? '').toString().trim().toLowerCase();
+              final actual = fixture['league'].toString().trim().toLowerCase();
+              return configured.isNotEmpty &&
+                  (configured == actual || actual.endsWith(' - $configured'));
+            })
           ).toList();
           final grouped = <String, List<Map<String, dynamic>>>{};
           for (final fixture in selected) {
@@ -2184,21 +2199,14 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
                 color: const Color(0xFFE8E8E8),
                 child: Column(
                   children: [
-                    SizedBox(
-                      height: 110,
-                      child: ListView(
-                        children: messages.map((message) => Align(
-                          alignment: message.startsWith('လက်ခံပြီး:') ? Alignment.centerLeft : Alignment.centerRight,
-                          child: _ChatBubble(text: message, mine: !message.startsWith('လက်ခံပြီး:')),
-                        )).toList(),
-                      ),
-                    ),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Expanded(
                           child: TextField(
                             controller: chatController,
+                            style: const TextStyle(color: navy),
+                            cursorColor: green,
                             minLines: 1,
                             maxLines: 3,
                             keyboardType: TextInputType.multiline,
@@ -5327,6 +5335,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   final amountController = TextEditingController();
   final chatController = TextEditingController();
   final List<String> chatMessages = [];
+  String? _chatHistoryKey;
   List<Map<String, dynamic>> bets = [];
   bool loading = true;
   bool saving = false;
@@ -5342,6 +5351,33 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   void initState() {
     super.initState();
     loadBets();
+  }
+
+  Future<void> _restoreChatHistory(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(key);
+      final decoded = raw == null ? <dynamic>[] : jsonDecode(raw);
+      if (!mounted || _chatHistoryKey != key) return;
+      setState(() {
+        chatMessages
+          ..clear()
+          ..addAll(decoded is List ? decoded.map((e) => e.toString()) : <String>[]);
+      });
+    } catch (e) {
+      debugPrint('3D chat history load: $e');
+    }
+  }
+
+  Future<void> _saveChatHistory() async {
+    final key = _chatHistoryKey;
+    if (key == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(key, jsonEncode(chatMessages));
+    } catch (e) {
+      debugPrint('3D chat history save: $e');
+    }
   }
 
   Future<void> loadBets() async {
@@ -5436,9 +5472,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
         .where((line) => line.isNotEmpty)
         .toList();
     if (lines.isEmpty) return;
-    chatMessages.add(raw);
     chatController.clear();
-    if (mounted) setState(() {});
     var accepted = 0;
     for (final line in lines) {
       final match = RegExp(r'^(\d{3})\s*r?\s+(\d+)$', caseSensitive: false)
@@ -5471,11 +5505,15 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
         final previousCount = bets.length;
         await placeBet(draw);
         if (bets.length <= previousCount) return;
+        chatMessages.add('$betNumber  $amount pts');
         accepted++;
+        await _saveChatHistory();
+        if (mounted) setState(() {});
       }
     }
     if (mounted && accepted > 0) {
       chatMessages.add('လက်ခံပြီး: $accepted နံပါတ်');
+      await _saveChatHistory();
       setState(() {});
     }
   }
@@ -5785,6 +5823,11 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           final isOpen = draw['isOpen'] == true &&
             (draw['winningNumber']?.toString() ?? '').isEmpty;
           final drawId = draw['id']?.toString() ?? '';
+          final historyKey = drawId.isEmpty ? null : 'threeDChatHistory_${user.uid}_$drawId';
+          if (historyKey != null && _chatHistoryKey != historyKey) {
+            _chatHistoryKey = historyKey;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _restoreChatHistory(historyKey));
+          }
           final chosen = numberController.text.trim();
           final used = bets.where((b) =>
             b['userId']?.toString() == user.uid &&
@@ -5797,22 +5840,22 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
               Card(
                 color: panel,
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('လက်ကျန် Demo Points', style: TextStyle(color: pale)),
-                      const SizedBox(height: 5),
+                      const Text('လက်ကျန် Demo Points', style: TextStyle(color: pale, fontSize: 11)),
+                      const SizedBox(height: 2),
                       AnimatedBuilder(
                         animation: AppStore.instance,
                         builder: (context, _) => Text(
                           AppStore.instance.balance.toStringAsFixed(0),
-                          style: const TextStyle(color: green, fontSize: 26, fontWeight: FontWeight.bold),
+                          style: const TextStyle(color: green, fontSize: 19, fontWeight: FontWeight.bold),
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Text('Draw ရက်စွဲ: ' + (draw['drawDate']?.toString() ?? 'မရှိသေးပါ'),
-                        style: const TextStyle(color: pale)),
+                      const SizedBox(height: 4),
+                      Text('Draw ရက်စွဲ: ${_displayDrawDate(draw['drawDate'])}',
+                        style: const TextStyle(color: pale, fontSize: 11)),
                       Text(isOpen ? 'ထိုးကြေး လက်ခံနေသည်' :
                         (draw.isEmpty ? 'Draw မရှိသေးပါ' : 'ထိုးကြေး ပိတ်ထားသည်'),
                         style: TextStyle(color: isOpen ? green : Colors.orangeAccent)),
@@ -5822,7 +5865,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
               ),
               if (isOpen && !AppStore.instance.isOwner) ...[
                 Container(
-                  height: 230,
+                  height: 330,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: const Color(0xFFE8E8E8),
@@ -5874,8 +5917,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text('r = ပတ်လည်ခြောက်ကွက် • တစ်နံပါတ် 5,000 အများဆုံး • ရွေးထားသောနံပါတ် ထိုးပြီး: $used / 5,000',
-                  style: const TextStyle(color: pale, fontSize: 12)),
+                const SizedBox.shrink(),
               ] else if (isOpen && AppStore.instance.isOwner) ...[
                 const Card(
                   color: panel,
@@ -5971,9 +6013,7 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
     }
   }
 
-  final dateController = TextEditingController(
-    text: DateTime.now().toIso8601String().substring(0, 10),
-  );
+  final dateController = TextEditingController(text: _myanmarTodayKey());
   final winnerController = TextEditingController();
   bool saving = false;
 

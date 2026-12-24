@@ -136,6 +136,64 @@ def select_closest_pair(market, first_name, second_name, opposite_lines):
     }
 
 
+def select_all_paired_lines(markets, market_key, first_name, second_name, opposite_lines):
+    """Return every complete paired line supplied by the API, sorted by line."""
+    by_line = {}
+    for market in markets:
+        key = str(market.get("key", "")).strip().lower()
+        if key != market_key and not (market_key == "totals" and key == "total"):
+            continue
+        outcomes = market.get("outcomes") or []
+        first = []
+        second = []
+        for outcome in outcomes:
+            name = str(outcome.get("name", "")).strip().lower()
+            price = _valid_price(outcome)
+            try:
+                line = float(outcome.get("line"))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if price is None:
+                continue
+            entry = {"line": line, "name": name, "price": price}
+            if name == first_name:
+                first.append(entry)
+            elif name == second_name:
+                second.append(entry)
+
+        for a in first:
+            for b in second:
+                matches = (
+                    abs(a["line"] + b["line"]) < 0.000001
+                    if opposite_lines
+                    else abs(a["line"] - b["line"]) < 0.000001
+                )
+                if not matches:
+                    continue
+                pair = {
+                    "line": a["line"],
+                    first_name: {"line": a["line"], "price": a["price"]},
+                    second_name: {"line": b["line"], "price": b["price"]},
+                    "selectionRule": "best_paired_prices_for_each_api_line",
+                }
+                line_key = round(abs(a["line"]) if opposite_lines else a["line"], 6)
+                score = (
+                    max(abs(a["price"] - 2.0), abs(b["price"] - 2.0)),
+                    abs(a["price"] - 2.0) + abs(b["price"] - 2.0),
+                )
+                previous = by_line.get(line_key)
+                if previous is None or score < previous[0]:
+                    by_line[line_key] = (score, pair)
+
+    pairs = [entry[1] for entry in by_line.values()]
+    return sorted(
+        pairs,
+        key=lambda pair: (
+            abs(float(pair["line"])) if opposite_lines else float(pair["line"])
+        ),
+    )
+
+
 def _round_to_nearest_5(value):
     """Round signed Myanmar odds units to the nearest 5."""
     import math
@@ -286,17 +344,35 @@ def convert_totals_to_myanmar(pair):
 
 def select_markets(markets):
     selected = {}
-    for market in markets:
-        key = str(market.get("key", "")).strip().lower()
-        if key == "handicap":
-            pair = select_closest_pair(market, "home", "away", True)
-            if pair:
-                selected["handicap"] = pair
-        elif key in ("total", "totals"):
-            pair = select_closest_pair(market, "over", "under", False)
-            if pair:
-                selected["totals"] = pair
+    handicap_lines = select_all_paired_lines(
+        markets, "handicap", "home", "away", True
+    )
+    totals_lines = select_all_paired_lines(
+        markets, "totals", "over", "under", False
+    )
+
+    # Keep the legacy single-pair fields for existing app compatibility.
+    if handicap_lines:
+        selected["handicapLines"] = handicap_lines
+        selected["handicap"] = select_closest_pair_from_pairs(handicap_lines)
+    if totals_lines:
+        selected["totalsLines"] = totals_lines
+        selected["totals"] = select_closest_pair_from_pairs(totals_lines)
     return selected
+
+
+def select_closest_pair_from_pairs(pairs):
+    """Choose the complete pair with both prices closest to decimal 2.00."""
+    if not pairs:
+        return None
+    def score(pair):
+        prices = [
+            float((pair.get("home") or pair.get("over") or {}).get("price")),
+            float((pair.get("away") or pair.get("under") or {}).get("price")),
+        ]
+        deviations = [abs(price - 2.0) for price in prices]
+        return max(deviations), sum(deviations)
+    return min(pairs, key=score)
 
 def main():
     api_key = os.environ.get("ODDSGRID_API_KEY")
@@ -355,6 +431,20 @@ def main():
             selected_markets["totalsMyanmar"] = convert_totals_to_myanmar(
                 selected_markets.get("totals")
             )
+            selected_markets["handicapLinesMyanmar"] = [
+                converted for pair in selected_markets.get("handicapLines", [])
+                if (converted := {
+                    "pair": pair,
+                    "myanmar": convert_handicap_to_myanmar(pair),
+                })["myanmar"] is not None
+            ]
+            selected_markets["totalsLinesMyanmar"] = [
+                converted for pair in selected_markets.get("totalsLines", [])
+                if (converted := {
+                    "pair": pair,
+                    "myanmar": convert_totals_to_myanmar(pair),
+                })["myanmar"] is not None
+            ]
             doc_ref = db.collection("odds_matches").document(event_id)
             old_snapshot = doc_ref.get()
             old_data = old_snapshot.to_dict() if old_snapshot.exists else {}

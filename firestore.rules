@@ -279,9 +279,9 @@ service cloud.firestore {
 
       allow update: if (
         isOwner()
-        && resource.data.role == 'user'
+        && (resource.data.role == 'user' || resource.data.role == 'agent')
         && request.resource.data.uid == accountUid
-        && request.resource.data.role == 'user'
+        && request.resource.data.role == resource.data.role
         && request.resource.data.balance is number
         && request.resource.data.balance > resource.data.balance
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance', 'updatedAt', 'lastTransactionId'])
@@ -424,26 +424,6 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.senderAfter == request.resource.data.balance
         && request.resource.data.balance
           == resource.data.balance - getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
-      ) || (
-        signedIn()
-        && accountUid == request.auth.uid
-        && (resource.data.role == 'user' || resource.data.role == 'agent')
-        && request.resource.data.uid == accountUid
-        && request.resource.data.role == resource.data.role
-        && request.resource.data.balance is number
-        && request.resource.data.balance > resource.data.balance
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['balance', 'updatedAt', 'lastTransactionId'])
-        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
-        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == '3dPayout'
-        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.actorUid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverUid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverBefore == resource.data.balance
-        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverAfter == request.resource.data.balance
-        && request.resource.data.balance
-          == resource.data.balance + getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
-        && existsAfter(/databases/$(database)/documents/threeDBets/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.threeDBetId))
-        && getAfter(/databases/$(database)/documents/threeDBets/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.threeDBetId)).data.settlementTransactionId == request.resource.data.lastTransactionId
       );
 
       allow delete: if false;
@@ -628,37 +608,6 @@ service cloud.firestore {
         && request.resource.data.amount
           == getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount
             * getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payoutMultiplier
-      ) || (
-        signedIn()
-        && request.resource.data.type == '3dPayout'
-        && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.receiverUid == request.auth.uid
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.receiverAfter == request.resource.data.receiverBefore + request.resource.data.amount
-        && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
-        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.receiverAfter
-        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId))
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.settled == true
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.settlementTransactionId == transactionId
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId == request.resource.data.drawId
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.agentIdAtPlacement == request.resource.data.agentId
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payout == request.resource.data.amount
-        && (
-          (getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payoutMultiplier == get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.get('exactMultiplier', 550)
-            && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number == get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber)
-          || (getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payoutMultiplier == get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.get('relatedMultiplier', 10)
-            && (get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.permutationNumbers.hasAny([getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number])
-              || get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.adjacentNumbers.hasAny([getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.number])))
-        )
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.drawId
-          == request.resource.data.drawId
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.won == true
-        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == false
-        && request.resource.data.amount
-          == getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount * getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payoutMultiplier
       );
 
       allow update, delete: if false;
@@ -711,8 +660,7 @@ service cloud.firestore {
           )
         );
 
-      allow update: if signedIn()
-        && (isOwner() || resource.data.userId == request.auth.uid)
+      allow update: if isOwner();
         && resource.data.settled == false
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['settled', 'won', 'winningNumber', 'payout', 'payoutMultiplier', 'settledAt', 'settlementTransactionId'])

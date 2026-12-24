@@ -5838,7 +5838,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                       if (chatMessages.isEmpty)
                         const Align(
                           alignment: Alignment.centerLeft,
-                          child: _ChatBubble(text: 'ဥပမာ\\n546 3000\\n878 5000\\n123r 5000', mine: false),
+                          child: _ChatBubble(text: 'ဥပမာ\n546 3000\n878 5000\n123r 5000', mine: false),
                         ),
                       ...chatMessages.map((message) => Align(
                         alignment: message.startsWith('လက်ခံပြီး:') ? Alignment.centerLeft : Alignment.centerRight,
@@ -5858,7 +5858,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                         maxLines: 4,
                         keyboardType: TextInputType.multiline,
                         decoration: const InputDecoration(
-                          hintText: '546 3000\\n123r 5000',
+                          hintText: '546 3000\n123r 5000',
                           filled: true,
                           fillColor: panel,
                           border: OutlineInputBorder(),

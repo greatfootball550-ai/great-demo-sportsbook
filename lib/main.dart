@@ -2957,6 +2957,7 @@ class MatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (legacyLayout) return _buildLegacyLayout(context);
+
     final id = match['id'].toString();
     final home = match['home'].toString();
     final away = match['away'].toString();
@@ -2985,8 +2986,13 @@ class MatchCard extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.all(14),
-                child: Text('ဂိုးပေါင်းကြေး ($total)',
-                  style: const TextStyle(color: green, fontWeight: FontWeight.bold)),
+                child: Text(
+                  'ဂိုးပေါင်းကြေး ($total)',
+                  style: const TextStyle(
+                    color: green,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
               ListTile(
                 title: const Text('Over', style: TextStyle(color: pale)),
@@ -3014,11 +3020,15 @@ class MatchCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(match['time'].toString(),
-                  style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                child: Text(
+                  match['time'].toString(),
+                  style: const TextStyle(color: Colors.white60, fontSize: 10),
+                ),
               ),
-              Text(match['league'].toString(),
-                style: const TextStyle(color: Colors.white60, fontSize: 10)),
+              Text(
+                match['league'].toString(),
+                style: const TextStyle(color: Colors.white60, fontSize: 10),
+              ),
             ],
           ),
           const SizedBox(height: 3),
@@ -3032,7 +3042,11 @@ class MatchCard extends StatelessWidget {
                   giving == home ? handicap : null,
                   giving == home,
                   selected?['team'] == home,
-                  () => choose(home, handicap, giving == home ? 'အပေါ်ကြေး' : 'အောက်ကြေး'),
+                  () => choose(
+                    home,
+                    handicap,
+                    giving == home ? 'အပေါ်ကြေး' : 'အောက်ကြေး',
+                  ),
                 ),
               ),
               Expanded(
@@ -3044,17 +3058,24 @@ class MatchCard extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text('($total)',
+                        Text(
+                          '($total)',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: selected?['team'] == 'Over' || selected?['team'] == 'Under'
-                                ? green : pale,
+                            color: selected?['team'] == 'Over' ||
+                                    selected?['team'] == 'Under'
+                                ? green
+                                : pale,
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                          )),
-                        if (selected?['team'] == 'Over' || selected?['team'] == 'Under')
-                          Text(selected!['team'].toString(),
-                            style: const TextStyle(color: green, fontSize: 10)),
+                          ),
+                        ),
+                        if (selected?['team'] == 'Over' ||
+                            selected?['team'] == 'Under')
+                          Text(
+                            selected!['team'].toString(),
+                            style: const TextStyle(color: green, fontSize: 10),
+                          ),
                       ],
                     ),
                   ),
@@ -3067,7 +3088,11 @@ class MatchCard extends StatelessWidget {
                   giving == away ? handicap : null,
                   giving == away,
                   selected?['team'] == away,
-                  () => choose(away, handicap, giving == away ? 'အပေါ်ကြေး' : 'အောက်ကြေး'),
+                  () => choose(
+                    away,
+                    handicap,
+                    giving == away ? 'အပေါ်ကြေး' : 'အောက်ကြေး',
+                  ),
                 ),
               ),
             ],
@@ -3083,49 +3108,50 @@ class MatchCard extends StatelessWidget {
     bool giving,
     bool active,
     VoidCallback tap,
-  ) => InkWell(
-    onTap: tap,
-    child: SizedBox(
-      height: 54,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (odds != null)
-            Text(odds,
-              maxLines: 1,
-              style: const TextStyle(color: green, fontSize: 11, fontWeight: FontWeight.bold)),
-          Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: active ? green : (giving ? Colors.redAccent : pale),
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
-              decoration: active ? TextDecoration.underline : TextDecoration.none,
-            ),
+  ) =>
+      InkWell(
+        onTap: tap,
+        child: SizedBox(
+          height: 54,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (odds != null)
+                Text(
+                  odds,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: green,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: active ? green : (giving ? Colors.redAccent : pale),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                  decoration:
+                      active ? TextDecoration.underline : TextDecoration.none,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 
-  final Map<String, dynamic> match;
-
-
-
-
-  @override
   Widget _buildLegacyLayout(BuildContext context) {
-    final store = AppStore.instance;
     final id = match['id'].toString();
     final home = match['home'].toString();
     final away = match['away'].toString();
     final giving = match['handicapTeam'].toString();
     final handicap = match['handicap'].toString();
     final total = match['overUnder'].toString();
-    final selected = store.pickFor(id);
+    final selected = AppStore.instance.pickFor(id);
 
     void choose(String team, String odds, String type) {
       onPick({
@@ -3238,93 +3264,89 @@ class MatchCard extends StatelessWidget {
     bool giving,
     bool active,
     VoidCallback tap,
-  ) => InkWell(
-    onTap: tap,
-    child: Container(
-      height: 46,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: active ? green : navy,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: active ? green : Colors.white10,
+  ) =>
+      InkWell(
+        onTap: tap,
+        child: Container(
+          height: 46,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? green : navy,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: active ? green : Colors.white10),
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: green.withOpacity(.55),
+                      blurRadius: 12,
+                      spreadRadius: 1,
+                    ),
+                  ]
+                : [],
+          ),
+          child: Text(
+            name,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: active ? navy : (giving ? Colors.redAccent : pale),
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
+          ),
         ),
-        boxShadow: active
-            ? [
-                BoxShadow(
-                  color: green.withOpacity(.55),
-                  blurRadius: 12,
-                  spreadRadius: 1,
-                ),
-              ]
-            : [],
-      ),
-      child: Text(
-        name,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: active
-              ? navy
-              : (giving ? Colors.redAccent : pale),
-          fontWeight: FontWeight.bold,
-          fontSize: 13,
-        ),
-      ),
-    ),
-  );
+      );
 
   Widget _legacyMarketButton(
     String name,
     String odds,
     bool active,
     VoidCallback tap,
-  ) => InkWell(
-    onTap: tap,
-    child: Container(
-      height: 46,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: active ? green : navy,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: active ? green : Colors.white12,
-        ),
-        boxShadow: active
-            ? [
-                BoxShadow(
-                  color: green.withOpacity(.55),
-                  blurRadius: 12,
-                  spreadRadius: 1,
+  ) =>
+      InkWell(
+        onTap: tap,
+        child: Container(
+          height: 46,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? green : navy,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: active ? green : Colors.white12),
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: green.withOpacity(.55),
+                      blurRadius: 12,
+                      spreadRadius: 1,
+                    ),
+                  ]
+                : [],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                name,
+                style: TextStyle(
+                  color: active ? navy : pale,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
                 ),
-              ]
-            : [],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            name,
-            style: TextStyle(
-              color: active ? navy : pale,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                odds,
+                style: TextStyle(
+                  color: active ? navy : green,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 6),
-          Text(
-            odds,
-            style: TextStyle(
-              color: active ? navy : green,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 }
-}
+
 // BET SLIP
 class BetSlipPage extends StatelessWidget {
   const BetSlipPage({super.key});

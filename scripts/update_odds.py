@@ -211,6 +211,64 @@ def convert_handicap_to_myanmar(pair):
     }
 
 
+def _totals_base(line):
+    """Return normalized Myanmar totals base as (prefix, signed units)."""
+    value = float(line)
+    whole = int(value)
+    fraction = round(value - whole, 2)
+    if fraction == 0.0:
+        return (str(whole), 0)
+    if fraction == 0.25:
+        return (str(whole), -50)
+    if fraction == 0.50:
+        # N-100 is equivalent to (N+1)+100; use the normalized form.
+        return (str(whole + 1), 100)
+    if fraction == 0.75:
+        return (str(whole + 1), 50)
+    raise ValueError(f"Unsupported totals line: {line}")
+
+
+def convert_totals_to_myanmar(pair):
+    """Convert selected Over/Under prices using Over minus Under."""
+    if not pair:
+        return None
+    over = pair.get("over") or {}
+    under = pair.get("under") or {}
+    try:
+        over_line = float(over["line"])
+        under_line = float(under["line"])
+        over_price = float(over["price"])
+        under_price = float(under["price"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    if abs(over_line - under_line) >= 0.000001:
+        return None
+    try:
+        prefix, base_units = _totals_base(over_line)
+    except ValueError:
+        return None
+
+    difference_units = int(round((over_price - under_price) * 100))
+    final_units = _round_to_nearest_5(base_units + difference_units)
+    if final_units > 0:
+        value = f"{prefix}+{final_units}"
+    elif final_units < 0:
+        value = f"{prefix}{final_units}"
+    else:
+        value = f"{prefix}L"
+
+    return {
+        "line": over_line,
+        "overPrice": over_price,
+        "underPrice": under_price,
+        "base": f"{prefix}+{base_units}" if base_units > 0 else (f"{prefix}{base_units}" if base_units < 0 else f"{prefix}L"),
+        "priceDifference": difference_units,
+        "myanmarOdds": value,
+        "rounding": "nearest_5",
+    }
+
+
 def select_markets(markets):
     selected = {}
     for market in markets:
@@ -278,6 +336,9 @@ def main():
             selected_markets = select_markets(markets)
             selected_markets["handicapMyanmar"] = convert_handicap_to_myanmar(
                 selected_markets.get("handicap")
+            )
+            selected_markets["totalsMyanmar"] = convert_totals_to_myanmar(
+                selected_markets.get("totals")
             )
             doc_ref = db.collection("odds_matches").document(event_id)
             old_snapshot = doc_ref.get()

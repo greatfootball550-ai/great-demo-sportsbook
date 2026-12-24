@@ -5959,6 +5959,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           final drawId = draw['id']?.toString() ?? '';
           final historyKey = drawId.isEmpty ? null : 'threeDChatHistory_${user.uid}_$drawId';
           final drawDate = draw['drawDate']?.toString() ?? '';
+          final historyExpired = _historyExpired(drawDate);
+          if (historyExpired && historyKey != null && chatMessages.isNotEmpty) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _expireChatHistory(historyKey));
+          }
           if (historyKey != null && _chatHistoryKey != historyKey) {
             _chatHistoryKey = historyKey;
             _chatHistoryDrawDate = drawDate;
@@ -6148,6 +6152,9 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
 
   final dateController = TextEditingController(text: _myanmarTodayKey());
   final winnerController = TextEditingController();
+  final exactMultiplierController = TextEditingController(text: '550');
+  final relatedMultiplierController = TextEditingController(text: '10');
+  String? loadedMultiplierDrawId;
   bool saving = false;
 
   DocumentReference<Map<String, dynamic>> get drawRef =>
@@ -6203,10 +6210,22 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
     await updateDraw({}, {
       'id': DateTime.now().microsecondsSinceEpoch.toString(),
       'drawDate': date,
+      'exactMultiplier': 550,
+      'relatedMultiplier': 10,
       'winningNumber': '',
       'isOpen': true,
       'createdAt': DateTime.now().toIso8601String(),
     });
+  }
+
+  Future<void> savePayoutSettings(Map<String, dynamic> current) async {
+    final exact = int.tryParse(exactMultiplierController.text.trim());
+    final related = int.tryParse(relatedMultiplierController.text.trim());
+    if (exact == null || related == null || exact < 1 || related < 1 || exact > 10000 || related > 10000) {
+      showMessage(context, 'ဆုကြေးနှုန်းကို 1 မှ 10,000 အတွင်း ဂဏန်းဖြင့် ထည့်ပါ။');
+      return;
+    }
+    await updateDraw(current, {'exactMultiplier': exact, 'relatedMultiplier': related});
   }
 
   Future<void> publishResult(Map<String, dynamic> current) async {
@@ -6243,6 +6262,8 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
   void dispose() {
     dateController.dispose();
     winnerController.dispose();
+    exactMultiplierController.dispose();
+    relatedMultiplierController.dispose();
     super.dispose();
   }
 
@@ -6262,6 +6283,12 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
             : <String, dynamic>{};
           final exists = draw.isNotEmpty;
           final isOpen = draw['isOpen'] == true;
+          final activeDrawId = draw['id']?.toString() ?? '';
+          if (activeDrawId.isNotEmpty && loadedMultiplierDrawId != activeDrawId) {
+            loadedMultiplierDrawId = activeDrawId;
+            exactMultiplierController.text = (draw['exactMultiplier'] ?? 550).toString();
+            relatedMultiplierController.text = (draw['relatedMultiplier'] ?? 10).toString();
+          }
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -6288,6 +6315,23 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
                     ? draw['winningNumber'].toString() : '---',
                     style: const TextStyle(color: green, fontSize: 24, fontWeight: FontWeight.bold)),
                 )),
+                Card(color: panel, child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('ဆုကြေး / Settlement နှုန်းထား', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    TextField(controller: exactMultiplierController, keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'အတိအကျ နံပါတ်မှန် ဆုကြေး (ဆ)', filled: true, fillColor: navy)),
+                    const SizedBox(height: 8),
+                    TextField(controller: relatedMultiplierController, keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'အလှည့် / နောက်ဆုံးဂဏန်း ဆုကြေး (ဆ)', filled: true, fillColor: navy)),
+                    const SizedBox(height: 8),
+                    SizedBox(width: double.infinity, child: ElevatedButton(
+                      onPressed: saving ? null : () => savePayoutSettings(draw),
+                      child: const Text('ဆုကြေးနှုန်း သိမ်းမည်'),
+                    )),
+                  ]),
+                )),
                 if (isOpen) SizedBox(width: double.infinity, child: OutlinedButton(
                   onPressed: saving ? null : () => updateDraw(draw, {'isOpen': false}),
                   child: const Text('ထိုးကြေးပိတ်မည်'),
@@ -6302,7 +6346,7 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
                 ],
               ],
               const SizedBox(height: 12),
-              const Text('နံပါတ်မှန်လျှင် ထိုးကြေး × 550 ဆ ပြန်ပေးမည်။',
+              const Text('ဆုကြေးနှုန်းများကို Owner မှ သတ်မှတ်နိုင်ပါသည်။',
                 style: TextStyle(color: pale)),
             ],
           );

@@ -131,9 +131,16 @@ Map<String, dynamic>? _apiFixtureToCard(
       : leagueName.isEmpty
           ? country
           : '$country - $leagueName';
+  final sourceLeagueId = leagueData['id']?.toString() ?? data['leagueId']?.toString() ?? '';
+  final leagueKey = sourceLeagueId.isNotEmpty
+      ? 'id:$sourceLeagueId'
+      : 'name:${country.trim().toLowerCase()}::${leagueName.trim().toLowerCase()}';
 
   return {
     'id': data['eventId']?.toString() ?? documentId,
+    'leagueKey': leagueKey,
+    'leagueCountry': country,
+    'leagueName': leagueName,
     'league': league.isEmpty ? 'Football' : league,
     'time': _formatMyanmarKickoff(parsedKickoff),
     'home': home,

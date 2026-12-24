@@ -124,8 +124,8 @@ Map<String, dynamic>? _apiFixtureToCard(
   final leagueData = data['league'] is Map
       ? Map<String, dynamic>.from(data['league'] as Map)
       : <String, dynamic>{};
-  final country = leagueData['country']?.toString() ?? '';
-  final leagueName = leagueData['name']?.toString() ?? '';
+  final country = (leagueData['country'] ?? data['country'] ?? '').toString();
+  final leagueName = (leagueData['name'] ?? data['leagueName'] ?? '').toString();
   final league = country.isEmpty
       ? leagueName
       : leagueName.isEmpty
@@ -5634,7 +5634,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           throw StateError('Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။');
         }
       } else {
-        if (!profileSnapshot.exists || profile['role'] != 'user' || profile['isActive'] == false || profile['bettingEnabled'] == false) {
+        if (!profileSnapshot.exists || profile['role'] != 'user' || profile['isActive'] != true || profile['bettingEnabled'] == false) {
           throw StateError('သင့် Agent က Betting ခွင့်ကို ပိတ်ထားပါသည်။');
         }
       }

@@ -5579,8 +5579,6 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   List<Map<String, dynamic>> bets = [];
   bool loading = true;
   bool saving = false;
-  bool settling = false;
-  bool checkingPendingDraws = false;
   bool viewingAllBets = false;
   bool viewingAgentBets = false;
 
@@ -5739,41 +5737,6 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       if (mounted) showMessage(context, '3D မှတ်တမ်း ဖတ်မရပါ။ Firestore Rules / Index စစ်ဆေးပါ။');
     } finally {
       if (mounted) setState(() => loading = false);
-    }
-    await settlePublishedPendingDraws();
-  }
-
-  // Recheck archived draws when a user returns after being offline.
-  Future<void> settlePublishedPendingDraws() async {
-    if (checkingPendingDraws || settling || !mounted) return;
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-    // Only the signed-in account's own bets may be settled from this screen.
-    final pendingDrawIds = bets
-        .where((bet) => bet['userId']?.toString() == user.uid &&
-            bet['settled'] != true)
-        .map((bet) => bet['drawId']?.toString() ?? '')
-        .where((id) => id.isNotEmpty)
-        .toSet();
-    if (pendingDrawIds.isEmpty) return;
-
-    checkingPendingDraws = true;
-    try {
-      for (final drawId in pendingDrawIds) {
-        final snapshot = await FirebaseFirestore.instance
-            .collection('threeDDraws').doc(drawId).get();
-        final archivedDraw = snapshot.data();
-        if (archivedDraw == null) continue;
-        final winner = archivedDraw['winningNumber']?.toString() ?? '';
-        if (archivedDraw['isOpen'] == false &&
-            RegExp(r'^\d{3}$').hasMatch(winner)) {
-          await settle({...archivedDraw, 'id': drawId});
-        }
-      }
-    } catch (e) {
-      debugPrint('3D pending draw settlement check: $e');
-    } finally {
-      checkingPendingDraws = false;
     }
   }
 
@@ -6009,114 +5972,6 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     }
   }
 
-  Future<void> settle(Map<String, dynamic> draw) async {
-    final user = FirebaseAuth.instance.currentUser;
-    final drawId = draw['id']?.toString() ?? '';
-    final winner = draw['winningNumber']?.toString() ?? '';
-    if (user == null || drawId.isEmpty ||
-        !RegExp(r'^\d{3}$').hasMatch(winner) || settling) return;
-
-    settling = true;
-    var totalPayout = 0;
-    try {
-      final userBets = await betsRef
-          .where('userId', isEqualTo: user.uid)
-          .get();
-      final pending = userBets.docs.where((doc) =>
-          doc.data()['drawId']?.toString() == drawId &&
-          doc.data()['settled'] != true);
-      for (final betDoc in pending) {
-        final db = FirebaseFirestore.instance;
-        final betRef = betDoc.reference;
-        final accountRef = db.collection('pointsAccounts').doc(user.uid);
-        final drawRef = db.collection('threeDDraws').doc(drawId);
-        final txRef = db.collection('pointsTransactions').doc();
-        var credited = 0;
-        await db.runTransaction((transaction) async {
-          final betSnapshot = await transaction.get(betRef);
-          final accountSnapshot = await transaction.get(accountRef);
-          final drawSnapshot = await transaction.get(drawRef);
-          if (!betSnapshot.exists || !accountSnapshot.exists) return;
-          final bet = betSnapshot.data()!;
-          if (bet['settled'] == true) return;
-          final liveDraw = drawSnapshot.data() ?? <String, dynamic>{};
-          if (liveDraw['id']?.toString() != drawId ||
-              liveDraw['isOpen'] == true ||
-              liveDraw['winningNumber']?.toString() != winner) {
-            throw StateError('Owner ထုတ်ပြန်ထားသော Draw Result နှင့် မကိုက်ညီပါ။');
-          }
-          final stake = (bet['amount'] as num?)?.toInt() ?? 0;
-          final exactMultiplier = (liveDraw['exactMultiplier'] as num?)?.toInt() ?? 550;
-          final relatedMultiplier = (liveDraw['relatedMultiplier'] as num?)?.toInt() ?? 10;
-          final multiplier = threeDPayoutMultiplier(
-            bet['number']?.toString() ?? '', winner,
-            exactMultiplier: exactMultiplier,
-            relatedMultiplier: relatedMultiplier,
-          );
-          final won = multiplier > 0;
-          final payout = stake * multiplier;
-          final account = accountSnapshot.data()!;
-          final before = (account['balance'] as num?)?.toDouble() ?? 0;
-          final after = before + payout;
-          transaction.update(betRef, {
-            'settled': true,
-            'won': won,
-            'winningNumber': winner,
-            'payout': payout,
-            'payoutMultiplier': multiplier,
-            'settledAt': FieldValue.serverTimestamp(),
-            if (payout > 0) 'settlementTransactionId': txRef.id,
-          });
-          if (payout > 0) {
-            transaction.update(accountRef, {
-              'balance': after,
-              'updatedAt': FieldValue.serverTimestamp(),
-              'lastTransactionId': txRef.id,
-            });
-            transaction.set(txRef, {
-              'type': '3dPayout',
-              'actorUid': user.uid,
-              'senderUid': '',
-              'receiverUid': user.uid,
-              'senderName': '3D Demo',
-              'receiverName': 'Account',
-              'userName': bet['userName']?.toString() ?? '',
-              'userId': user.uid,
-              'agentId': bet['agentIdAtPlacement']?.toString() ?? '',
-              'amount': payout,
-              'senderBefore': 0,
-              'senderAfter': 0,
-              'receiverBefore': before,
-              'receiverAfter': after,
-              'balanceBefore': before,
-              'balanceAfter': after,
-              'drawId': drawId,
-              'threeDBetId': betRef.id,
-              'number': bet['number']?.toString() ?? '',
-              'payoutMultiplier': multiplier,
-              'createdAt': FieldValue.serverTimestamp(),
-            });
-          }
-          credited = payout;
-        });
-        totalPayout += credited;
-      }
-      try {
-        await AppStore.instance.loadPointsAccount();
-      } catch (refreshError) {
-        debugPrint('3D payout balance refresh: $refreshError');
-      }
-      await loadBets();
-      if (mounted && totalPayout > 0) {
-        showMessage(context, 'အနိုင်ရ Demo Points ' + totalPayout.toString() + ' ပြန်ပေးပြီးပါပြီ။');
-      }
-    } catch (e) {
-      debugPrint('3D settlement: $e');
-      if (mounted) showMessage(context, '3D ဆုကြေးရှင်းတမ်း မပြီးသေးပါ။ နောက်တစ်ကြိမ် ပြန်စမ်းပါ။');
-    } finally {
-      settling = false;
-    }
-  }
 
   @override
   void dispose() {
@@ -6144,15 +5999,6 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           final draw = config['threeDDraw'] is Map
             ? Map<String, dynamic>.from(config['threeDDraw'] as Map)
             : <String, dynamic>{};
-          if (draw.isNotEmpty &&
-              (draw['winningNumber']?.toString() ?? '').isNotEmpty &&
-              !settling &&
-              bets.any((bet) =>
-                bet['userId']?.toString() == user.uid &&
-                bet['drawId']?.toString() == draw['id']?.toString() &&
-                bet['settled'] != true)) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => settle(draw));
-          }
           final isOpen = draw['isOpen'] == true &&
             (draw['winningNumber']?.toString() ?? '').isEmpty;
           final drawId = draw['id']?.toString() ?? '';

@@ -64,18 +64,23 @@ exports.queueThreeDSettlement = onDocumentUpdated(
       const page = await query.get();
       if (page.empty) break;
 
+      const jobRefs = page.docs.map((betDocument) =>
+        db.collection(JOB_COLLECTION).doc(drawId + '__' + betDocument.id),
+      );
+      const existingJobs = await db.getAll(...jobRefs);
       const batch = db.batch();
-      for (const betDocument of page.docs) {
-        const jobId = drawId + '__' + betDocument.id;
-        const jobRef = db.collection(JOB_COLLECTION).doc(jobId);
-        batch.set(jobRef, {
+      for (let index = 0; index < page.docs.length; index += 1) {
+        if (existingJobs[index].exists) continue;
+        batch.create(jobRefs[index], {
           drawId,
-          betId: betDocument.id,
+          betId: page.docs[index].id,
           status: 'pending',
           createdAt: FieldValue.serverTimestamp(),
-        }, { merge: true });
+        });
       }
-      await batch.commit();
+      if (existingJobs.some((job) => !job.exists)) {
+        await batch.commit();
+      }
 
       queuedCount += page.size;
       lastDocument = page.docs[page.docs.length - 1];

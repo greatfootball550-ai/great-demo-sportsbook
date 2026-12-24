@@ -202,6 +202,7 @@ def convert_handicap_to_myanmar(pair):
     # handicap value to the nearest 5 (e.g. -74 becomes -75).
     difference_units = int(round((minus_price - plus_price) * 100))
     final_units = _round_to_nearest_5(base_units + difference_units)
+    base_prefix = prefix
     prefix, final_units = _normalize_myanmar_odds(prefix, final_units)
     if final_units > 0:
         value = f"{prefix}+{final_units}"
@@ -215,7 +216,7 @@ def convert_handicap_to_myanmar(pair):
         "line": line,
         "minusPrice": minus_price,
         "plusPrice": plus_price,
-        "base": f"{prefix}{'+' if base_units > 0 else ''}{base_units}" if base_units else f"{prefix}L",
+        "base": f"{base_prefix}{'+' if base_units > 0 else ''}{base_units}" if base_units else f"{base_prefix}L",
         "priceDifference": difference_units,
         "myanmarOdds": value,
         "rounding": "nearest_5",
@@ -263,6 +264,7 @@ def convert_totals_to_myanmar(pair):
 
     difference_units = int(round((over_price - under_price) * 100))
     final_units = _round_to_nearest_5(base_units + difference_units)
+    base_prefix = prefix
     prefix, final_units = _normalize_myanmar_odds(prefix, final_units)
     if final_units > 0:
         value = f"{prefix}+{final_units}"
@@ -275,7 +277,7 @@ def convert_totals_to_myanmar(pair):
         "line": over_line,
         "overPrice": over_price,
         "underPrice": under_price,
-        "base": f"{prefix}+{base_units}" if base_units > 0 else (f"{prefix}{base_units}" if base_units < 0 else f"{prefix}L"),
+        "base": f"{base_prefix}+{base_units}" if base_units > 0 else (f"{base_prefix}{base_units}" if base_units < 0 else f"{base_prefix}L"),
         "priceDifference": difference_units,
         "myanmarOdds": value,
         "rounding": "nearest_5",

@@ -5548,11 +5548,15 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     final drawRef = db.collection('threeDDraws').doc(drawId);
     final profileRef = db.collection('userProfiles').doc(user.uid);
     try {
+      final accountRoleSnapshot = await accountRef.get();
+      final isAgentAccount = AppStore.instance.currentAgent != null ||
+          accountRoleSnapshot.data()?['role'] == 'agent';
       final profileSnapshot = await profileRef.get();
       final profile = profileSnapshot.data() ?? {};
-      if (AppStore.instance.currentAgent != null) {
+      Map<String, dynamic>? agentData;
+      if (isAgentAccount) {
         final agentSnapshot = await db.collection('agents').doc(user.uid).get();
-        final agentData = agentSnapshot.data();
+        agentData = agentSnapshot.data();
         if (!agentSnapshot.exists || agentData == null || agentData['active'] != true || agentData['bettingEnabled'] == false) {
           throw StateError('Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။');
         }
@@ -5561,8 +5565,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           throw StateError('သင့် Agent က Betting ခွင့်ကို ပိတ်ထားပါသည်။');
         }
       }
-      final assignedAgentId = profile['agentId']?.toString() ?? '';
-      if (assignedAgentId.isNotEmpty) {
+      final assignedAgentId = isAgentAccount
+          ? user.uid
+          : (profile['agentId']?.toString() ?? '');
+      if (!isAgentAccount && assignedAgentId.isNotEmpty) {
         final agentCode = profile['agentCode']?.toString() ?? '';
         final linkedAgentSnapshot = agentCode.isEmpty
             ? null
@@ -5574,12 +5580,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           throw StateError('သင့် Agent က Betting ခွင့်ကို ပိတ်ထားပါသည်။');
         }
       }
-      final agentIdAtPlacement = assignedAgentId.isNotEmpty
-          ? assignedAgentId
-          : (AppStore.instance.currentAgent != null ? user.uid : '');
-      final agentNameAtPlacement = assignedAgentId.isNotEmpty
-          ? (profile['agentName']?.toString() ?? '')
-          : (AppStore.instance.currentAgent?['name']?.toString() ?? '');
+      final agentIdAtPlacement = assignedAgentId;
+      final agentNameAtPlacement = isAgentAccount
+          ? (agentData?['name']?.toString() ?? AppStore.instance.currentAgent?['name']?.toString() ?? '')
+          : (profile['agentName']?.toString() ?? '');
       final counterId = user.uid + '_' + drawId + '_' + number;
       final counterRef = db.collection('threeDUserCounters').doc(counterId);
       final betRef = betsRef.doc();

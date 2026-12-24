@@ -54,7 +54,11 @@ test('3D chat history remains local, per user and per draw, and expires at Myanm
 });
 
 test('3D settlement is Owner-only and agent accounts can receive payouts', () => {
-  assert.match(rules, /allow update: if isOwner\(\);[\s\S]{0,40}allow delete: if false;/);
+  const threeDBetRules = rules.slice(
+    rules.indexOf('match /threeDBets/{betId}'),
+    rules.indexOf('match /threeDUserCounters/{counterId}'),
+  );
+  assert.match(threeDBetRules, /allow update: if isOwner\(\);\s+allow delete: if false;/);
   assert.match(rules, /\(resource\.data\.role == 'user' \|\| resource\.data\.role == 'agent'\)[\s\S]{0,180}request\.resource\.data\.role == resource\.data\.role/);
   assert.doesNotMatch(rules, /signedIn\(\)\s*&& request\.resource\.data\.type == '3dPayout'/);
   assert.doesNotMatch(rules, /allow update: if signedIn\(\)\s*&& \(isOwner\(\) \|\| resource\.data\.userId == request\.auth\.uid\)/);

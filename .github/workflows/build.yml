@@ -8,7 +8,7 @@ on:
         description: "Build final APKs only after validation passes"
         required: true
         type: boolean
-        default: false
+        default: true
   push:
     branches:
       - feature/run106-3d-myanmar-chat-fixes

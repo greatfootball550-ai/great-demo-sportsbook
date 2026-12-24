@@ -7,7 +7,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 const navy = Color(0xFF07152F);
 const panel = Color(0xFF10264D);
-const green = Color(0xFF08C66A);
+const appRole = String.fromEnvironment('APP_ROLE', defaultValue: 'user');
+const green = appRole == 'owner'
+    ? Color(0xFFE53935)
+    : appRole == 'agent'
+        ? Color(0xFF2196F3)
+        : Color(0xFF08C66A);
 const pale = Color(0xFFEAF0FA);
 const adminUid = 'hdUBFrU7loZ6Xm9tqven5xq11WD2';
 const phoneDomain = '@greatsportsbook.app';
@@ -372,7 +377,11 @@ class GreatApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Great SPORTSBOOK',
+      title: appRole == 'owner'
+          ? 'GREAT SPORTSBOOK OWNER'
+          : appRole == 'agent'
+              ? 'GREAT SPORTSBOOK AGENT'
+              : 'GREAT SPORTSBOOK USER',
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: navy,

@@ -1931,6 +1931,11 @@ class HomePage extends StatelessWidget {
             context,
             MaterialPageRoute(builder: (_) => const ThreeDDemoPage()),
           );
+        } else if (action == 'Myanmar Style') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MyanmarStylePage()),
+          );
         } else {
           showMessage(
             context,
@@ -1961,6 +1966,266 @@ class HomePage extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+class _ChatBubble extends StatelessWidget {
+  final String text;
+  final bool mine;
+  const _ChatBubble({required this.text, required this.mine});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      constraints: const BoxConstraints(maxWidth: 280),
+      decoration: BoxDecoration(
+        color: mine ? const Color(0xFFDCF8C6) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(text, style: const TextStyle(color: Colors.black87, fontSize: 13)),
+    );
+  }
+}
+
+class MyanmarStylePage extends StatefulWidget {
+  const MyanmarStylePage({super.key});
+  @override
+  State<MyanmarStylePage> createState() => _MyanmarStylePageState();
+}
+
+class _MyanmarStylePageState extends State<MyanmarStylePage> {
+  final chatController = TextEditingController();
+  final List<String> messages = [];
+  bool sending = false;
+
+  @override
+  void dispose() {
+    chatController.dispose();
+    super.dispose();
+  }
+
+  Future<void> sendBets(List<Map<String, dynamic>> fixtures) async {
+    if (sending || AppStore.instance.isOwner) {
+      showMessage(context, 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။');
+      return;
+    }
+    final raw = chatController.text.trim();
+    if (raw.isEmpty) return;
+    final lines = raw.split(RegExp(r'[\\n,;]+'))
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    setState(() {
+      sending = true;
+      messages.add(raw);
+      chatController.clear();
+    });
+    var accepted = 0;
+    try {
+      for (final line in lines) {
+        final match = RegExp(r'^(.+?)\\s+(\\d+(?:\\.\\d+)?)$').firstMatch(line);
+        if (match == null) {
+          showMessage(context, 'စာရိုက်ပုံ မမှန်ပါ။ ဥပမာ Liverpool 2000');
+          break;
+        }
+        final teamQuery = match.group(1)!.trim().toLowerCase();
+        final stake = double.tryParse(match.group(2)!) ?? 0;
+        if (stake <= 0) {
+          showMessage(context, 'Bet ပမာဏ မှန်ကန်စွာ ထည့်ပါ။');
+          break;
+        }
+        final candidates = fixtures.where((fixture) {
+          final home = fixture['home'].toString().toLowerCase();
+          final away = fixture['away'].toString().toLowerCase();
+          return home == teamQuery || away == teamQuery ||
+              home.startsWith(teamQuery) || away.startsWith(teamQuery);
+        }).toList();
+        if (candidates.length != 1) {
+          showMessage(context, candidates.isEmpty
+              ? 'အသင်းအမည် မတွေ့ပါ: ${match.group(1)}'
+              : 'အသင်းအမည် မရှင်းလင်းပါ။ အသင်းအမည်ကို ပိုပြည့်စုံစွာ ရိုက်ပါ။');
+          break;
+        }
+        final fixture = candidates.first;
+        final store = AppStore.instance;
+        store.setSlipType('Single');
+        final handicapTeam = fixture['handicapTeam'].toString();
+        store.addPick(
+          matchId: fixture['id'].toString(),
+          match: '${fixture['home']} vs ${fixture['away']}',
+          team: handicapTeam,
+          odds: fixture['handicap'].toString(),
+          type: 'Handicap',
+        );
+        store.changeAmount(fixture['id'].toString(), stake);
+        final ok = await store.confirmBet(stake, singleMatchId: fixture['id'].toString());
+        if (!ok) {
+          showMessage(context, store.lastBetError ?? 'Bet သိမ်းမရပါ။');
+          break;
+        }
+        accepted++;
+      }
+      if (mounted && accepted > 0) {
+        setState(() => messages.add('လက်ခံပြီး: $accepted ပွဲ'));
+      }
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Widget fixtureCard(Map<String, dynamic> fixture) {
+    final homeIsHandicap = fixture['handicapTeam'] == fixture['home'];
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(9)),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: homeIsHandicap
+                      ? Text(fixture['handicap'].toString(), style: const TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 12))
+                      : const SizedBox(height: 15),
+                ),
+              ),
+              const Expanded(flex: 2, child: SizedBox(height: 15)),
+              Expanded(
+                flex: 4,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: !homeIsHandicap
+                      ? Text(fixture['handicap'].toString(), style: const TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 12))
+                      : const SizedBox(height: 15),
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(flex: 4, child: Text(fixture['home'].toString(), textAlign: TextAlign.left, style: const TextStyle(color: pale, fontSize: 12, fontWeight: FontWeight.w600))),
+              Expanded(flex: 2, child: Text('(${fixture['overUnder']})', textAlign: TextAlign.center, style: const TextStyle(color: green, fontSize: 11, fontWeight: FontWeight.bold))),
+              Expanded(flex: 4, child: Text(fixture['away'].toString(), textAlign: TextAlign.right, style: const TextStyle(color: pale, fontSize: 12, fontWeight: FontWeight.w600))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nowMyanmar = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
+    final minuteOfDay = nowMyanmar.hour * 60 + nowMyanmar.minute;
+    final today = DateTime(nowMyanmar.year, nowMyanmar.month, nowMyanmar.day);
+    final fixtureDay = minuteOfDay >= 12 * 60
+        ? today
+        : minuteOfDay < 6 * 60 ? today.subtract(const Duration(days: 1)) : null;
+    final stream = fixtureDay == null ? null : FirebaseFirestore.instance
+        .collection('odds_matches')
+        .where('fixtureDayMyanmar', isEqualTo: _fixtureDateKey(fixtureDay))
+        .snapshots();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Myanmar Style')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: stream,
+        builder: (context, snapshot) {
+          final fixtures = <Map<String, dynamic>>[];
+          if (snapshot.hasData) {
+            for (final doc in snapshot.data!.docs) {
+              final fixture = _apiFixtureToCard(doc.id, doc.data(), nowMyanmar);
+              if (fixture != null) fixtures.add(fixture);
+            }
+          }
+          fixtures.sort((a, b) => (a['kickoffMyanmar'] as DateTime).compareTo(b['kickoffMyanmar'] as DateTime));
+          final store = AppStore.instance;
+          final selected = fixtures.where((fixture) =>
+            store.isTopFive(fixture['league'].toString()) ||
+            store.competitions.any((competition) =>
+              competition['name'] == fixture['league'] && competition['active'] != false)
+          ).toList();
+          final grouped = <String, List<Map<String, dynamic>>>{};
+          for (final fixture in selected) {
+            grouped.putIfAbsent(fixture['time'].toString(), () => []).add(fixture);
+          }
+          return Column(
+            children: [
+              Expanded(
+                child: snapshot.hasError
+                    ? const Center(child: Text('ပွဲစဉ်ဒေတာ ဖတ်မရပါ။', style: TextStyle(color: Colors.orangeAccent)))
+                    : ListView(
+                        padding: const EdgeInsets.only(top: 8, bottom: 8),
+                        children: [
+                          if (selected.isEmpty)
+                            const Padding(padding: EdgeInsets.all(20), child: Text('ပွဲစဉ်များမရှိသေးပါ။', textAlign: TextAlign.center, style: TextStyle(color: pale))),
+                          for (final entry in grouped.entries) ...[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 10, 14, 3),
+                              child: Text(entry.key, style: const TextStyle(color: green, fontWeight: FontWeight.bold)),
+                            ),
+                            for (final fixture in entry.value) fixtureCard(fixture),
+                          ],
+                          const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Text('အသင်းအမည် + ပမာဏ ရိုက်ပါ။ ဥပမာ Liverpool 2000', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                          ),
+                        ],
+                      ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(10),
+                color: const Color(0xFFE8E8E8),
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 110,
+                      child: ListView(
+                        children: messages.map((message) => Align(
+                          alignment: message.startsWith('လက်ခံပြီး:') ? Alignment.centerLeft : Alignment.centerRight,
+                          child: _ChatBubble(text: message, mine: !message.startsWith('လက်ခံပြီး:')),
+                        )).toList(),
+                      ),
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: chatController,
+                            minLines: 1,
+                            maxLines: 3,
+                            keyboardType: TextInputType.multiline,
+                            decoration: const InputDecoration(
+                              hintText: 'Liverpool 2000',
+                              filled: true,
+                              fillColor: Colors.white,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          onPressed: sending || snapshot.connectionState == ConnectionState.waiting
+                              ? null : () => sendBets(selected),
+                          icon: const Icon(Icons.send),
+                          style: IconButton.styleFrom(backgroundColor: green, foregroundColor: navy),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -5061,6 +5326,8 @@ class ThreeDDemoPage extends StatefulWidget {
 class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   final numberController = TextEditingController();
   final amountController = TextEditingController();
+  final chatController = TextEditingController();
+  final List<String> chatMessages = [];
   List<Map<String, dynamic>> bets = [];
   bool loading = true;
   bool saving = false;
@@ -5158,6 +5425,59 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       debugPrint('3D pending draw settlement check: $e');
     } finally {
       checkingPendingDraws = false;
+    }
+  }
+
+  Future<void> submitChat(Map<String, dynamic> draw) async {
+    if (saving) return;
+    final raw = chatController.text.trim();
+    if (raw.isEmpty) return;
+    final lines = raw.split(RegExp(r'[\\n,;]+'))
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    if (lines.isEmpty) return;
+    chatMessages.add(raw);
+    chatController.clear();
+    if (mounted) setState(() {});
+    var accepted = 0;
+    for (final line in lines) {
+      final match = RegExp(r'^(\\d{3})\\s*r?\\s+(\\d+)$', caseSensitive: false)
+          .firstMatch(line);
+      if (match == null) {
+        if (mounted) showMessage(context, 'စာရိုက်ပုံ မမှန်ပါ။ ဥပမာ 546 3000 သို့မဟုတ် 123r 5000');
+        break;
+      }
+      final number = match.group(1)!;
+      final amount = int.tryParse(match.group(2)!) ?? 0;
+      final isPermutation = RegExp(r'^\\d{3}\\s*r', caseSensitive: false).hasMatch(line);
+      if (amount < 1 || amount > 5000) {
+        if (mounted) showMessage(context, 'တစ်နံပါတ်လျှင် 5,000 Demo Points အထိသာ ထိုးနိုင်ပါတယ်။');
+        break;
+      }
+      final digits = number.split('');
+      final numbers = isPermutation
+          ? <String>{
+              digits[0] + digits[1] + digits[2],
+              digits[0] + digits[2] + digits[1],
+              digits[1] + digits[0] + digits[2],
+              digits[1] + digits[2] + digits[0],
+              digits[2] + digits[0] + digits[1],
+              digits[2] + digits[1] + digits[0],
+            }.toList()
+          : <String>[number];
+      for (final betNumber in numbers) {
+        numberController.text = betNumber;
+        amountController.text = amount.toString();
+        final previousCount = bets.length;
+        await placeBet(draw);
+        if (bets.length <= previousCount) return;
+        accepted++;
+      }
+    }
+    if (mounted && accepted > 0) {
+      chatMessages.add('လက်ခံပြီး: $accepted နံပါတ်');
+      setState(() {});
     }
   }
 
@@ -5435,6 +5755,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   void dispose() {
     numberController.dispose();
     amountController.dispose();
+    chatController.dispose();
     super.dispose();
   }
 
@@ -5501,31 +5822,61 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                 ),
               ),
               if (isOpen && !AppStore.instance.isOwner) ...[
-                Text('ရွေးထားသောနံပါတ်: ' + (numberController.text.isEmpty ? 'မရွေးရသေးပါ' : numberController.text.padLeft(3, '0')), style: const TextStyle(color: green, fontWeight: FontWeight.bold)),
+                Container(
+                  height: 230,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8E8E8),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: ListView(
+                    children: [
+                      const Align(
+                        alignment: Alignment.center,
+                        child: Text('3D BET CHAT', style: TextStyle(color: Colors.black54, fontWeight: FontWeight.bold, fontSize: 12)),
+                      ),
+                      const SizedBox(height: 8),
+                      if (chatMessages.isEmpty)
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: _ChatBubble(text: 'ဥပမာ\\n546 3000\\n878 5000\\n123r 5000', mine: false),
+                        ),
+                      ...chatMessages.map((message) => Align(
+                        alignment: message.startsWith('လက်ခံပြီး:') ? Alignment.centerLeft : Alignment.centerRight,
+                        child: _ChatBubble(text: message, mine: !message.startsWith('လက်ခံပြီး:')),
+                      )),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 8),
-                SizedBox(height: 300, child: GridView.builder(
-                  itemCount: 1000,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, mainAxisSpacing: 6, crossAxisSpacing: 6, childAspectRatio: 1.35),
-                  itemBuilder: (context, index) {
-                    final number = index.toString().padLeft(3, '0');
-                    final selected = numberController.text == number;
-                    return InkWell(onTap: () => setState(() => numberController.text = number), child: Container(
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: selected ? green.withOpacity(.25) : panel, borderRadius: BorderRadius.circular(7), border: Border.all(color: selected ? green : Colors.white12)),
-                      child: Text(number, style: TextStyle(color: selected ? green : pale, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
-                    ));
-                  },
-                )),
-                TextField(controller: amountController, keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'ထိုးမည့် Demo Points (အများဆုံး 5,000)')),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: chatController,
+                        minLines: 1,
+                        maxLines: 4,
+                        keyboardType: TextInputType.multiline,
+                        decoration: const InputDecoration(
+                          hintText: '546 3000\\n123r 5000',
+                          filled: true,
+                          fillColor: panel,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      onPressed: saving ? null : () => submitChat(draw),
+                      icon: const Icon(Icons.send),
+                      style: IconButton.styleFrom(backgroundColor: green, foregroundColor: navy),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 6),
-                Text('ရွေးထားသောနံပါတ် ထိုးပြီး: ' + used.toString() + ' / 5,000',
-                  style: const TextStyle(color: pale)),
-                const SizedBox(height: 10),
-                SizedBox(width: double.infinity, child: ElevatedButton(
-                  onPressed: saving ? null : () => placeBet(draw),
-                  child: Text(saving ? 'သိမ်းဆည်းနေသည်...' : 'ထိုးမည်'),
-                )),
+                Text('r = ပတ်လည်ခြောက်ကွက် • တစ်နံပါတ် 5,000 အများဆုံး • ရွေးထားသောနံပါတ် ထိုးပြီး: $used / 5,000',
+                  style: const TextStyle(color: pale, fontSize: 12)),
               ] else if (isOpen && AppStore.instance.isOwner) ...[
                 const Card(
                   color: panel,

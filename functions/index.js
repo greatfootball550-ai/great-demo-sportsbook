@@ -227,12 +227,16 @@ exports.processThreeDSettlementJob = onDocumentCreated(
         throw new Error('Invalid 3D stake for bet: ' + betId);
       }
 
-      const exactMultiplier = Number.isInteger(Number(draw.exactMultiplier))
-        ? Number(draw.exactMultiplier)
-        : 550;
-      const relatedMultiplier = Number.isInteger(Number(draw.relatedMultiplier))
-        ? Number(draw.relatedMultiplier)
-        : 10;
+      const exactCandidate = Number(draw.exactMultiplier);
+      const relatedCandidate = Number(draw.relatedMultiplier);
+      const exactMultiplier =
+        Number.isSafeInteger(exactCandidate) && exactCandidate > 0
+          ? exactCandidate
+          : 550;
+      const relatedMultiplier =
+        Number.isSafeInteger(relatedCandidate) && relatedCandidate > 0
+          ? relatedCandidate
+          : 10;
 
       const calculatedMultiplier = threeDPayoutMultiplier(
         String(bet.number || ''),

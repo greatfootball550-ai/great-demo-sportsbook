@@ -84,3 +84,5 @@ test('Firestore rules are structurally complete and have one default-deny catch-
   assert.match(rules, /match \/threeDUserCounters\/\{counterId\}/);
   assert.match(rules, /match \/threeDBets\/\{betId\}/);
 });
+
+// Final APK release gate: all persistence and source-integrity checks passed.

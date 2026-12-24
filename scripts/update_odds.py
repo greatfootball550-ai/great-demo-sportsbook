@@ -144,6 +144,16 @@ def _round_to_nearest_5(value):
     return int(math.floor(value / 5.0 + 0.5)) * 5
 
 
+def _normalize_myanmar_odds(prefix, units):
+    """Normalize -100 notation to the equivalent next-number +100 form."""
+    number = 0 if str(prefix) == "L" else int(prefix)
+    units = int(units)
+    while units <= -100:
+        number += 1
+        units += 200
+    return ("L" if number == 0 else str(number), units)
+
+
 def _handicap_base(line):
     """Return (prefix, adjustment) for the documented Myanmar handicap scale."""
     magnitude = abs(float(line))
@@ -192,6 +202,7 @@ def convert_handicap_to_myanmar(pair):
     # handicap value to the nearest 5 (e.g. -74 becomes -75).
     difference_units = int(round((minus_price - plus_price) * 100))
     final_units = _round_to_nearest_5(base_units + difference_units)
+    prefix, final_units = _normalize_myanmar_odds(prefix, final_units)
     if final_units > 0:
         value = f"{prefix}+{final_units}"
     elif final_units < 0:
@@ -251,6 +262,7 @@ def convert_totals_to_myanmar(pair):
 
     difference_units = int(round((over_price - under_price) * 100))
     final_units = _round_to_nearest_5(base_units + difference_units)
+    prefix, final_units = _normalize_myanmar_odds(prefix, final_units)
     if final_units > 0:
         value = f"{prefix}+{final_units}"
     elif final_units < 0:

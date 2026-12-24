@@ -30,6 +30,7 @@ TARGET_LEAGUES = {
     "denmark": {"superliga"},
     "norway": {"eliteserien"},
     "sweden": {"allsvenskan"},
+    "egypt": {"premier league"},
 }
 COUNTRY_ALIASES = {
     "england": "england", "spain": "spain", "italy": "italy",
@@ -38,6 +39,7 @@ COUNTRY_ALIASES = {
     "belgium": "belgium", "turkey": "turkey", "turkiye": "turkey",
     "greece": "greece", "austria": "austria", "switzerland": "switzerland",
     "denmark": "denmark", "norway": "norway", "sweden": "sweden",
+    "egypt": "egypt",
 }
 
 def normalize_name(value):

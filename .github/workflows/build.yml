@@ -21,6 +21,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate 3D settlement backend
+        run: |
+          npm --prefix functions install --no-audit --no-fund
+          npm --prefix functions run check
+          npm --prefix functions test
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:

@@ -6317,6 +6317,146 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     );
   }
 }
+
+Future<Map<String, int>> settleThreeDDrawAsOwner(String drawId) async {
+  final owner = FirebaseAuth.instance.currentUser;
+  if (owner == null || owner.uid != adminUid) {
+    throw StateError('Owner အကောင့်ဖြင့်သာ 3D Settlement လုပ်နိုင်ပါသည်။');
+  }
+  final db = FirebaseFirestore.instance;
+  final drawRef = db.collection('threeDDraws').doc(drawId);
+  final initial = await drawRef.get();
+  final draw = initial.data();
+  final winner = draw?['winningNumber']?.toString() ?? '';
+  if (draw == null || draw['isOpen'] == true ||
+      !RegExp(r'^\\d{3}$').hasMatch(winner)) {
+    throw StateError('ပိတ်ပြီးသား Draw Result မတွေ့ပါ။');
+  }
+  if (draw['settlementStatus'] == 'complete') {
+    return {
+      'settled': (draw['settledBetCount'] as num?)?.toInt() ?? 0,
+      'payout': (draw['settlementTotalPayout'] as num?)?.toInt() ?? 0,
+    };
+  }
+
+  final exact = (draw['exactMultiplier'] as num?)?.toInt() ?? 550;
+  final related = (draw['relatedMultiplier'] as num?)?.toInt() ?? 10;
+  await drawRef.set({
+    'settlementStatus': 'processing',
+    'settlementStartedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
+  var processedThisRun = 0;
+  var paidThisRun = 0;
+  QueryDocumentSnapshot<Map<String, dynamic>>? cursor;
+  while (true) {
+    var query = db.collection('threeDBets')
+        .where('drawId', isEqualTo: drawId)
+        .orderBy(FieldPath.documentId)
+        .limit(100);
+    if (cursor != null) query = query.startAfterDocument(cursor);
+    final page = await query.get();
+    if (page.docs.isEmpty) break;
+
+    for (final betDoc in page.docs) {
+      final betRef = betDoc.reference;
+      final uid = betDoc.data()['userId']?.toString() ?? '';
+      if (uid.isEmpty) {
+        throw StateError('3D လောင်းကြေး ' + betDoc.id + ' တွင် User ID မရှိပါ။');
+      }
+      final accountRef = db.collection('pointsAccounts').doc(uid);
+      final txRef = db.collection('pointsTransactions').doc('threeD_payout_' + betDoc.id);
+      var credited = 0;
+
+      await db.runTransaction((transaction) async {
+        final betSnapshot = await transaction.get(betRef);
+        final drawSnapshot = await transaction.get(drawRef);
+        if (!betSnapshot.exists || betSnapshot.data()?['settled'] == true) return;
+        final liveDraw = drawSnapshot.data() ?? <String, dynamic>{};
+        if (liveDraw['isOpen'] == true ||
+            liveDraw['id']?.toString() != drawId ||
+            liveDraw['winningNumber']?.toString() != winner) {
+          throw StateError('Settlement လုပ်နေစဉ် Draw Result ပြောင်းလဲသွားပါသည်။');
+        }
+
+        final bet = betSnapshot.data()!;
+        final stake = (bet['amount'] as num?)?.toInt() ?? 0;
+        final multiplier = threeDPayoutMultiplier(
+          bet['number']?.toString() ?? '', winner,
+          exactMultiplier: exact, relatedMultiplier: related,
+        );
+        final payout = stake * multiplier;
+        if (payout > 0) {
+          final accountSnapshot = await transaction.get(accountRef);
+          final txSnapshot = await transaction.get(txRef);
+          if (!accountSnapshot.exists) {
+            throw StateError('User ' + uid + ' ၏ Points Account မတွေ့ပါ။');
+          }
+          if (!txSnapshot.exists) {
+            final before = (accountSnapshot.data()?['balance'] as num?)?.toDouble() ?? 0;
+            final after = before + payout;
+            transaction.update(accountRef, {
+              'balance': after,
+              'updatedAt': FieldValue.serverTimestamp(),
+              'lastTransactionId': txRef.id,
+            });
+            transaction.set(txRef, {
+              'type': '3dPayout',
+              'actorUid': owner.uid,
+              'senderUid': '',
+              'receiverUid': uid,
+              'senderName': '3D Demo',
+              'receiverName': 'Account',
+              'userName': bet['userName']?.toString() ?? '',
+              'userId': uid,
+              'agentId': bet['agentIdAtPlacement']?.toString() ?? '',
+              'amount': payout,
+              'senderBefore': 0,
+              'senderAfter': 0,
+              'receiverBefore': before,
+              'receiverAfter': after,
+              'balanceBefore': before,
+              'balanceAfter': after,
+              'drawId': drawId,
+              'threeDBetId': betRef.id,
+              'number': bet['number']?.toString() ?? '',
+              'payoutMultiplier': multiplier,
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+            credited = payout;
+          }
+        }
+
+        transaction.update(betRef, {
+          'settled': true,
+          'won': payout > 0,
+          'winningNumber': winner,
+          'payout': payout,
+          'payoutMultiplier': multiplier,
+          'settledAt': FieldValue.serverTimestamp(),
+          if (payout > 0) 'settlementTransactionId': txRef.id,
+        });
+        transaction.update(drawRef, {
+          'settledBetCount': FieldValue.increment(1),
+          'settlementTotalPayout': FieldValue.increment(payout),
+          'settlementUpdatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+      processedThisRun++;
+      paidThisRun += credited;
+    }
+    cursor = page.docs.last;
+    if (page.docs.length < 100) break;
+  }
+
+  await drawRef.set({
+    'settlementStatus': 'complete',
+    'settledAt': FieldValue.serverTimestamp(),
+    'settlementCompletedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+  return {'settled': processedThisRun, 'payout': paidThisRun};
+}
+
 class ThreeDDrawManagementPage extends StatefulWidget {
   const ThreeDDrawManagementPage({super.key});
   @override
@@ -6329,6 +6469,7 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
     super.initState();
     syncCurrentDrawArchive();
   }
+
 
   Future<void> syncCurrentDrawArchive() async {
     if (!AppStore.instance.isOwner) return;
@@ -6344,8 +6485,12 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
           .collection('threeDDraws').doc(id);
       final archive = await archiveRef.get();
       if (!archive.exists) await archiveRef.set(draw);
+      final winner = draw['winningNumber']?.toString() ?? '';
+      if (draw['isOpen'] == false && RegExp(r'^\\d{3}$').hasMatch(winner)) {
+        await settleThreeDDrawAsOwner(id);
+      }
     } catch (e) {
-      debugPrint('3D draw archive migration: $e');
+      debugPrint('3D owner settlement resume: $e');
     }
   }
 
@@ -6458,7 +6603,25 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
     final adjacent = <String>{};
     if (lastDigit > 0) adjacent.add(winner.substring(0, 2) + (lastDigit - 1).toString());
     if (lastDigit < 9) adjacent.add(winner.substring(0, 2) + (lastDigit + 1).toString());
+
     await updateDraw(current, {'winningNumber': winner, 'permutationNumbers': permutations.toList(), 'adjacentNumbers': adjacent.toList(), 'isOpen': false, 'resultConfirmedAt': DateTime.now().toIso8601String()});
+    try {
+      final drawId = current['id']?.toString() ?? '';
+      if (drawId.isNotEmpty) {
+        final saved = await FirebaseFirestore.instance
+            .collection('threeDDraws').doc(drawId).get();
+        if (saved.data()?['winningNumber']?.toString() == winner) {
+          final result = await settleThreeDDrawAsOwner(drawId);
+          if (mounted) showMessage(context,
+            '3D Settlement ပြီးပါပြီ။ ' + result['settled'].toString() +
+            ' ကြောင်း • ' + result['payout'].toString() + ' Points ပေးပြီးပါပြီ။');
+        }
+      }
+    } catch (e) {
+      debugPrint('3D owner settlement: $e');
+      if (mounted) showMessage(context,
+        'Result သိမ်းပြီးပါပြီ။ Settlement မပြီးသေးပါ၊ Owner App မှ 3D စာမျက်နှာကို ပြန်ဖွင့်ပြီး ဆက်လုပ်နိုင်ပါသည်။');
+    }
     winnerController.clear();
   }
 

@@ -439,8 +439,8 @@ service cloud.firestore {
         || (isAgent() && resource.data.agentId == request.auth.uid);
 
       allow create: if (
-        isOwner()
-        && request.resource.data.type == 'ownerCredit'
+        request.resource.data.type == 'ownerCredit'
+        && isOwner()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.receiverUid is string
         && request.resource.data.amount is number
@@ -452,8 +452,8 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.lastTransactionId == transactionId
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.balance == request.resource.data.receiverAfter
       ) || (
-        isOwner()
-        && request.resource.data.type == 'ownerDebit'
+        request.resource.data.type == 'ownerDebit'
+        && isOwner()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.receiverUid is string
@@ -467,8 +467,8 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.lastTransactionId == transactionId
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.balance == request.resource.data.receiverAfter
       ) || (
-        isAgent()
-        && request.resource.data.type == 'agentDebit'
+        request.resource.data.type == 'agentDebit'
+        && isAgent()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.agentId == request.auth.uid
         && request.resource.data.userId == request.resource.data.senderUid
@@ -488,8 +488,8 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.receiverAfter
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
       ) || (
-        isAgent()
-        && request.resource.data.type == 'transfer'
+        request.resource.data.type == 'transfer'
+        && isAgent()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.agentId == request.auth.uid
@@ -509,8 +509,8 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.balance == request.resource.data.receiverAfter
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.lastTransactionId == transactionId
       ) || (
-        canPlaceBet()
-        && request.resource.data.type == 'bet'
+        request.resource.data.type == 'bet'
+        && canPlaceBet()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.userId == request.auth.uid
@@ -538,8 +538,8 @@ service cloud.firestore {
           )
         )
       ) || (
-        canPlaceBet()
-        && request.resource.data.type == '3dBet'
+        request.resource.data.type == '3dBet'
+        && canPlaceBet()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.userId == request.auth.uid
@@ -568,8 +568,8 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber == ''
       ) || (
-        isOwner()
-        && request.resource.data.type == '3dPayout'
+        request.resource.data.type == '3dPayout'
+        && isOwner()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.receiverUid is string
         && request.resource.data.userId == request.resource.data.receiverUid

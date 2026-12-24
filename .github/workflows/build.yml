@@ -3,12 +3,12 @@ name: Build Great Android APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - chatgpt-feature-updates
-      - feature/run99-chat-myanmar-result-auto-update
-      - feature/run106-3d-myanmar-chat-fixes
+    inputs:
+      build_apks:
+        description: "Build final APKs only after validation passes"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -124,15 +124,19 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
 
       - name: Build Owner APK
+        if: ${{ inputs.build_apks }}
         run: flutter build apk --release --flavor owner --dart-define=APP_ROLE=owner
 
       - name: Build Agent APK
+        if: ${{ inputs.build_apks }}
         run: flutter build apk --release --flavor agent --dart-define=APP_ROLE=agent
 
       - name: Build User APK
+        if: ${{ inputs.build_apks }}
         run: flutter build apk --release --flavor user --dart-define=APP_ROLE=user
 
       - name: Upload three role APKs
+        if: ${{ inputs.build_apks }}
         uses: actions/upload-artifact@v4
         with:
           name: Great-SPORTSBOOK-Owner-Agent-User-APKs
@@ -142,6 +146,7 @@ jobs:
             build/app/outputs/flutter-apk/app-user-release.apk
 
       - name: Publish direct APK download links
+        if: ${{ inputs.build_apks }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

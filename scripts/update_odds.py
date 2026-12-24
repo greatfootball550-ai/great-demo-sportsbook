@@ -136,6 +136,81 @@ def select_closest_pair(market, first_name, second_name, opposite_lines):
     }
 
 
+def _round_to_nearest_5(value):
+    """Round signed Myanmar odds units to the nearest 5."""
+    import math
+    if value < 0:
+        return -int(math.floor(abs(value) / 5.0 + 0.5)) * 5
+    return int(math.floor(value / 5.0 + 0.5)) * 5
+
+
+def _handicap_base(line):
+    """Return (prefix, adjustment) for the documented Myanmar handicap scale."""
+    magnitude = abs(float(line))
+    whole = int(magnitude)
+    fraction = round(magnitude - whole, 2)
+    if fraction == 0.25:
+        return ("L" if whole == 0 else str(whole), -50)
+    if fraction == 0.50:
+        return ("L" if whole == 0 else str(whole), -100)
+    if fraction == 0.75:
+        return (str(whole + 1), 50)
+    if fraction == 0.0 and whole >= 1:
+        return (str(whole), 0)
+    raise ValueError(f"Unsupported handicap line: {line}")
+
+
+def convert_handicap_to_myanmar(pair):
+    """Convert the selected handicap pair using the minus-side price difference."""
+    if not pair:
+        return None
+    home = pair.get("home") or {}
+    away = pair.get("away") or {}
+    try:
+        home_line = float(home["line"])
+        away_line = float(away["line"])
+        home_price = float(home["price"])
+        away_price = float(away["price"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    if abs(home_line + away_line) >= 0.000001:
+        return None
+    if home_line < 0:
+        team, line, minus_price, plus_price = "home", home_line, home_price, away_price
+    elif away_line < 0:
+        team, line, minus_price, plus_price = "away", away_line, away_price, home_price
+    else:
+        return None
+
+    try:
+        prefix, base_units = _handicap_base(line)
+    except ValueError:
+        return None
+
+    # Keep the full decimal-price difference, then round the final Myanmar
+    # handicap value to the nearest 5 (e.g. -74 becomes -75).
+    difference_units = int(round((minus_price - plus_price) * 100))
+    final_units = _round_to_nearest_5(base_units + difference_units)
+    if final_units > 0:
+        value = f"{prefix}+{final_units}"
+    elif final_units < 0:
+        value = f"{prefix}{final_units}"
+    else:
+        value = f"{prefix}L" if prefix != "L" else "L"
+
+    return {
+        "team": team,
+        "line": line,
+        "minusPrice": minus_price,
+        "plusPrice": plus_price,
+        "base": f"{prefix}{'+' if base_units > 0 else ''}{base_units}" if base_units else f"{prefix}L",
+        "priceDifference": difference_units,
+        "myanmarOdds": value,
+        "rounding": "nearest_5",
+    }
+
+
 def select_markets(markets):
     selected = {}
     for market in markets:
@@ -201,6 +276,9 @@ def main():
                 in ("handicap", "total", "totals")
             ]
             selected_markets = select_markets(markets)
+            selected_markets["handicapMyanmar"] = convert_handicap_to_myanmar(
+                selected_markets.get("handicap")
+            )
             doc_ref = db.collection("odds_matches").document(event_id)
             old_snapshot = doc_ref.get()
             old_data = old_snapshot.to_dict() if old_snapshot.exists else {}

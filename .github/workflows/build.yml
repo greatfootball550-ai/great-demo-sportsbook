@@ -107,7 +107,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Format Dart source
+      - name: Format and check Dart source
         run: dart format lib/main.dart
 
       - name: Build Owner APK

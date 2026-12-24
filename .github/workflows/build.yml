@@ -1,5 +1,4 @@
-
-name: Build Great Android APK
+name: Build Great Android APKs
 
 on:
   workflow_dispatch:
@@ -37,7 +36,6 @@ jobs:
 
           settings = list(Path("android").glob("settings.gradle*"))
           app = list(Path("android/app").glob("build.gradle*"))
-
           if not settings or not app:
               raise SystemExit("Gradle files not found")
 
@@ -46,8 +44,8 @@ jobs:
               if "com.google.gms.google-services" in content:
                   return
               updated, count = re.subn(
-                  r'plugins\s*\{',
-                  lambda m: m.group(0) + "\n    " + line,
+                  r'plugins\\s*\\{',
+                  lambda m: m.group(0) + "\\n    " + line,
                   content,
                   count=1
               )
@@ -55,27 +53,102 @@ jobs:
                   raise SystemExit(f"Plugins block not found: {path}")
               path.write_text(updated)
 
-          s = settings[0]
-          a = app[0]
-
+          s, a = settings[0], app[0]
           if s.suffix == ".kts":
               add_plugin(s, 'id("com.google.gms.google-services") version "4.6.0" apply false')
               add_plugin(a, 'id("com.google.gms.google-services")')
           else:
               add_plugin(s, "id 'com.google.gms.google-services' version '4.6.0' apply false")
               add_plugin(a, "id 'com.google.gms.google-services'")
-
           print("Firebase Android configuration added.")
+          PY
+
+      - name: Configure Owner, Agent and User APK flavors
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          files = list(Path("android/app").glob("build.gradle*"))
+          if not files:
+              raise SystemExit("App Gradle file not found")
+          p = files[0]
+
+          if p.suffix == ".kts":
+              flavors = '''
+          android {
+              flavorDimensions += "appRole"
+              productFlavors {
+                  create("owner") {
+                      dimension = "appRole"
+                      applicationIdSuffix = ".owner"
+                      manifestPlaceholders["appName"] = "Great Sportsbook Owner"
+                  }
+                  create("agent") {
+                      dimension = "appRole"
+                      applicationIdSuffix = ".agent"
+                      manifestPlaceholders["appName"] = "Great Sportsbook Agent"
+                  }
+                  create("user") {
+                      dimension = "appRole"
+                      applicationIdSuffix = ".user"
+                      manifestPlaceholders["appName"] = "Great Sportsbook User"
+                  }
+              }
+          }
+          '''
+          else:
+              flavors = '''
+          android {
+              flavorDimensions "appRole"
+              productFlavors {
+                  owner {
+                      dimension "appRole"
+                      applicationIdSuffix ".owner"
+                      manifestPlaceholders = [appName: "Great Sportsbook Owner"]
+                  }
+                  agent {
+                      dimension "appRole"
+                      applicationIdSuffix ".agent"
+                      manifestPlaceholders = [appName: "Great Sportsbook Agent"]
+                  }
+                  user {
+                      dimension "appRole"
+                      applicationIdSuffix ".user"
+                      manifestPlaceholders = [appName: "Great Sportsbook User"]
+                  }
+              }
+          }
+          '''
+          p.write_text(p.read_text() + "\\n" + flavors)
+          print(f"Added three APK flavors to {p}")
           PY
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build APK
-        run: flutter build apk --release
+      - name: Build Owner APK
+        run: flutter build apk --release --flavor owner --dart-define=APP_ROLE=owner
 
-      - name: Upload APK
+      - name: Build Agent APK
+        run: flutter build apk --release --flavor agent --dart-define=APP_ROLE=agent
+
+      - name: Build User APK
+        run: flutter build apk --release --flavor user --dart-define=APP_ROLE=user
+
+      - name: Upload Owner APK
         uses: actions/upload-artifact@v4
         with:
-          name: Great-Android-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: Great-Owner-APK
+          path: build/app/outputs/flutter-apk/app-owner-release.apk
+
+      - name: Upload Agent APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Great-Agent-APK
+          path: build/app/outputs/flutter-apk/app-agent-release.apk
+
+      - name: Upload User APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Great-User-APK
+          path: build/app/outputs/flutter-apk/app-user-release.apk

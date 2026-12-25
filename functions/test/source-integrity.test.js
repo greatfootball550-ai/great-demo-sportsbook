@@ -43,12 +43,12 @@ test('Myanmar Style bet is persisted with a distinct source label', () => {
 });
 
 test('football bets persist source market line and selected decimal odds for settlement', () => {
-  assert.match(dart, /'handicapLine': handicapLine/);
-  assert.match(dart, /'homeHandicapLine': homeHandicapLine/);
-  assert.match(dart, /'awayHandicapLine': awayHandicapLine/);
+  assert.match(dart, /'handicapLine': handicapAvailable \? handicapLine : null/);
+  assert.match(dart, /'homeHandicapLine': handicapAvailable \? homeHandicapLine : null/);
+  assert.match(dart, /'awayHandicapLine': handicapAvailable \? awayHandicapLine : null/);
   assert.match(dart, /match\['homeHandicapLine'\]/);
   assert.match(dart, /match\['awayHandicapLine'\]/);
-  assert.match(dart, /'totalsLine': totalsLine/);
+  assert.match(dart, /'totalsLine': totalsAvailable \? totalsLine : null/);
   assert.match(dart, /'marketKey': totalsSelection \? 'totals' : 'handicap'/);
   assert.match(dart, /'decimalOdds': selectedDecimalOdds\?\.toString\(\) \?\? ''/);
   assert.match(dart, /'marketKey': p\['marketKey'\]\?\.toString\(\) \?\? ''/);

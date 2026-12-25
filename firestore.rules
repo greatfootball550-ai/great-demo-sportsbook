@@ -35,6 +35,14 @@ service cloud.firestore {
       );
     }
 
+    function canPlace3DBet() {
+      return canPlaceBet() && (
+        isAgent()
+        || (exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+          && myProfile().get('is3DEnabled', true) == true)
+      );
+    }
+
     function threeDAgentControlAllows(agentId, betNumber, drawId) {
       return agentId is string && agentId != ''
         && exists(/databases/$(database)/documents/threeDAgentControls/$(agentId))
@@ -499,7 +507,7 @@ service cloud.firestore {
         && request.resource.data.balance
           == resource.data.balance - getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount
       ) || (
-        canPlaceBet()
+        canPlace3DBet()
         && accountUid == request.auth.uid
         && (resource.data.role == 'user' || resource.data.role == 'agent')
         && request.resource.data.uid == accountUid
@@ -684,7 +692,7 @@ service cloud.firestore {
         )
       ) || (
         request.resource.data.type == '3dBet'
-        && canPlaceBet()
+        && canPlace3DBet()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.userId == request.auth.uid
@@ -843,7 +851,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.userId == request.auth.uid)
         || (isAgent() && resource.data.agentIdAtPlacement == request.auth.uid);
 
-      allow create: if canPlaceBet()
+      allow create: if canPlace3DBet()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.number is string
         && request.resource.data.number.matches('^[0-9]{3}$')
@@ -905,7 +913,7 @@ service cloud.firestore {
           && counterId.matches('^' + myProfile().agentId + '_.*'));
 
       allow create: if isOwner()
-        || (canPlaceBet()
+        || (canPlace3DBet()
         && request.resource.data.lastUserId == request.auth.uid
         && request.resource.data.agentId is string
         && request.resource.data.agentId != ''
@@ -927,7 +935,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake);
 
       allow update: if isOwner()
-        || (canPlaceBet()
+        || (canPlace3DBet()
         && request.resource.data.lastUserId == request.auth.uid
         && request.resource.data.agentId == resource.data.agentId
         && request.resource.data.drawId == resource.data.drawId
@@ -961,7 +969,7 @@ service cloud.firestore {
           || resource.data.uid == request.auth.uid
         ));
 
-      allow create: if signedIn()
+      allow create: if canPlace3DBet()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.drawId is string
@@ -979,7 +987,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == request.resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
 
-      allow update: if signedIn()
+      allow update: if canPlace3DBet()
         && resource.data.uid == request.auth.uid
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.userId == resource.data.userId

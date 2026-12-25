@@ -406,7 +406,7 @@ test('role menus, Agent/User betting toggles and Firestore enforcement stay alig
   const userManagement = dart.slice(userManagementStart, userManagementEnd);
   assert.match(userManagement, /if \(owner\)[\s\S]{0,500}Owner Ban/);
   assert.match(userManagement, /'bettingEnabled': value/);
-  assert.match(userManagement, /resource\.data/); // kept as a source section marker
+  assert.match(userManagement, /\.where\('agentId', isEqualTo: user\.uid\)/);
   const profileRulesStart = rules.indexOf('match /userProfiles/{userUid}');
   const profileRulesEnd = rules.indexOf('match /betRecords/{betId}', profileRulesStart);
   const profileRules = rules.slice(profileRulesStart, profileRulesEnd);

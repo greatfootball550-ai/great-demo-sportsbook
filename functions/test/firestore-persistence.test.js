@@ -350,6 +350,10 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
 
     // The assigned Agent can read the User's saved bet records.
     const agentDb = env.authenticatedContext('agentA').firestore();
+    await assertSucceeds(getDoc(doc(userDb, 'threeDAgentControls', 'agentA')));
+    await assertSucceeds(getDoc(doc(userDb, 'threeDAgentNumberCounters', 'agentA_drawUser_000')));
+    await assertSucceeds(getDoc(doc(agentDb, 'threeDAgentControls', 'agentA')));
+    await assertSucceeds(getDoc(doc(agentDb, 'threeDAgentNumberCounters', 'agentA_drawAgent_000')));
     await assertSucceeds(getDoc(doc(agentDb, 'betRecords', 'bet-myanmar')));
     await assertSucceeds(getDoc(doc(agentDb, 'betRecords', 'bet-parley')));
     await assertSucceeds(getDoc(doc(agentDb, 'threeDBets', 'bet-3d-user')));

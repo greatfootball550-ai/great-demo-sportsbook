@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       build_apks:
-        description: "Build final APKs only after validation passes"
+        description: "Explicitly approve building the three APKs after final audit"
         required: true
         type: boolean
-        default: true
+        default: false
   push:
     branches:
       - feature/run106-3d-myanmar-chat-fixes

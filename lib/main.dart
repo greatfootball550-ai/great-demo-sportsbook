@@ -3063,12 +3063,26 @@ class MatchCard extends StatelessWidget {
     final selected = AppStore.instance.pickFor(id);
 
     void choose(String team, String odds, String type) {
+      final totalsSelection = team == 'Over' || team == 'Under';
+      final selectedLine = totalsSelection
+          ? match['totalsLine']
+          : match['handicapLine'];
+      final selectedDecimalOdds = totalsSelection
+          ? (team == 'Over'
+              ? match['overDecimalOdds']
+              : match['underDecimalOdds'])
+          : (team == home
+              ? match['homeHandicapDecimalOdds']
+              : match['awayHandicapDecimalOdds']);
       onPick({
         'matchId': id,
         'match': '$home vs $away',
         'team': team,
         'odds': odds,
         'type': type,
+        'marketKey': totalsSelection ? 'totals' : 'handicap',
+        'line': selectedLine?.toString() ?? '',
+        'decimalOdds': selectedDecimalOdds?.toString() ?? '',
       });
     }
 
@@ -3250,12 +3264,26 @@ class MatchCard extends StatelessWidget {
     final selected = AppStore.instance.pickFor(id);
 
     void choose(String team, String odds, String type) {
+      final totalsSelection = team == 'Over' || team == 'Under';
+      final selectedLine = totalsSelection
+          ? match['totalsLine']
+          : match['handicapLine'];
+      final selectedDecimalOdds = totalsSelection
+          ? (team == 'Over'
+              ? match['overDecimalOdds']
+              : match['underDecimalOdds'])
+          : (team == home
+              ? match['homeHandicapDecimalOdds']
+              : match['awayHandicapDecimalOdds']);
       onPick({
         'matchId': id,
         'match': '$home vs $away',
         'team': team,
         'odds': odds,
         'type': type,
+        'marketKey': totalsSelection ? 'totals' : 'handicap',
+        'line': selectedLine?.toString() ?? '',
+        'decimalOdds': selectedDecimalOdds?.toString() ?? '',
       });
     }
 

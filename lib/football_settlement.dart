@@ -97,7 +97,7 @@ FootballSettlementResult calculateFootballBetSettlement({
     );
   }
   if (!isVoid && resultsByMatchId.isEmpty &&
-      !const {'finished', 'ft', 'full_time', 'completed'}.contains(rawStatus)) {
+      !const {'finished', 'ft', 'full_time', 'completed', 'final'}.contains(rawStatus)) {
     throw const FormatException('Result is not final.');
   }
   final selections = bet['selections'];
@@ -116,7 +116,7 @@ FootballSettlementResult calculateFootballBetSettlement({
     final selectionVoid = const {'void', 'cancelled', 'canceled', 'abandoned', 'postponed'}
         .contains(selectionStatus);
     if (!selectionVoid &&
-        !const {'finished', 'ft', 'full_time', 'completed'}.contains(selectionStatus)) {
+        !const {'finished', 'ft', 'full_time', 'completed', 'final'}.contains(selectionStatus)) {
       throw FormatException('Result for $matchId is not final or approved.');
     }
     final odds = _number(selection['decimalOdds']);

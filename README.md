@@ -44,3 +44,13 @@ APK output: build/app/outputs/flutter-apk/app-release.apk
 
 The current workspace does not include the Flutter SDK, so an APK has not been compiled here.
 
+
+
+## 3D Agent Limit & Risk Controls
+
+- Owner assigns an individual per-number 3D ceiling to each Agent.
+- Agents may set a lower per-number limit within the Owner ceiling.
+- Per-draw Agent exposure is aggregated across the Agent's own bets and assigned Users.
+- Number-level risk, zero-amount numbers, limit-full/over-limit states, descending amount sort and 000–999 sort are available.
+- Agents can block individual numbers or temporarily pause all new 3D sales for their assigned Users.
+- Firestore transactions and security rules enforce the cap, block list and sales hold atomically.

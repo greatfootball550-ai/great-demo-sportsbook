@@ -115,8 +115,9 @@ test('Agent-managed per-user 3D limits are persisted, bounded and enforced at be
   assert.match(dart, /'3D LIMIT'/);
   assert.match(dart, /userThreeDLimit = \(userProfileForLimit\['threeDLimit'\] as num\?\)\?\.toInt\(\) \?\? 5000/);
   assert.match(dart, /previousStake \+ amount > userThreeDLimit/);
+  assert.match(rules, /function threeDUserLimitAllows\(userUid, totalStake\)/);
   assert.match(rules, /request\.resource\.data\.threeDLimit\s*<=\s*get\([\s\S]{0,250}\.data\.threeDLimit/);
-  assert.match(rules, /threeDUserCounters[\s\S]{0,900}myProfile\(\)\.get\('threeDLimit', 5000\)/);
+  assert.match(rules, /threeDUserLimitAllows\(request\.auth\.uid, request\.resource\.data\.totalStake\)/);
 });
 
 test('3D settlement is Owner-only and agent accounts can receive payouts', () => {

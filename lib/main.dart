@@ -2187,10 +2187,10 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
     try {
       for (final line in lines) {
         final totalsMatch = RegExp(
-          r'^(.+?)\s+(Over|Under)\s+(\d+(?:\.\d+)?),
+          r'^(.+?)\s+(Over|Under)\s+(\d+(?:\.\d+)?)$'
           caseSensitive: false,
         ).firstMatch(line);
-        final handicapMatch = RegExp(r'^(.+?)\s+(\d+(?:\.\d+)?))
+        final handicapMatch = RegExp(r'^(.+?)\s+(\d+(?:\.\d+)?)$'))
             .firstMatch(line);
         if (totalsMatch == null && handicapMatch == null) {
           showMessage(

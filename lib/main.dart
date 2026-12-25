@@ -6715,7 +6715,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   final List<String> chatMessages = [];
   String? _chatHistoryKey;
   String? _chatHistoryDrawDate;
-  Timer? _historyExpiryTimer;
+  final Map<String, Timer> _historyExpiryTimers = {};
   final exactMultiplierController = TextEditingController(text: '550');
   final relatedMultiplierController = TextEditingController(text: '10');
   String? loadedMultiplierDrawId;
@@ -6829,14 +6829,18 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   }
 
   void _scheduleHistoryExpiry(String key, String? drawDate) {
-    _historyExpiryTimer?.cancel();
+    _historyExpiryTimers.remove(key)?.cancel();
     final cutoff = _chatHistoryCutoffUtc(drawDate);
     if (cutoff == null) return;
     final remaining = cutoff.difference(DateTime.now().toUtc());
     if (remaining.isNegative || remaining == Duration.zero) {
       _expireChatHistory(key);
     } else {
-      _historyExpiryTimer = Timer(remaining, () => _expireChatHistory(key));
+      _historyExpiryTimers[key] = Timer(remaining, () {
+        _expireChatHistory(key).whenComplete(() {
+          _historyExpiryTimers.remove(key);
+        });
+      });
     }
   }
 
@@ -7257,7 +7261,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     numberController.dispose();
     amountController.dispose();
     chatController.dispose();
-    _historyExpiryTimer?.cancel();
+    for (final timer in _historyExpiryTimers.values) {
+      timer.cancel();
+    }
+    _historyExpiryTimers.clear();
     exactMultiplierController.dispose();
     relatedMultiplierController.dispose();
     super.dispose();

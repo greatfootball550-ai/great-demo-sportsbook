@@ -48,6 +48,13 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         minLimit: 5,
         maxLimit: 50,
       });
+      await setDoc(doc(db, 'threeDAgentControls', 'agentA'), {
+        agentId: 'agentA',
+        ownerThreeDLimit: 100000,
+        threeDLimit: 100000,
+        blockedNumbers: [],
+        salesPaused: false,
+      });
       await setDoc(doc(db, 'userProfiles', 'userA'), {
         uid: 'userA',
         role: 'user',
@@ -228,6 +235,15 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         lastBetId: 'bet-3d-user',
         updatedAt: serverTimestamp(),
       });
+      batch.set(doc(userDb, 'threeDAgentNumberCounters', 'agentA_drawUser_027'), {
+        agentId: 'agentA',
+        drawId: 'drawUser',
+        number: '027',
+        totalStake: 10,
+        lastBetId: 'bet-3d-user',
+        lastUserId: 'userA',
+        updatedAt: serverTimestamp(),
+      });
       batch.set(doc(userDb, 'threeDBets', 'bet-3d-user'), {
         userId: 'userA',
         userName: 'User A',
@@ -280,6 +296,12 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       batch.update(doc(userDb, 'threeDUserCounters', 'userA_drawUser_027'), {
         totalStake: 15,
         lastBetId: 'bet-3d-user-2',
+        updatedAt: serverTimestamp(),
+      });
+      batch.update(doc(userDb, 'threeDAgentNumberCounters', 'agentA_drawUser_027'), {
+        totalStake: 15,
+        lastBetId: 'bet-3d-user-2',
+        lastUserId: 'userA',
         updatedAt: serverTimestamp(),
       });
       batch.set(doc(userDb, 'threeDBets', 'bet-3d-user-2'), {
@@ -453,6 +475,15 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         agentId: 'agentA',
         totalStake: 5,
         lastBetId: 'bet-3d-agent',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(agentDb, 'threeDAgentNumberCounters', 'agentA_drawAgent_999'), {
+        agentId: 'agentA',
+        drawId: 'drawAgent',
+        number: '999',
+        totalStake: 5,
+        lastBetId: 'bet-3d-agent',
+        lastUserId: 'agentA',
         updatedAt: serverTimestamp(),
       });
       batch.set(doc(agentDb, 'threeDBets', 'bet-3d-agent'), {

@@ -168,6 +168,8 @@ test('Points debit approval has a Spark client processor and keeps Agent balance
   assert.match(settlementBackend, /status: 'failed'/);
   assert.match(dart, /where\('actorUid', isEqualTo: uid\)[\s\S]{0,180}snapshots\(\)/);
   assert.match(dart, /_processDebitRequest\(request\.id\)/);
+  assert.match(dart, /runTransaction<bool>\(\(transaction\) async/);
+  assert.match(dart, /if \(didSettle\) \{/);
   assert.match(rules, /request\.resource\.data\.status == 'approved'/);
   assert.match(rules, /request\.resource\.data\.type == 'agentDebit'/);
 });

@@ -762,9 +762,11 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     await assertFails(updateDoc(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-request'), {
       status: 'approved', resolvedAt: serverTimestamp(), resolvedByUid: OWNER_UID,
     }));
+    console.log('TEST: Agent approves Owner debit request');
     await assertSucceeds(updateDoc(doc(agentDb, 'pointsDebitRequests', 'owner-debit-request'), {
       status: 'approveRequested', requestedAt: serverTimestamp(), resolvedByUid: 'agentA',
     }));
+    console.log('TEST: Owner debit approval recorded');
     await assertFails(updateDoc(doc(agentDb, 'pointsAccounts', 'agentA'), {
       balance: 2895, updatedAt: serverTimestamp(), lastTransactionId: 'forged-owner-debit',
     }));
@@ -813,9 +815,11 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     await assertFails(updateDoc(doc(agentDb, 'pointsDebitRequests', 'agent-debit-request'), {
       status: 'approved', resolvedAt: serverTimestamp(), resolvedByUid: 'agentA',
     }));
+    console.log('TEST: user approves Agent debit request');
     await assertSucceeds(updateDoc(doc(userDb, 'pointsDebitRequests', 'agent-debit-request'), {
       status: 'approveRequested', requestedAt: serverTimestamp(), resolvedByUid: 'userA',
     }));
+    console.log('TEST: Agent debit approval recorded');
     await assertFails(updateDoc(doc(userDb, 'pointsAccounts', 'userA'), {
       balance: 8200, updatedAt: serverTimestamp(), lastTransactionId: 'forged-agent-debit',
     }));
@@ -844,7 +848,9 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         status: 'approved', transactionId: 'debit_agent-debit-request',
         resolvedAt: serverTimestamp(),
       });
+      console.log('TEST: Agent requester settles approved debit');
       await assertSucceeds(batch.commit());
+      console.log('TEST: Agent debit settlement committed');
     }
     assert.equal((await getDoc(doc(ownerDb, 'pointsAccounts', 'userA'))).data().balance, 8200);
     assert.equal((await getDoc(doc(ownerDb, 'pointsAccounts', 'agentA'))).data().balance, 2995);
@@ -880,7 +886,9 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         status: 'approved', transactionId: 'debit_owner-debit-request',
         resolvedAt: serverTimestamp(),
       });
+      console.log('TEST: Owner requester settles approved debit');
       await assertSucceeds(batch.commit());
+      console.log('TEST: Owner debit settlement committed');
     }
     assert.equal((await getDoc(doc(ownerDb, 'pointsAccounts', 'agentA'))).data().balance, 2970);
 

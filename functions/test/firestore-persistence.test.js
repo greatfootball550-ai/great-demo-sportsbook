@@ -923,3 +923,77 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     await env.cleanup();
   }
 });
+
+
+test('Owner-approved football result settles a bet once with a matching points ledger', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-great-football-result',
+    firestore: { rules, host: '127.0.0.1', port: 8080 },
+  });
+  try {
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'pointsAccounts', 'userFootball'), {
+        uid: 'userFootball', role: 'user', agentId: 'agentA',
+        balance: 50, lastTransactionId: 'seed',
+      });
+      await setDoc(doc(db, 'betRecords', 'football-bet-1'), {
+        userId: 'userFootball', agentIdAtPlacement: 'agentA',
+        agentNameAtPlacement: 'Agent A', betType: 'Single', type: 'Single',
+        stake: 10, status: 'pending', pointsTransactionId: 'seed-bet',
+        selections: [{
+          matchId: 'fixture-77', match: 'Home FC vs Away FC',
+          team: 'Home FC', marketKey: 'handicap', line: 0,
+          decimalOdds: 2, odds: '1+00', type: 'Handicap',
+        }],
+      });
+    });
+
+    const ownerDb = env.authenticatedContext(OWNER_UID).firestore();
+    const userDb = env.authenticatedContext('userFootball').firestore();
+    await assertSucceeds(setDoc(doc(ownerDb, 'footballResults', 'fixture-77'), {
+      matchId: 'fixture-77', home: 'Home FC', away: 'Away FC',
+      homeScore: 2, awayScore: 1, status: 'finished',
+      approved: false, source: 'manual',
+    }));
+    await assertSucceeds(getDoc(doc(userDb, 'footballResults', 'fixture-77')));
+    await assertFails(updateDoc(doc(userDb, 'footballResults', 'fixture-77'), {
+      approved: true,
+    }));
+    await assertSucceeds(updateDoc(doc(ownerDb, 'footballResults', 'fixture-77'), {
+      approved: true, approvedBy: OWNER_UID,
+    }));
+
+    const batch = writeBatch(ownerDb);
+    batch.update(doc(ownerDb, 'pointsAccounts', 'userFootball'), {
+      balance: 70, updatedAt: serverTimestamp(),
+      lastTransactionId: 'football_football-bet-1',
+    });
+    batch.update(doc(ownerDb, 'betRecords', 'football-bet-1'), {
+      status: 'won', settled: true, payout: 20,
+      settlementTransactionId: 'football_football-bet-1',
+      settlementDetails: [{ matchId: 'fixture-77', status: 'win', returnMultiplier: 2 }],
+      settledAt: serverTimestamp(), settledBy: OWNER_UID,
+    });
+    batch.set(doc(ownerDb, 'pointsTransactions', 'football_football-bet-1'), {
+      type: 'footballSettlement', actorUid: OWNER_UID,
+      userId: 'userFootball', receiverUid: 'userFootball',
+      amount: 20, receiverBefore: 50, receiverAfter: 70,
+      betRecordId: 'football-bet-1', matchIds: ['fixture-77'],
+      selectionResults: [{ matchId: 'fixture-77', status: 'win', returnMultiplier: 2 }],
+      createdAt: serverTimestamp(),
+    });
+    await assertSucceeds(batch.commit());
+    assert.equal((await getDoc(doc(ownerDb, 'pointsAccounts', 'userFootball'))).data().balance, 70);
+    assert.equal((await getDoc(doc(ownerDb, 'betRecords', 'football-bet-1'))).data().status, 'won');
+    await assertFails(setDoc(doc(ownerDb, 'pointsTransactions', 'football_football-bet-1'), {
+      type: 'footballSettlement', actorUid: OWNER_UID,
+      userId: 'userFootball', receiverUid: 'userFootball',
+      amount: 20, receiverBefore: 50, receiverAfter: 70,
+      betRecordId: 'football-bet-1',
+    }));
+  } finally {
+    await env.cleanup();
+  }
+});

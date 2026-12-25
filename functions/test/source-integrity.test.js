@@ -218,6 +218,9 @@ test('Bet History preserves role attribution and displays market and stake detai
   assert.match(history, /item\['team'\]/);
   assert.match(history, /item\['odds'\]/);
   assert.match(history, /item\['type'\]/);
+  assert.match(history, /item\['line'\]/);
+  assert.match(history, /item\['decimalOdds'\]/);
+  assert.match(history, /item\['amount'\]/);
   assert.match(history, /r\['stake'\]/);
 });
 

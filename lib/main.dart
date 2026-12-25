@@ -4519,10 +4519,11 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
         }
         final sourceAfter = sourceBeforeValue - amountValue;
         final now = FieldValue.serverTimestamp();
-        final creditedBefore = credited?['balance'];
+        final creditedBefore = type == 'ownerDebit'
+            ? sourceBeforeValue
+            : credited?['balance'] as int;
         if (type == 'agentDebit' &&
-            (creditedBefore is! int ||
-             creditedBefore + amountValue > 9007199254740991)) {
+            creditedBefore + amountValue > 9007199254740991) {
           throw StateError('Agent လက်ကျန်သည် ခွင့်ပြုသည့် အကန့်အသတ်ကို ကျော်နေပါသည်။');
         }
         final ledger = <String, dynamic>{
@@ -4539,7 +4540,7 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
           'amount': amountValue,
           'senderBefore': type == 'ownerDebit' ? 0 : sourceBeforeValue,
           'senderAfter': type == 'ownerDebit' ? 0 : sourceAfter,
-          'receiverBefore': type == 'ownerDebit' ? sourceBeforeValue : creditedBefore,
+          'receiverBefore': creditedBefore,
           'receiverAfter': type == 'ownerDebit' ? sourceAfter : creditedBefore + amountValue,
           'balanceBefore': sourceBeforeValue,
           'balanceAfter': sourceAfter,

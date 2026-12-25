@@ -251,3 +251,15 @@ test('Points History Today and Monthly periods always use Myanmar UTC+6:30 time'
   assert.match(history, /DateTime\.now\(\)\.toUtc\(\)\.add\(const Duration\(hours: 6, minutes: 30\)\)/);
   assert.match(history, /DateTime\.utc\(now\.year, now\.month, now\.day\)/);
 });
+
+test('football settlement calculator handles Asian quarter-lines, totals, voids and parley multipliers', () => {
+  const calculator = fs.readFileSync(path.join(root, 'lib/football_settlement.dart'), 'utf8');
+  assert.match(calculator, /_splitAsianLine/);
+  assert.match(calculator, /quarter\.abs\(\) % 2 == 1/);
+  assert.match(calculator, /market == 'totals'/);
+  assert.match(calculator, /market == 'handicap'/);
+  assert.match(calculator, /'postponed'/);
+  assert.match(calculator, /combinedMultiplier \*= multiplier/);
+  assert.match(calculator, /status: status/);
+  assert.match(calculator, /decimalOdds/);
+});

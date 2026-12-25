@@ -1193,7 +1193,6 @@ class _UserProfileRecoveryPageState extends State<UserProfileRecoveryPage> {
   @override
   void dispose() {
     agentCode.dispose();
-    recoveryCode.dispose();
     super.dispose();
   }
 
@@ -1469,6 +1468,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
     password.dispose();
     displayName.dispose();
     agentCode.dispose();
+    recoveryCode.dispose();
     super.dispose();
   }
 

@@ -6921,13 +6921,24 @@ class _ThreeDRiskOverviewPageState extends State<ThreeDRiskOverviewPage> {
           throw StateError('Agent ${agent.data()['name'] ?? agent.id} အတွက် Owner 3D Limit မသတ်မှတ်ရသေးပါ။ Limit Management မှာ အရင်သတ်မှတ်ပါ။');
         }
         final data = snap.data() ?? <String, dynamic>{};
-        pausedStates[agent.id] = data['salesPaused'] == true;
+        // If a previous sync was interrupted, preserve the original user-selected
+        // pause state instead of treating the temporary sync hold as intentional.
+        pausedStates[agent.id] = data['riskSyncInProgress'] == true
+            ? data['riskSyncPreviousSalesPaused'] == true
+            : data['salesPaused'] == true;
         controlRefs[agent.id] = ref;
       }
 
-      // Pause every Agent first. In-flight transactions must retry and see the hold.
+      // Persist recovery metadata before pausing. If the app is killed at any
+      // point, pressing Sync again can safely rebuild counters and restore states.
       for (final entry in controlRefs.entries) {
-        await entry.value.update({'salesPaused': true, 'updatedAt': FieldValue.serverTimestamp()});
+        await entry.value.update({
+          'riskSyncInProgress': true,
+          'riskSyncDrawId': drawId,
+          'riskSyncPreviousSalesPaused': pausedStates[entry.key] ?? false,
+          'salesPaused': true,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       }
 
       final betSnapshot = await db.collection('threeDBets').where('drawId', isEqualTo: drawId).get();
@@ -6971,6 +6982,9 @@ class _ThreeDRiskOverviewPageState extends State<ThreeDRiskOverviewPage> {
         await entry.value.update({
           'initializedDrawId': drawId,
           'salesPaused': pausedStates[entry.key] ?? false,
+          'riskSyncInProgress': false,
+          'riskSyncDrawId': FieldValue.delete(),
+          'riskSyncPreviousSalesPaused': FieldValue.delete(),
           'updatedAt': FieldValue.serverTimestamp(),
         });
       }
@@ -6978,7 +6992,13 @@ class _ThreeDRiskOverviewPageState extends State<ThreeDRiskOverviewPage> {
     } catch (e) {
       for (final entry in controlRefs.entries) {
         try {
-          await entry.value.update({'salesPaused': pausedStates[entry.key] ?? false, 'updatedAt': FieldValue.serverTimestamp()});
+          await entry.value.update({
+            'salesPaused': pausedStates[entry.key] ?? false,
+            'riskSyncInProgress': false,
+            'riskSyncDrawId': FieldValue.delete(),
+            'riskSyncPreviousSalesPaused': FieldValue.delete(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
         } catch (_) {}
       }
       if (mounted) showMessage(context, '3D Draw Sync မအောင်မြင်ပါ: $e');
@@ -7014,7 +7034,7 @@ class _ThreeDRiskOverviewPageState extends State<ThreeDRiskOverviewPage> {
             return ListView(padding: const EdgeInsets.all(12), children: [
               Card(color: panel, child: ListTile(
                 title: Text('Draw: ${draw['drawDate'] ?? id}', style: const TextStyle(color: pale)),
-                subtitle: const Text('Draw တစ်ကြိမ်စီအတွက် အရင် Bet များကို Sync လုပ်ပြီးမှ Agent များ Bet အသစ် လက်ခံနိုင်မည်။',
+                subtitle: const Text('Draw တစ်ကြိမ်စီအတွက် အရင် Bet များကို Sync လုပ်ပြီးမှ Agent များ Bet အသစ် လက်ခံနိုင်မည်။ Sync အလယ်တွင် App ပိတ်သွားပါက ဒီခလုတ်ကို ထပ်နှိပ်၍ ပြန်ဆက်လုပ်နိုင်သည်။',
                   style: TextStyle(color: Colors.white60, fontSize: 11)),
               )),
               ElevatedButton.icon(

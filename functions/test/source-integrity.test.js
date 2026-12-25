@@ -151,6 +151,7 @@ test('3D settlement completion status is consistent between app and backend', ()
   assert.match(dart, /draw\['settlementStatus'\] == 'completed'/);
   assert.match(dart, /'settlementStatus': 'completed'/);
   assert.match(dart, /previousArchive\.data\(\)\?\['settlementStatus'\] != 'completed'/);
+  assert.match(dart, /if \(previousArchive\.data\(\)\?\['settlementStatus'\] != 'completed' &&[\s\S]{0,120}previousArchive\.data\(\)\?\['settlementStatus'\] != 'complete'\)/);
   assert.match(settlementBackend, /settlementStatus:\s*[\s\S]{0,120}\? 'completed'/);
   assert.match(settlementBackend, /\? 'completed'\s*:\s*'processing'/);
 });

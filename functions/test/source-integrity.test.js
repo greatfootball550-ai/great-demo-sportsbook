@@ -170,6 +170,8 @@ test('Points debit approval has a Spark client processor and keeps Agent balance
   assert.match(dart, /_processDebitRequest\(request\.id\)/);
   assert.match(dart, /runTransaction<bool>\(\(transaction\) async/);
   assert.match(dart, /if \(didSettle\) \{/);
+  assert.match(dart, /viewingAgentHistory[\s\S]{0,120}User မှ Agent ထံ ရရှိသော Points/);
+  assert.match(dart, /Agent မှ နုတ်ယူသွားသော Points/);
   assert.match(rules, /request\.resource\.data\.status == 'approved'/);
   assert.match(rules, /request\.resource\.data\.type == 'agentDebit'/);
 });

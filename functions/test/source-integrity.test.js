@@ -133,8 +133,16 @@ test('Unassigned Users cannot bypass the Owner-to-Agent 3D limit chain', () => {
 test('User 3D permission is enforced in Firestore for every 3D write', () => {
   assert.match(rules, /function canPlace3DBet\(\)/);
   assert.match(rules, /myProfile\(\)\.get\('is3DEnabled', true\) == true/);
-  assert.match(rules, /match \/threeDBets\/\{betId\}[\s\S]{0,180}allow create: if canPlace3DBet\(\)/);
-  assert.match(rules, /match \/threeDUserCounters\/\{counterId\}[\s\S]{0,500}allow create: if canPlace3DBet\(\)/);
+  const threeDBetRules = rules.slice(
+    rules.indexOf('match /threeDBets/{betId}'),
+    rules.indexOf('match /threeDUserCounters/{counterId}'),
+  );
+  const threeDUserCounterRules = rules.slice(
+    rules.indexOf('match /threeDUserCounters/{counterId}'),
+    rules.indexOf('match /footballResults/{matchId}'),
+  );
+  assert.match(threeDBetRules, /allow create: if canPlace3DBet\(\)/);
+  assert.match(threeDUserCounterRules, /allow create: if canPlace3DBet\(\)/);
   assert.match(rules, /request\.resource\.data\.type == '3dBet'[\s\S]{0,100}canPlace3DBet\(\)/);
 });
 

@@ -689,7 +689,7 @@ service cloud.firestore {
         )
       ) || (
         request.resource.data.type == '3dBet'
-        && canPlace3DBet()
+        && canPlaceBet()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.userId == request.auth.uid

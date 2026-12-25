@@ -50,12 +50,15 @@ service cloud.firestore {
     // A User's optional per-number 3D cap defaults to 5,000 PTS.
     // Agent accounts without a userProfiles document retain the same default.
     function threeDUserLimitAllows(userUid, totalStake) {
-      return !exists(/databases/$(database)/documents/userProfiles/$(userUid))
-        || !get(/databases/$(database)/documents/userProfiles/$(userUid)).data.keys().hasAny(['threeDLimit'])
+      let profilePath = /databases/$(database)/documents/userProfiles/$(userUid);
+      let profileExists = exists(profilePath);
+      let profile = profileExists ? get(profilePath).data : {};
+      return !profileExists
+        || !profile.keys().hasAny(['threeDLimit'])
         || (
-          get(/databases/$(database)/documents/userProfiles/$(userUid)).data.threeDLimit is number
-          && get(/databases/$(database)/documents/userProfiles/$(userUid)).data.threeDLimit > 0
-          && totalStake <= get(/databases/$(database)/documents/userProfiles/$(userUid)).data.threeDLimit
+          profile.threeDLimit is number
+          && profile.threeDLimit > 0
+          && totalStake <= profile.threeDLimit
         );
     }
 
@@ -639,7 +642,6 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId))
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.lastBetId == request.resource.data.threeDBetId
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.totalStake <= 5000
-        && threeDUserLimitAllows(request.auth.uid, getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.totalStake)
         && exists(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId))
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true

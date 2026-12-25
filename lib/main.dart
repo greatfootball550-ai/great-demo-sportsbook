@@ -7160,10 +7160,10 @@ Future<Map<String, int>> settleThreeDDrawAsOwner(String drawId) async {
       final txRef = db.collection('pointsTransactions').doc('threeD_payout_' + betDoc.id);
       var credited = 0;
 
-      await db.runTransaction((transaction) async {
+      final didSettle = await db.runTransaction<bool>((transaction) async {
         final betSnapshot = await transaction.get(betRef);
         final drawSnapshot = await transaction.get(drawRef);
-        if (!betSnapshot.exists || betSnapshot.data()?['settled'] == true) return;
+        if (!betSnapshot.exists || betSnapshot.data()?['settled'] == true) return false;
         final liveDraw = drawSnapshot.data() ?? <String, dynamic>{};
         if (liveDraw['isOpen'] == true ||
             liveDraw['id']?.toString() != drawId ||
@@ -7233,9 +7233,12 @@ Future<Map<String, int>> settleThreeDDrawAsOwner(String drawId) async {
           'settlementTotalPayout': FieldValue.increment(payout),
           'settlementUpdatedAt': FieldValue.serverTimestamp(),
         });
+        return true;
       });
-      processedThisRun++;
-      paidThisRun += credited;
+      if (didSettle) {
+        processedThisRun++;
+        paidThisRun += credited;
+      }
     }
     cursor = page.docs.last;
     if (page.docs.length < 100) break;

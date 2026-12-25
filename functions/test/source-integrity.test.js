@@ -263,3 +263,30 @@ test('football settlement calculator handles Asian quarter-lines, totals, voids 
   assert.match(calculator, /status: status/);
   assert.match(calculator, /decimalOdds/);
 });
+
+
+test('Football Result page supports source API, manual import, owner approval and idempotent Spark settlement', () => {
+  const page = fs.readFileSync(path.join(root, 'lib/football_result_page.dart'), 'utf8');
+  assert.match(dart, /import 'football_result_page\.dart';/);
+  assert.match(dart, /action == 'Result'[\\s\\S]{0,180}FootballResultPage/);
+  assert.match(dart, /Football Result Management[\\s\\S]{0,220}FootballResultPage/);
+  assert.match(page, /HttpClient\\(\\)/);
+  assert.match(page, /uri\\.scheme != 'https'/);
+  assert.match(page, /HttpHeaders\\.authorizationHeader/);
+  assert.match(page, /Future<void> importManual\\(\\)/);
+  assert.match(page, /jsonDecode\\(input\\)/);
+  assert.match(page, /input\\.split\\(RegExp\\(r'\\\\r\\?\\\\n'\\)\\)/);
+  assert.match(page, /'approved': false/);
+  assert.match(page, /'approved': true/);
+  assert.match(page, /Future<int> settlePending\\(\\)/);
+  assert.match(page, /where\\('status', isEqualTo: 'pending'\\)/);
+  assert.match(page, /doc\\('football_' \\+ candidate\\.id\\)/);
+  assert.match(page, /calculateFootballBetSettlement\\(bet: bet, resultsByMatchId: byId\\)/);
+  assert.match(page, /'type': 'footballSettlement'/);
+  assert.match(page, /'settlementTransactionId': transactionId/);
+  assert.match(page, /if \\(!betSnap\\.exists \\|\\| betSnap\\.data\\(\\)\\?\\['status'\\] != 'pending' \\|\\| ledgerSnap\\.exists\\) return false/);
+  assert.match(rules, /match \\/footballResults\\/\\{matchId\\}/);
+  assert.match(rules, /request\\.resource\\.data\\.approved == false/);
+  assert.match(rules, /request\\.resource\\.data\\.type == 'footballSettlement'/);
+  assert.match(rules, /transactionId == 'football_' \\+ request\\.resource\\.data\\.betRecordId/);
+});

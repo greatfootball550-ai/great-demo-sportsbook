@@ -41,7 +41,7 @@ function buildDebitSettlement({
     }
     ledger = {
       type: 'ownerDebit',
-      actorUid: receiverUid,
+      actorUid: request.actorUid,
       senderUid: request.actorUid,
       senderName: request.actorName || 'Owner',
       receiverUid,
@@ -73,7 +73,7 @@ function buildDebitSettlement({
     }
     ledger = {
       type: 'agentDebit',
-      actorUid: receiverUid,
+      actorUid: request.actorUid,
       senderUid: receiverUid,
       senderName: request.receiverName || 'User',
       receiverUid: request.creditedUid,

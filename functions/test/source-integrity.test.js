@@ -126,6 +126,8 @@ test('3D chat history is stored in Firestore per user and draw, migrates legacy 
   assert.match(dart, /updatedAt': FieldValue\.serverTimestamp\(\)/);
   assert.match(dart, /DateTime\.utc\(year, month, day, 15, 30\)/);
   assert.match(dart, /document\.reference\.delete\(\)/);
+  assert.match(dart, /Map<String, Timer> _historyExpiryTimers/);
+  assert.match(dart, /_historyExpiryTimers\[key\] = Timer/);
   assert.match(dart, /prefs\.remove\(key\)/);
   assert.doesNotMatch(dart, /prefs\.setString\(key, jsonEncode/);
   assert.match(rules, /match \/threeDChatHistories\/\{historyId\}/);

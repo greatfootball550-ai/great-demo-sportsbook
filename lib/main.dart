@@ -4800,7 +4800,9 @@ class PointsApprovalPage extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.hasError) return Center(child: Text('Request ဖတ်မရပါ: ${snapshot.error}'));
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          final requests = snapshot.data!.docs.where((d) => d.data()['status'] == 'pending').toList()
+          final requests = snapshot.data!.docs.where((d) =>
+            ['pending', 'approveRequested', 'rejectRequested', 'failed']
+                .contains(d.data()['status'])).toList()
             ..sort((a, b) {
               final at = a.data()['createdAt'];
               final bt = b.data()['createdAt'];
@@ -4817,6 +4819,7 @@ class PointsApprovalPage extends StatelessWidget {
               final data = doc.data();
               final amount = (data['amount'] as num?)?.toInt() ?? 0;
               final requester = data['actorName']?.toString() ?? 'Agent / Owner';
+              final status = data['status']?.toString() ?? 'pending';
               return Card(
                 color: panel,
                 child: Padding(
@@ -4828,12 +4831,23 @@ class PointsApprovalPage extends StatelessWidget {
                     if ((data['actorCode']?.toString() ?? '').isNotEmpty)
                       Text('Agent Code: ${data['actorCode']}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
                     Text(data['requestType'] == 'ownerDebit' ? 'Owner မှ Agent Points နုတ်ယူရန် တောင်းဆိုထားသည်။' : 'Agent မှ User Points နုတ်ယူရန် တောင်းဆိုထားသည်။', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      Expanded(child: OutlinedButton(onPressed: () => _resolve(context, doc, false), child: const Text('REJECT'))),
-                      const SizedBox(width: 8),
-                      Expanded(child: ElevatedButton(onPressed: () => _resolve(context, doc, true), child: const Text('CONFIRM'))),
-                    ]),
+                    const SizedBox(height: 8),
+                    if (status == 'pending')
+                      Row(children: [
+                        Expanded(child: OutlinedButton(onPressed: () => _resolve(context, doc, false), child: const Text('REJECT'))),
+                        const SizedBox(width: 8),
+                        Expanded(child: ElevatedButton(onPressed: () => _resolve(context, doc, true), child: const Text('CONFIRM'))),
+                      ])
+                    else if (status == 'failed')
+                      Text(
+                        'မအောင်မြင်ပါ: ${data['failureReason']?.toString() ?? 'Request ကို စစ်ဆေးရန်လိုအပ်ပါသည်။'}',
+                        style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
+                      )
+                    else
+                      const Text(
+                        'Server မှ အတည်ပြု/ငြင်းပယ်မှုကို လုပ်ဆောင်နေပါသည်။',
+                        style: TextStyle(color: Colors.white60, fontSize: 12),
+                      ),
                   ]),
                 ),
               );

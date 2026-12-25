@@ -14,6 +14,7 @@ const {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
   writeBatch,
   serverTimestamp,
 } = require('firebase/firestore');
@@ -1356,6 +1357,46 @@ test('Recovery PIN hashes stay private and unauthenticated recovery requests req
       status: 'pending',
       createdAt: serverTimestamp(),
     }));
+  } finally {
+    await env.cleanup();
+  }
+});
+
+
+test('3D chat history is private per User and Draw and can be deleted by its owner', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-great-3d-chat-history',
+    firestore: { rules, host: '127.0.0.1', port: 8080 },
+  });
+  try {
+    await env.clearFirestore();
+    const userDb = env.authenticatedContext('historyUser').firestore();
+    const otherDb = env.authenticatedContext('otherUser').firestore();
+    const ownerDb = env.authenticatedContext(OWNER_UID).firestore();
+    const history = doc(userDb, 'threeDChatHistories', 'historyUser_draw-2026');
+    const data = {
+      uid: 'historyUser',
+      drawId: 'draw-2026',
+      drawDate: '2026-12-25',
+      messages: ['546 3000', 'လက်ခံပြီး: 1 နံပါတ်'],
+      updatedAt: serverTimestamp(),
+    };
+
+    await assertSucceeds(setDoc(history, data));
+    await assertSucceeds(getDoc(history));
+    await assertFails(getDoc(doc(otherDb, 'threeDChatHistories', 'historyUser_draw-2026')));
+    await assertFails(getDoc(doc(ownerDb, 'threeDChatHistories', 'historyUser_draw-2026')));
+    await assertFails(setDoc(doc(userDb, 'threeDChatHistories', 'otherUser_draw-2026'), {
+      ...data,
+      uid: 'otherUser',
+    }));
+    await assertSucceeds(updateDoc(history, {
+      messages: ['546 3000', '878 5000'],
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(history, { uid: 'otherUser' }));
+    await assertSucceeds(deleteDoc(history));
+    await assertFails(getDoc(history));
   } finally {
     await env.cleanup();
   }

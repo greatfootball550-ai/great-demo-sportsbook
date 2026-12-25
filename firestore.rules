@@ -117,6 +117,60 @@ service cloud.firestore {
         );
     }
 
+    function approvedDebitTransaction(transactionId) {
+      let requestId = request.resource.data.get('debitRequestId', '');
+      let requestPath = /databases/$(database)/documents/pointsDebitRequests/$(requestId);
+      let requestExists = requestId is string && requestId != '' && existsAfter(requestPath);
+      let debitRequest = requestExists ? getAfter(requestPath).data : {};
+      let amount = request.resource.data.get('amount', 0);
+      return requestExists
+        && signedIn()
+        && amount is number && amount > 0
+        && debitRequest.status == 'approved'
+        && debitRequest.resolvedByUid == request.auth.uid
+        && debitRequest.transactionId == transactionId
+        && debitRequest.amount == amount
+        && request.resource.data.debitRequestId == requestId
+        && (
+          (request.resource.data.type == 'ownerDebit'
+            && isAgent()
+            && request.resource.data.actorUid == request.auth.uid
+            && request.resource.data.receiverUid == request.auth.uid
+            && debitRequest.requestType == 'ownerDebit'
+            && debitRequest.receiverUid == request.auth.uid
+            && debitRequest.sourceUid == request.auth.uid
+            && debitRequest.creditedUid == ''
+            && request.resource.data.receiverBefore >= amount
+            && request.resource.data.receiverAfter == request.resource.data.receiverBefore - amount
+            && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
+            && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.receiverAfter)
+          ||
+          (request.resource.data.type == 'agentDebit'
+            && request.resource.data.actorUid == request.auth.uid
+            && request.resource.data.senderUid == request.auth.uid
+            && request.resource.data.receiverUid is string
+            && request.resource.data.agentId == request.resource.data.receiverUid
+            && request.resource.data.userId == request.auth.uid
+            && debitRequest.requestType == 'agentDebit'
+            && debitRequest.receiverUid == request.auth.uid
+            && debitRequest.sourceUid == request.auth.uid
+            && debitRequest.creditedUid == request.resource.data.receiverUid
+            && request.resource.data.senderBefore >= amount
+            && request.resource.data.senderAfter == request.resource.data.senderBefore - amount
+            && request.resource.data.receiverAfter == request.resource.data.receiverBefore + amount
+            && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+            && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.agentId == request.resource.data.receiverUid
+            && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('ownerBanned', false) == false
+            && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.senderAfter
+            && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
+            && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid))
+            && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.balance == request.resource.data.receiverAfter
+            && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.lastTransactionId == transactionId)
+        );
+    }
+
     // Public app content only. Do not store private agent/user data here.
     match /app_config/{document} {
       allow read: if true;
@@ -583,7 +637,8 @@ service cloud.firestore {
         ))
         || (isAgent() && resource.data.agentId == request.auth.uid);
 
-      allow create: if (
+      allow create: if approvedDebitTransaction(transactionId) || (
+
         request.resource.data.type == 'ownerCredit'
         && isOwner()
         && request.resource.data.actorUid == request.auth.uid
@@ -596,57 +651,6 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid))
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.lastTransactionId == transactionId
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.balance == request.resource.data.receiverAfter
-      ) || (
-        request.resource.data.type == 'ownerDebit'
-        && isAgent()
-        && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.receiverUid == request.auth.uid
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.receiverBefore >= request.resource.data.amount
-        && request.resource.data.receiverAfter == request.resource.data.receiverBefore - request.resource.data.amount
-        && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
-        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.receiverAfter
-        && request.resource.data.debitRequestId is string
-        && existsAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId))
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.requestType == 'ownerDebit'
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.status == 'approved'
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.resolvedByUid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.transactionId == transactionId
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.amount == request.resource.data.amount
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.sourceUid == request.auth.uid
-      ) || (
-        request.resource.data.type == 'agentDebit'
-        && signedIn()
-        && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.senderUid == request.auth.uid
-        && request.resource.data.receiverUid is string
-        && request.resource.data.agentId == request.resource.data.receiverUid
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.senderBefore >= request.resource.data.amount
-        && request.resource.data.senderAfter == request.resource.data.senderBefore - request.resource.data.amount
-        && request.resource.data.receiverAfter == request.resource.data.receiverBefore + request.resource.data.amount
-        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
-        && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.agentId == request.resource.data.receiverUid
-        && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('ownerBanned', false) == false
-        && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.balance == request.resource.data.senderAfter
-        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid)).data.lastTransactionId == transactionId
-        && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid))
-        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.balance == request.resource.data.receiverAfter
-        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.lastTransactionId == transactionId
-        && request.resource.data.debitRequestId is string
-        && existsAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId))
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.requestType == 'agentDebit'
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.status == 'approved'
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.resolvedByUid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.transactionId == transactionId
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.amount == request.resource.data.amount
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.sourceUid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(request.resource.data.debitRequestId)).data.creditedUid == request.resource.data.receiverUid
       ) || (
         request.resource.data.type == 'transfer'
         && isAgent()
@@ -779,6 +783,7 @@ service cloud.firestore {
         && request.resource.data.amount
           == getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.amount
             * getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.payoutMultiplier
+      
       );
 
       allow update, delete: if false;

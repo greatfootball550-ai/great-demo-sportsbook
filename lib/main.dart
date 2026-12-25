@@ -112,8 +112,35 @@ Map<String, dynamic>? _apiFixtureToCard(
   final handicapOdds = handicapMyanmar['myanmarOdds']?.toString() ?? '';
   final totalsOdds = totalsMyanmar['myanmarOdds']?.toString() ?? '';
   final handicapSide = handicapMyanmar['team']?.toString() ?? '';
+  final handicapPair = selected['handicap'] is Map
+      ? Map<String, dynamic>.from(selected['handicap'] as Map)
+      : <String, dynamic>{};
+  final totalsPair = selected['totals'] is Map
+      ? Map<String, dynamic>.from(selected['totals'] as Map)
+      : <String, dynamic>{};
+  final handicapHome = handicapPair['home'] is Map
+      ? Map<String, dynamic>.from(handicapPair['home'] as Map)
+      : <String, dynamic>{};
+  final handicapAway = handicapPair['away'] is Map
+      ? Map<String, dynamic>.from(handicapPair['away'] as Map)
+      : <String, dynamic>{};
+  final totalsOver = totalsPair['over'] is Map
+      ? Map<String, dynamic>.from(totalsPair['over'] as Map)
+      : <String, dynamic>{};
+  final totalsUnder = totalsPair['under'] is Map
+      ? Map<String, dynamic>.from(totalsPair['under'] as Map)
+      : <String, dynamic>{};
+  final handicapLine = (handicapHome['line'] as num?)?.toDouble();
+  final totalsLine = (totalsOver['line'] as num?)?.toDouble();
+  final homeHandicapPrice = (handicapHome['price'] as num?)?.toDouble();
+  final awayHandicapPrice = (handicapAway['price'] as num?)?.toDouble();
+  final overPrice = (totalsOver['price'] as num?)?.toDouble();
+  final underPrice = (totalsUnder['price'] as num?)?.toDouble();
   if (handicapOdds.isEmpty || totalsOdds.isEmpty ||
-      (handicapSide != 'home' && handicapSide != 'away')) {
+      (handicapSide != 'home' && handicapSide != 'away') ||
+      handicapLine == null || totalsLine == null ||
+      homeHandicapPrice == null || awayHandicapPrice == null ||
+      overPrice == null || underPrice == null) {
     return null;
   }
 
@@ -148,6 +175,17 @@ Map<String, dynamic>? _apiFixtureToCard(
     'handicapTeam': handicapSide == 'home' ? home : away,
     'handicap': handicapOdds,
     'overUnder': totalsOdds,
+    // Preserve the source line and selected-side decimal prices for safe
+    // result settlement; the Myanmar display string alone is not sufficient.
+    'handicapLine': handicapLine,
+    'homeHandicapDecimalOdds': homeHandicapPrice,
+    'awayHandicapDecimalOdds': awayHandicapPrice,
+    'handicapDecimalOdds': handicapSide == 'home'
+        ? homeHandicapPrice
+        : awayHandicapPrice,
+    'totalsLine': totalsLine,
+    'overDecimalOdds': overPrice,
+    'underDecimalOdds': underPrice,
     'kickoffMyanmar': kickoffMyanmar,
   };
 }
@@ -652,13 +690,19 @@ class AppStore extends ChangeNotifier {
     required String team,
     required String odds,
     required String type,
+    String marketKey = '',
+    String line = '',
+    String decimalOdds = '',
   }) {
     final existing = pickFor(matchId);
 
     if (existing != null &&
         existing['team'] == team &&
         existing['odds'] == odds &&
-        existing['type'] == type) {
+        existing['type'] == type &&
+        existing['marketKey'] == marketKey &&
+        existing['line']?.toString() == line &&
+        existing['decimalOdds']?.toString() == decimalOdds) {
       slip.removeWhere((p) => p['matchId'] == matchId);
     } else {
       if (slipType == 'Parley' &&
@@ -672,6 +716,9 @@ class AppStore extends ChangeNotifier {
         'team': team,
         'odds': odds,
         'type': type,
+        'marketKey': marketKey,
+        'line': double.tryParse(line),
+        'decimalOdds': double.tryParse(decimalOdds),
         'amount': 0.0,
       });
     }
@@ -832,6 +879,9 @@ class AppStore extends ChangeNotifier {
       'matchId': p['matchId'], 'match': p['match'], 'team': p['team'],
       'odds': p['odds'], 'type': p['type'],
       'amount': slipType == 'Single' ? p['amount'] : stake,
+      'marketKey': p['marketKey']?.toString() ?? '',
+      'line': (p['line'] as num?)?.toDouble(),
+      'decimalOdds': (p['decimalOdds'] as num?)?.toDouble(),
     }).toList();
     final record = <String, dynamic>{
       'userId': signedInUser.uid,
@@ -2151,6 +2201,9 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
           team: handicapTeam,
           odds: fixture['handicap'].toString(),
           type: 'Handicap',
+          marketKey: 'handicap',
+          line: fixture['handicapLine']?.toString() ?? '',
+          decimalOdds: fixture['handicapDecimalOdds']?.toString() ?? '',
         );
         store.changeAmount(fixture['id'].toString(), stake);
         final ok = await store.confirmBet(
@@ -2776,6 +2829,9 @@ class _FixturePageState extends State<FixturePage> {
       team: p['team'] ?? '',
       odds: p['odds'] ?? '',
       type: p['type'] ?? '',
+      marketKey: p['marketKey'] ?? '',
+      line: p['line'] ?? '',
+      decimalOdds: p['decimalOdds'] ?? '',
     );
 
     if (widget.mode == 'Single' &&

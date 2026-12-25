@@ -103,6 +103,8 @@ test('Agent 3D limits, number blocks and exposure pages are wired to Firestore c
   assert.match(dart, /class ThreeDAgentExposurePage/);
   assert.match(dart, /syncCurrentDraw/);
   assert.match(dart, /initializedDrawId/);
+  assert.match(dart, /final amountOrder=\(b\['a'\] as int\)\.compareTo\(a\['a'\] as int\)/);
+  assert.match(dart, /amountOrder!=0\?amountOrder:\(a\['n'\] as String\)\.compareTo\(b\['n'\] as String\)/);
   assert.match(rules, /function threeDAgentControlAllows/);
   assert.match(rules, /initializedDrawId/);
   assert.match(rules, /match \/threeDAgentControls\/\{agentUid\}/);

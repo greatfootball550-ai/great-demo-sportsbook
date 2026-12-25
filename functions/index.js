@@ -167,26 +167,16 @@ exports.processThreeDSettlementJob = onDocumentCreated(
         throw new Error('3D draw is not ready for settlement: ' + drawId);
       }
 
-      // The app may have settled this user's own bet before this backend job
-      // arrived. Treat that as complete; never credit it a second time.
+      // The app may have settled this bet before the backend job arrived.
+      // The app's bet, account, ledger and draw counters were committed atomically.
+      // Only acknowledge the job here; changing draw counters again would double-count.
       if (bet.settled === true) {
         const existingPayout = Number(bet.payout || 0);
-        const nextSettledCount = Number(draw.settledBetCount || 0) + 1;
-        const jobCount = Number(draw.settlementJobCount || 0);
         transaction.update(jobRef, {
           status: 'processed',
           payout: existingPayout,
           won: bet.won === true,
           processedAt: FieldValue.serverTimestamp(),
-        });
-        transaction.update(drawRef, {
-          settledBetCount: nextSettledCount,
-          settlementTotalPayout:
-            Number(draw.settlementTotalPayout || 0) + existingPayout,
-          settlementStatus:
-            jobCount > 0 && nextSettledCount >= jobCount
-              ? 'completed'
-              : 'processing',
         });
         return;
       }

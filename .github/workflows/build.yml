@@ -25,6 +25,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate OddsGrid updater syntax
+        run: python3 -m py_compile scripts/update_odds.py
+
       - name: Validate 3D settlement backend
         run: |
           npm --prefix functions install --no-audit --no-fund

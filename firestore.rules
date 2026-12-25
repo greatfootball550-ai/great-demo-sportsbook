@@ -34,6 +34,18 @@ service cloud.firestore {
       );
     }
 
+    function threeDAgentControlAllows(agentId, number) {
+      return agentId == ''
+        || (exists(/databases/$(database)/documents/threeDAgentControls/$(agentId))
+          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.ownerThreeDLimit is number
+          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit is number
+          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit > 0
+          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit
+            <= get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.ownerThreeDLimit
+          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('salesPaused', false) == false
+          && !get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('blockedNumbers', []).hasAny([number]));
+    }
+
     // Public app content only. Do not store private agent/user data here.
     match /app_config/{document} {
       allow read: if true;
@@ -51,6 +63,30 @@ service cloud.firestore {
       allow read: if isOwner()
         || (signedIn() && request.auth.uid == agentUid);
       allow create, update, delete: if isOwner();
+    }
+
+    // Agent-owned 3D controls. Owner sets the ceiling; Agent may only lower it.
+    match /threeDAgentControls/{agentUid} {
+      allow read: if isOwner()
+        || (isAgent() && request.auth.uid == agentUid)
+        || (signedIn()
+          && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+          && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.agentId == agentUid);
+
+      allow create, delete: if isOwner();
+
+      allow update: if isOwner()
+        || (isAgent()
+          && request.auth.uid == agentUid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['threeDLimit', 'blockedNumbers', 'salesPaused', 'updatedAt'])
+          && request.resource.data.ownerThreeDLimit == resource.data.ownerThreeDLimit
+          && request.resource.data.threeDLimit is number
+          && request.resource.data.threeDLimit >= 0
+          && request.resource.data.threeDLimit <= resource.data.ownerThreeDLimit
+          && request.resource.data.blockedNumbers is list
+          && request.resource.data.blockedNumbers.size() <= 1000
+          && request.resource.data.salesPaused is bool);
     }
 
     // Six-digit code lookup exposes Agent UID, display name, limit ceiling and active flag only.
@@ -547,6 +583,16 @@ service cloud.firestore {
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.amount <= 5000
+        && request.resource.data.agentId is string
+        && threeDAgentControlAllows(request.resource.data.agentId, request.resource.data.number)
+        && (
+          request.resource.data.agentId == ''
+          || (
+            existsAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentId + '_' + request.resource.data.drawId + '_' + request.resource.data.number))
+            && getAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentId + '_' + request.resource.data.drawId + '_' + request.resource.data.number)).data.totalStake
+              <= get(/databases/$(database)/documents/threeDAgentControls/$(request.resource.data.agentId)).data.threeDLimit
+          )
+        )
         && request.resource.data.senderBefore >= request.resource.data.amount
         && request.resource.data.senderAfter == request.resource.data.senderBefore - request.resource.data.amount
         && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.auth.uid))
@@ -632,6 +678,17 @@ service cloud.firestore {
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.amount <= 5000
+        && request.resource.data.agentIdAtPlacement is string
+        && threeDAgentControlAllows(request.resource.data.agentIdAtPlacement, request.resource.data.number)
+        && (
+          request.resource.data.agentIdAtPlacement == ''
+          || (
+            existsAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentIdAtPlacement + '_' + request.resource.data.drawId + '_' + request.resource.data.number))
+            && getAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentIdAtPlacement + '_' + request.resource.data.drawId + '_' + request.resource.data.number)).data.agentId == request.resource.data.agentIdAtPlacement
+            && getAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentIdAtPlacement + '_' + request.resource.data.drawId + '_' + request.resource.data.number)).data.totalStake
+              <= get(/databases/$(database)/documents/threeDAgentControls/$(request.resource.data.agentIdAtPlacement)).data.threeDLimit
+          )
+        )
         && request.resource.data.settled == false
         && request.resource.data.won == false
         && request.resource.data.payout == 0
@@ -661,6 +718,112 @@ service cloud.firestore {
         );
 
       allow update: if isOwner();
+
+      allow delete: if false;
+    }
+
+    match /threeDAgentNumberCounters/{counterId} {
+      allow read: if isOwner()
+        || (isAgent() && (
+          resource.data.agentId == request.auth.uid
+          || counterId.matches('^' + request.auth.uid + '_.*')
+        ))
+        || (signedIn()
+          && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+          && myProfile().agentId != null
+          && counterId.matches('^' + myProfile().agentId + '_.*'));
+
+      allow create: if canPlaceBet()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.agentId is string
+        && request.resource.data.agentId != ''
+        && request.resource.data.agentId == (isAgent() ? request.auth.uid : myProfile().agentId)
+        && request.resource.data.drawId is string
+        && request.resource.data.number.matches('^[0-9]{3}
+      // A user must be allowed to read their own counter document even
+      // before the first bet creates it; placeBet reads the missing counter
+      // inside the same transaction to enforce the per-number stake cap.
+      allow read: if isOwner()
+        || (signedIn() && (
+          counterId.matches('^' + request.auth.uid + '_.*')
+          || resource.data.uid == request.auth.uid
+        ))
+        || (isAgent() && resource.data.agentId == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.drawId is string
+        && request.resource.data.number is string
+        && request.resource.data.number.matches('^[0-9]{3}$')
+        && counterId == request.auth.uid + '_' + request.resource.data.drawId + '_' + request.resource.data.number
+        && request.resource.data.totalStake is number
+        && request.resource.data.totalStake > 0
+        && request.resource.data.totalStake <= 5000
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == request.resource.data.drawId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == request.resource.data.number
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
+
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.drawId == resource.data.drawId
+        && request.resource.data.number == resource.data.number
+        && counterId == request.auth.uid + '_' + resource.data.drawId + '_' + resource.data.number
+        && request.resource.data.totalStake is number
+        && request.resource.data.totalStake > resource.data.totalStake
+        && request.resource.data.totalStake <= 5000
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['totalStake', 'lastBetId', 'updatedAt'])
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == resource.data.drawId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == resource.data.number
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount
+          == request.resource.data.totalStake - resource.data.totalStake;
+
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+})
+        && counterId == request.resource.data.agentId + '_' + request.resource.data.drawId + '_' + request.resource.data.number
+        && threeDAgentControlAllows(request.resource.data.agentId, request.resource.data.number)
+        && request.resource.data.totalStake is number
+        && request.resource.data.totalStake > 0
+        && request.resource.data.totalStake <= get(/databases/$(database)/documents/threeDAgentControls/$(request.resource.data.agentId)).data.threeDLimit
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId
+          == request.auth.uid + '_' + request.resource.data.drawId + '_' + request.resource.data.number
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.agentIdAtPlacement == request.resource.data.agentId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
+
+      allow update: if canPlaceBet()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.agentId == resource.data.agentId
+        && request.resource.data.drawId == resource.data.drawId
+        && request.resource.data.number == resource.data.number
+        && counterId == resource.data.agentId + '_' + resource.data.drawId + '_' + resource.data.number
+        && threeDAgentControlAllows(resource.data.agentId, resource.data.number)
+        && request.resource.data.totalStake is number
+        && request.resource.data.totalStake > resource.data.totalStake
+        && request.resource.data.totalStake <= get(/databases/$(database)/documents/threeDAgentControls/$(resource.data.agentId)).data.threeDLimit
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalStake', 'lastBetId', 'lastUserId', 'updatedAt'])
+        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.agentIdAtPlacement == resource.data.agentId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == resource.data.drawId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == resource.data.number
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount
+          == request.resource.data.totalStake - resource.data.totalStake;
 
       allow delete: if false;
     }

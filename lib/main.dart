@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'football_result_page.dart';
 
 const navy = Color(0xFF07152F);
 const panel = Color(0xFF10264D);
@@ -2064,6 +2065,8 @@ class HomePage extends StatelessWidget {
               builder: (_) => FixturePage(mode: action),
             ),
           );
+        } else if (action == 'Result') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const FootballResultPage()));
         } else if (action == 'Bet Slip') {
           Navigator.push(
             context,
@@ -6071,6 +6074,13 @@ class _AdminPageState extends State<AdminPage> {
           ),
         ),
         const SizedBox(height: 10),
+        _adminTile(
+          'Football Result Management',
+          Icons.emoji_events,
+          () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => const FootballResultPage(),
+          )),
+        ),
         _adminTile(
           'League Management',
           Icons.sports_soccer,

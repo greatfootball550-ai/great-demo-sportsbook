@@ -100,6 +100,7 @@ service cloud.firestore {
       allow update: if isOwner()
         || (isAgent()
           && request.auth.uid == agentUid
+          && resource.data.get('riskSyncInProgress', false) == false
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['threeDLimit', 'blockedNumbers', 'salesPaused', 'updatedAt'])
           && request.resource.data.ownerThreeDLimit == resource.data.ownerThreeDLimit

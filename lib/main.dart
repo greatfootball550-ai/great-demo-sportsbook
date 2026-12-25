@@ -849,6 +849,10 @@ class AppStore extends ChangeNotifier {
         lastBetError = 'User အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။'; return false;
       }
       final assignedAgentId = profile?['agentId']?.toString() ?? '';
+      if (agent == null && assignedAgentId.isEmpty) {
+        lastBetError = 'Betting မလုပ်မီ Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်။';
+        return false;
+      }
       if (assignedAgentId.isNotEmpty) {
         final code = profile?['agentCode']?.toString() ?? '';
         final codeSnapshot = code.isEmpty ? null : await FirebaseFirestore.instance

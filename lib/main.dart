@@ -6500,6 +6500,9 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
             ? ((counterSnapshot.data()?['totalStake'] as num?)?.toInt() ?? 0)
             : 0;
         final userProfileForLimit = profileForLimitSnapshot?.data() ?? <String, dynamic>{};
+        if (!isAgentAccount && userProfileForLimit['is3DEnabled'] == false) {
+          throw StateError('သင့် Agent က 3D ထိုးခွင့်ကို ပိတ်ထားပါသည်။');
+        }
         final userThreeDLimit = (userProfileForLimit['threeDLimit'] as num?)?.toInt() ?? 5000;
         if (previousStake + amount > userThreeDLimit) {
           throw StateError('ဒီဂဏန်းအတွက် သင့် User 3D Limit ပြည့်နေပါပြီ။ လက်ရှိ $previousStake / $userThreeDLimit PTS ဖြစ်ပါသည်။ Agent ထံ ဆက်သွယ်ပါ။');

@@ -47,6 +47,21 @@ service cloud.firestore {
           && !get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('blockedNumbers', []).hasAny([betNumber]));
     }
 
+    // A User's optional per-number 3D cap defaults to 5,000 PTS.
+    // Agent accounts without a userProfiles document retain the same default.
+    function threeDUserLimitAllows(userUid, totalStake) {
+      let profilePath = /databases/$(database)/documents/userProfiles/$(userUid);
+      let profileExists = exists(profilePath);
+      let profile = profileExists ? get(profilePath).data : {};
+      return !profileExists
+        || !profile.keys().hasAny(['threeDLimit'])
+        || (
+          profile.threeDLimit is number
+          && profile.threeDLimit > 0
+          && totalStake <= profile.threeDLimit
+        );
+    }
+
     // Public app content only. Do not store private agent/user data here.
     match /app_config/{document} {
       allow read: if true;
@@ -626,8 +641,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.threeDBetId)).data.counterId == request.resource.data.counterId
         && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId))
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.lastBetId == request.resource.data.threeDBetId
-        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.totalStake
-          <= (isAgent() ? 5000 : myProfile().get('threeDLimit', 5000))
+        && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.totalStake <= 5000
         && exists(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId))
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
@@ -815,6 +829,7 @@ service cloud.firestore {
         && request.resource.data.totalStake is number
         && request.resource.data.totalStake > 0
         && request.resource.data.totalStake <= 5000
+        && threeDUserLimitAllows(request.auth.uid, request.resource.data.totalStake)
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid

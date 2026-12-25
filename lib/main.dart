@@ -3132,8 +3132,6 @@ class MatchCard extends StatelessWidget {
       final totalsSelection = team == 'Over' || team == 'Under';
       if (totalsSelection && !hasTotals) return;
       if (!totalsSelection && !hasHandicap) return;
-      if (totalsSelection && !hasTotals) return;
-      if (!totalsSelection && !hasHandicap) return;
       final selectedLine = totalsSelection
           ? match['totalsLine']
           : (team == home

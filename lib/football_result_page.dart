@@ -32,31 +32,78 @@ class _FootballResultPageState extends State<FootballResultPage> {
     super.dispose();
   }
 
+  String _cleanHeader(String value) =>
+      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  String _pick(Map<String, dynamic> row, List<String> keys, {String fallback = ''}) {
+    for (final key in keys) {
+      final value = row[key];
+      if (value != null && value.toString().trim().isNotEmpty) return value.toString().trim();
+    }
+    final normalized = <String, dynamic>{};
+    for (final entry in row.entries) {
+      normalized[_cleanHeader(entry.key)] = entry.value;
+    }
+    for (final key in keys) {
+      final value = normalized[_cleanHeader(key)];
+      if (value != null && value.toString().trim().isNotEmpty) return value.toString().trim();
+    }
+    return fallback;
+  }
+
   Map<String, dynamic> normalize(Map raw, String source) {
     final m = Map<String, dynamic>.from(raw);
-    final id = (m['matchId'] ?? m['eventId'] ?? m['id'] ?? '').toString().trim();
-    final home = (m['home'] ?? m['homeTeam'] ?? '').toString().trim();
-    final away = (m['away'] ?? m['awayTeam'] ?? '').toString().trim();
-    final hs = num.tryParse((m['homeScore'] ?? m['scoreHome'] ?? m['home_score'] ?? '').toString());
-    final as = num.tryParse((m['awayScore'] ?? m['scoreAway'] ?? m['away_score'] ?? '').toString());
-    final status = (m['status'] ?? 'finished').toString().toLowerCase().trim();
-    const finals = {'finished', 'ft', 'full_time', 'completed', 'void', 'cancelled', 'canceled', 'abandoned', 'postponed'};
-    if (id.isEmpty || id.contains('/') || home.isEmpty || away.isEmpty) {
-      throw const FormatException('matchId, home, away မပြည့်စုံပါ။');
+    final id = _pick(m, ['matchId', 'eventId', 'fixtureId', 'id']);
+    final home = _pick(m, ['home', 'homeTeam', 'home_team', 'teamHome', 'team1']);
+    final away = _pick(m, ['away', 'awayTeam', 'away_team', 'teamAway', 'team2']);
+    var hsText = _pick(m, ['homeScore', 'scoreHome', 'home_score', 'goalsHome']);
+    var asText = _pick(m, ['awayScore', 'scoreAway', 'away_score', 'goalsAway']);
+    final score = _pick(m, ['score', 'ftScore', 'fullTimeScore', 'result']);
+    if ((hsText.isEmpty || asText.isEmpty) && score.isNotEmpty) {
+      final parts = RegExp(r'^\s*(\d+)\s*[-:–—]\s*(\d+)\s*$').firstMatch(score);
+      if (parts != null) { hsText = parts.group(1)!; asText = parts.group(2)!; }
     }
-    if (!finals.contains(status)) throw FormatException(id + ' ပွဲရလဒ် Final မဖြစ်သေးပါ။');
+    final hs = num.tryParse(hsText), as = num.tryParse(asText);
+    final status = _pick(m, ['status', 'matchStatus', 'state'], fallback: 'finished')
+        .toLowerCase().replaceAll(' ', '_');
+    const finals = {'finished', 'ft', 'full_time', 'completed', 'final',
+      'void', 'cancelled', 'canceled', 'abandoned', 'postponed'};
+    if (id.contains('/') || home.isEmpty || away.isEmpty) {
+      throw const FormatException('Home Team / Away Team မပြည့်စုံပါ။ Match ID ရှိလျှင် / မပါရပါ။');
+    }
+    if (!finals.contains(status)) throw FormatException(home + ' vs ' + away + ' ပွဲရလဒ် Final မဖြစ်သေးပါ။');
     final isVoid = {'void', 'cancelled', 'canceled', 'abandoned', 'postponed'}.contains(status);
     if (!isVoid && (hs == null || as == null || hs < 0 || as < 0 || hs % 1 != 0 || as % 1 != 0)) {
-      throw FormatException(id + ' Score မမှန်ပါ။');
+      throw FormatException(home + ' vs ' + away + ' Score မမှန်ပါ။');
     }
     return {
-      'matchId': id, 'home': home, 'away': away,
+      if (id.isNotEmpty) 'matchId': id,
+      'home': home, 'away': away,
       if (!isVoid) 'homeScore': hs!.toInt(),
       if (!isVoid) 'awayScore': as!.toInt(),
       'status': status, 'approved': false, 'source': source,
       'updatedAt': FieldValue.serverTimestamp(),
       'updatedBy': FirebaseAuth.instance.currentUser?.uid ?? '',
     };
+  }
+
+  List<String> _parseDelimitedLine(String line, String delimiter) {
+    final values = <String>[];
+    final buffer = StringBuffer();
+    var quoted = false;
+    for (var i = 0; i < line.length; i++) {
+      final char = line[i];
+      if (char == '"') {
+        if (quoted && i + 1 < line.length && line[i + 1] == '"') {
+          buffer.write('"'); i++;
+        } else { quoted = !quoted; }
+      } else if (!quoted && char == delimiter) {
+        values.add(buffer.toString().trim()); buffer.clear();
+      } else { buffer.write(char); }
+    }
+    if (quoted) throw const FormatException('CSV Quote မပိတ်ထားပါ။');
+    values.add(buffer.toString().trim());
+    return values;
   }
 
   List<Map<String, dynamic>> decode(String raw, String source) {
@@ -67,7 +114,8 @@ class _FootballResultPageState extends State<FootballResultPage> {
       dynamic rows = decoded;
       if (decoded is Map) {
         rows = decoded['results'] ?? decoded['data'] ?? decoded['fixtures'] ?? decoded['events'];
-        if (rows == null && (decoded['matchId'] != null || decoded['eventId'] != null)) rows = [decoded];
+        if (rows == null && (decoded['matchId'] != null || decoded['eventId'] != null ||
+            decoded['home'] != null || decoded['homeTeam'] != null)) rows = [decoded];
       }
       if (rows is! List) throw const FormatException('JSON results/data/fixtures List မတွေ့ပါ။');
       return rows.map((e) {
@@ -76,13 +124,61 @@ class _FootballResultPageState extends State<FootballResultPage> {
       }).toList();
     }
     final lines = input.split(RegExp(r'\r?\n')).where((e) => e.trim().isNotEmpty).toList();
-    if (lines.length < 2) throw const FormatException('CSV Header နှင့် Result Row ထည့်ပါ။');
-    final headers = lines.first.split(',').map((e) => e.trim()).toList();
-    return lines.skip(1).map((line) {
-      final values = line.split(',').map((e) => e.trim()).toList();
-      if (values.length != headers.length) throw FormatException('CSV Column မတူပါ: ' + line);
-      return normalize(Map.fromIterables(headers, values), source);
-    }).toList();
+    if (lines.length < 2) throw const FormatException('Website Result Header နှင့် အနည်းဆုံး Result Row တစ်ကြောင်း လိုအပ်ပါသည်။');
+    final delimiter = lines.first.contains('\t') ? '\t' : ',';
+    final headers = _parseDelimitedLine(lines.first, delimiter);
+    final normalizedHeaders = headers.map(_cleanHeader).toSet();
+    final hasHome = normalizedHeaders.intersection({'home','hometeam','team1','hometeamname'}).isNotEmpty;
+    final hasAway = normalizedHeaders.intersection({'away','awayteam','team2','awayteamname'}).isNotEmpty;
+    if (!hasHome || !hasAway) {
+      throw const FormatException('Header မှာ Home / Away (သို့) Home Team / Away Team Column ပါရပါမည်။');
+    }
+    final results = <Map<String, dynamic>>[];
+    for (final line in lines.skip(1)) {
+      final values = _parseDelimitedLine(line, delimiter);
+      if (values.length != headers.length) {
+        throw FormatException('Column အရေအတွက် မတူပါ။ Header နှင့် Result Row ကို တူညီအောင် Copy လုပ်ပါ။');
+      }
+      results.add(normalize(Map<String, dynamic>.fromIterables(headers, values), source));
+    }
+    if (results.isEmpty) throw const FormatException('Result Row မတွေ့ပါ။');
+    return results;
+  }
+
+  String _teamKey(String value) => value.toLowerCase()
+      .replaceAll('&', 'and').replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  Future<List<Map<String, dynamic>>> _resolveFixtureIds(List<Map<String, dynamic>> rows) async {
+    if (rows.every((row) => (row['matchId'] ?? '').toString().isNotEmpty)) return rows;
+    final fixtures = await FirebaseFirestore.instance.collection('odds_matches').get();
+    final byTeams = <String, List<String>>{};
+    final fixtureData = <String, Map<String, dynamic>>{};
+    for (final doc in fixtures.docs) {
+      final data = doc.data();
+      final home = _teamKey((data['home'] ?? '').toString());
+      final away = _teamKey((data['away'] ?? '').toString());
+      if (home.isEmpty || away.isEmpty) continue;
+      final id = (data['eventId'] ?? doc.id).toString();
+      final key = home + '::' + away;
+      byTeams.putIfAbsent(key, () => []).add(id);
+      fixtureData[id] = data;
+    }
+    final resolved = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      if ((row['matchId'] ?? '').toString().isNotEmpty) { resolved.add(row); continue; }
+      final key = _teamKey(row['home'].toString()) + '::' + _teamKey(row['away'].toString());
+      final matches = byTeams[key] ?? const <String>[];
+      if (matches.length != 1) {
+        final reason = matches.isEmpty ? 'Fixture မတွေ့ပါ' : 'တူညီသော Fixture ' + matches.length.toString() + ' ခုရှိနေပါသည်';
+        throw FormatException(row['home'].toString() + ' vs ' + row['away'].toString() +
+            ' — ' + reason + '။ Match ID ပါသော JSON/API သို့မဟုတ် Fixture အမည်ကို စစ်ဆေးပါ။');
+      }
+      final fixtureId = matches.single, fixture = fixtureData[matches.single]!;
+      resolved.add({...row, 'matchId': fixtureId,
+        'home': fixture['home']?.toString() ?? row['home'],
+        'away': fixture['away']?.toString() ?? row['away']});
+    }
+    return resolved;
   }
 
   Future<void> saveDrafts(List<Map<String, dynamic>> rows) async {
@@ -96,7 +192,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
     if (!isOwner || working) return;
     setState(() { working = true; message = ''; });
     try {
-      final rows = decode(paste.text, 'manual');
+      final rows = await _resolveFixtureIds(decode(paste.text, 'manual'));
       await saveDrafts(rows);
       if (mounted) setState(() => message = rows.length.toString() + ' ပွဲ Draft သိမ်းပြီးပါပြီ။');
       paste.clear();
@@ -248,10 +344,10 @@ class _FootballResultPageState extends State<FootballResultPage> {
                   decoration: const InputDecoration(labelText: 'Optional Bearer API Key (local only)')),
                 ElevatedButton(onPressed: working ? null : fetchSource, child: const Text('FETCH SOURCE RESULTS')),
                 const Divider(height: 28),
-                const Text('Manual Copy / Paste (JSON or CSV)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const Text('Manual Copy / Paste (JSON / CSV / Website Table)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 TextField(controller: paste, minLines: 4, maxLines: 8,
                   decoration: const InputDecoration(alignLabelWithHint: true,
-                    hintText: '{"results":[{"matchId":"event-123","home":"Team A","away":"Team B","homeScore":2,"awayScore":1,"status":"finished"}]}')),
+                    hintText: 'Website ဇယားကို Copy လုပ်ပြီး Paste လုပ်ပါ။ Home | Score | Away | Status\nLiverpool | 2-1 | Arsenal | FT')),
                 ElevatedButton(onPressed: working ? null : importManual, child: const Text('SAVE RESULT DRAFTS')),
                 if (working) const LinearProgressIndicator(),
                 if (message.isNotEmpty) Padding(

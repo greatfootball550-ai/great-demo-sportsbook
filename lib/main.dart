@@ -8825,13 +8825,18 @@ class _CompetitionManagementPageState
                       : const SizedBox(height: 15),
                 ),
               ),
-              const Expanded(flex: 2, child: SizedBox(height: 15)),
+              Expanded(
+                flex: 2,
+                child: !hasHandicap
+                    ? const Text('----', textAlign: TextAlign.center, style: TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 12))
+                    : const SizedBox(height: 15),
+              ),
               Expanded(
                 flex: 4,
                 child: Align(
                   alignment: Alignment.centerRight,
-                  child: !homeIsHandicap
-                      ? Text(fixture['handicap'].toString(), style: const TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 12))
+                  child: hasHandicap && !homeIsHandicap
+                      ? Text(handicap, style: const TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 12))
                       : const SizedBox(height: 15),
                 ),
               ),

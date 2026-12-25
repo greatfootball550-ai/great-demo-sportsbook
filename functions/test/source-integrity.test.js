@@ -107,7 +107,7 @@ test('3D settlement is Owner-only and agent accounts can receive payouts', () =>
 
 test('already-settled 3D bets acknowledge jobs without incrementing draw totals twice', () => {
   const settledBranch = settlementBackend.match(
-    /if \(bet\.settled === true\) \{([\\s\\S]*?)\\n      \}/,
+    /if \(bet\.settled === true\) \{([\s\S]*?)\n      \}/,
   );
   assert.ok(settledBranch, 'backend handles bets already settled by the app');
   assert.match(settledBranch[1], /transaction\.update\(jobRef/);

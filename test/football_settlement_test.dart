@@ -34,11 +34,11 @@ void main() {
             matchId: 'm1',
             team: 'Home FC',
             marketKey: 'handicap',
-            line: -0.25,
+            line: 0.25,
           ),
         ]),
         resultsByMatchId: {
-          'm1': {'status': 'finished', 'homeScore': 1, 'awayScore': 0},
+          'm1': {'status': 'finished', 'homeScore': 1, 'awayScore': 1},
         },
       );
       expect(result.status, 'won');
@@ -53,11 +53,11 @@ void main() {
             matchId: 'm1',
             team: 'Home FC',
             marketKey: 'handicap',
-            line: 0.25,
+            line: -0.25,
           ),
         ]),
         resultsByMatchId: {
-          'm1': {'status': 'finished', 'homeScore': 0, 'awayScore': 1},
+          'm1': {'status': 'finished', 'homeScore': 1, 'awayScore': 1},
         },
       );
       expect(result.status, 'halfLost');

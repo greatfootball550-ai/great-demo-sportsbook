@@ -724,7 +724,20 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       blockedNumbers: [], salesPaused: true,
     }));
     await rejected3dBet('222', 'bet-agent-sales-paused', 'tx-agent-sales-paused', 0);
-    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { salesPaused: false }));
+    // An interrupted Owner risk sync keeps Agents from manually removing the hold.
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
+      riskSyncInProgress: true,
+      riskSyncDrawId: 'drawUser',
+      riskSyncPreviousSalesPaused: false,
+      salesPaused: true,
+    }));
+    await assertFails(updateDoc(doc(agentDb, 'threeDAgentControls', 'agentA'), {
+      salesPaused: false, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
+      riskSyncInProgress: false,
+      salesPaused: false,
+    }));
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { initializedDrawId: 'previousDraw' }));
     await rejected3dBet('333', 'bet-unsynced-draw', 'tx-unsynced-draw', 0);
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { initializedDrawId: 'drawUser' }));

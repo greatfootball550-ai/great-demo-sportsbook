@@ -1084,13 +1084,9 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'phone', 'recoveryHash', 'updatedAt'])
         && request.resource.data.uid == userUid
         && request.resource.data.phone is string
-        && request.resource.data.phone.matches('^[0-9]{7,15}
-  }
-})
+        && request.resource.data.phone.matches('^[0-9]{7,15}$')
         && request.resource.data.recoveryHash is string
-        && request.resource.data.recoveryHash.matches('^[a-f0-9]{64}
-  }
-})
+        && request.resource.data.recoveryHash.matches('^[a-f0-9]{64}$')
         && existsAfter(/databases/$(database)/documents/userProfiles/$(userUid))
         && getAfter(/databases/$(database)/documents/userProfiles/$(userUid)).data.phone
           == request.resource.data.phone;
@@ -1101,9 +1097,7 @@ service cloud.firestore {
         && request.resource.data.uid == userUid
         && request.resource.data.phone == resource.data.phone
         && request.resource.data.recoveryHash is string
-        && request.resource.data.recoveryHash.matches('^[a-f0-9]{64}
-  }
-})
+        && request.resource.data.recoveryHash.matches('^[a-f0-9]{64}$')
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['recoveryHash', 'updatedAt']);
 
@@ -1115,13 +1109,9 @@ service cloud.firestore {
       allow create: if !signedIn()
         && request.resource.data.keys().hasOnly(['phone', 'recoveryHash', 'status', 'createdAt'])
         && request.resource.data.phone is string
-        && request.resource.data.phone.matches('^[0-9]{7,15}
-  }
-})
+        && request.resource.data.phone.matches('^[0-9]{7,15}$')
         && request.resource.data.recoveryHash is string
-        && request.resource.data.recoveryHash.matches('^[a-f0-9]{64}
-  }
-})
+        && request.resource.data.recoveryHash.matches('^[a-f0-9]{64}$')
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt is timestamp;
 

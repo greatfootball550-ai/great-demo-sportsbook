@@ -166,6 +166,10 @@ test('Points debit approval is server-settled and does not expose Agent balances
   assert.match(settlementBackend, /buildDebitSettlement/);
   assert.match(settlementBackend, /status: 'approved'/);
   assert.match(settlementBackend, /status: 'failed'/);
+  assert.match(dart, /where\('actorUid', isEqualTo: uid\)[\s\S]{0,180}snapshots\(\)/);
+  assert.match(dart, /_processDebitRequest\(request\.id\)/);
+  assert.match(rules, /request\.resource\.data\.status == 'approved'/);
+  assert.match(rules, /request\.resource\.data\.type == 'agentDebit'/);
 });
 
 test('Firestore rules are structurally complete and have one default-deny catch-all', () => {

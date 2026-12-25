@@ -568,7 +568,16 @@ service cloud.firestore {
         && request.resource.data.status in ['approveRequested', 'rejectRequested']
         && request.resource.data.resolvedByUid == request.auth.uid
       ) || (
-        signedIn()
+        isOwner()
+        && resource.data.requestType == 'ownerDebit'
+        && resource.data.status == 'approveRequested'
+        && request.resource.data.status == 'approved'
+        && request.resource.data.transactionId is string
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'transactionId', 'resolvedAt'])
+      ) || (
+        isAgent()
+        && resource.data.requestType == 'agentDebit'
         && resource.data.actorUid == request.auth.uid
         && resource.data.status == 'approveRequested'
         && request.resource.data.status == 'approved'

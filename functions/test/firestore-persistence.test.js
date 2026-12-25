@@ -495,6 +495,60 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         createdAt: serverTimestamp(),
       });
       await assertFails(batch.commit());
+
+      // The same unassigned account must also be blocked from football Single/Parley.
+      const footballBatch = writeBatch(unassignedDb);
+      footballBatch.update(doc(unassignedDb, 'pointsAccounts', 'userC'), {
+        balance: 90,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'tx-football-unassigned',
+      });
+      footballBatch.set(doc(unassignedDb, 'betRecords', 'bet-football-unassigned'), {
+        userId: 'userC',
+        userName: 'Unassigned User',
+        betType: 'Single',
+        type: 'Single',
+        sourceMode: 'Sportsbook',
+        stake: 10,
+        agentIdAtPlacement: '',
+        agentNameAtPlacement: '',
+        selections: [{
+          matchId: 'event-unassigned',
+          match: 'Home vs Away',
+          team: 'Home',
+          odds: 'L-50',
+          type: 'Handicap',
+          amount: 10,
+          marketKey: 'handicap',
+          line: 0,
+          decimalOdds: 1.95,
+        }],
+        status: 'pending',
+        pointsTransactionId: 'tx-football-unassigned',
+        createdAt: serverTimestamp(),
+      });
+      footballBatch.set(doc(unassignedDb, 'pointsTransactions', 'tx-football-unassigned'), {
+        type: 'bet',
+        actorUid: 'userC',
+        senderUid: 'userC',
+        receiverUid: '',
+        senderName: 'Unassigned User',
+        receiverName: '',
+        userId: 'userC',
+        agentId: '',
+        amount: 10,
+        senderBefore: 100,
+        senderAfter: 90,
+        receiverBefore: 0,
+        receiverAfter: 0,
+        balanceBefore: 100,
+        balanceAfter: 90,
+        betType: 'Single',
+        sourceMode: 'Sportsbook',
+        betRecordId: 'bet-football-unassigned',
+        createdAt: serverTimestamp(),
+      });
+      await assertFails(footballBatch.commit());
     }
 
     await assertSucceeds(getDoc(doc(userDb, 'betRecords', 'bet-myanmar')));

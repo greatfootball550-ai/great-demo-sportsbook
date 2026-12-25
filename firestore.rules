@@ -1002,6 +1002,67 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Owner-approved football results and Spark-compatible client settlement.
+    match /footballResults/{matchId} {
+      allow read: if signedIn();
+      allow create: if isOwner()
+        && request.resource.data.matchId == matchId
+        && request.resource.data.home is string
+        && request.resource.data.away is string
+        && request.resource.data.status is string
+        && request.resource.data.approved == false;
+      allow update: if isOwner()
+        && request.resource.data.matchId == resource.data.matchId
+        && request.resource.data.home is string
+        && request.resource.data.away is string
+        && request.resource.data.status is string
+        && request.resource.data.approved is bool;
+      allow delete: if false;
+    }
+
+    // A football settlement may only credit the exact account and bet recorded
+    // in its deterministic football_<betId> ledger entry.
+    match /pointsAccounts/{accountUid} {
+      allow update: if isOwner()
+        && resource.data.uid == accountUid
+        && request.resource.data.uid == accountUid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.balance is number
+        && request.resource.data.balance >= resource.data.balance
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['balance', 'updatedAt', 'lastTransactionId'])
+        && request.resource.data.lastTransactionId is string
+        && request.resource.data.lastTransactionId.matches('^football_.+')
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == 'footballSettlement'
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverUid == accountUid
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverBefore == resource.data.balance
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverAfter == request.resource.data.balance
+        && request.resource.data.balance == resource.data.balance
+          + getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.amount;
+    }
+
+    match /pointsTransactions/{transactionId} {
+      allow create: if isOwner()
+        && request.resource.data.type == 'footballSettlement'
+        && transactionId == 'football_' + request.resource.data.betRecordId
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.userId is string
+        && request.resource.data.receiverUid == request.resource.data.userId
+        && request.resource.data.amount is number
+        && request.resource.data.amount >= 0
+        && request.resource.data.receiverBefore is number
+        && request.resource.data.receiverAfter == request.resource.data.receiverBefore + request.resource.data.amount
+        && exists(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId))
+        && get(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId)).data.userId == request.resource.data.userId
+        && getAfter(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId)).data.settled == true
+        && getAfter(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId)).data.settlementTransactionId == transactionId
+        && getAfter(/databases/$(database)/documents/betRecords/$(request.resource.data.betRecordId)).data.payout == request.resource.data.amount
+        && existsAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.userId))
+        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.userId)).data.lastTransactionId == transactionId
+        && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.userId)).data.balance == request.resource.data.receiverAfter;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

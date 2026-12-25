@@ -385,3 +385,38 @@ test('Football Result page supports source API, manual import, owner approval an
   assert.ok(rules.includes("request.resource.data.type == 'footballSettlement'"));
   assert.ok(rules.includes("transactionId == 'football_' + request.resource.data.betRecordId"));
 });
+
+
+test('role menus, Agent/User betting toggles and Firestore enforcement stay aligned', () => {
+  const accountStart = dart.indexOf('class AccountPage');
+  const accountEnd = dart.indexOf('// USER MANAGEMENT', accountStart);
+  const account = dart.slice(accountStart, accountEnd);
+  assert.match(account, /if \(appRole == 'user'\)[\s\S]{0,500}My Agent/);
+  assert.match(account, /if \(appRole == 'agent'\)[\s\S]{0,1600}Distribute Demo Points[\s\S]{0,1200}My Users/);
+  assert.match(account, /if \(appRole == 'owner'\)[\s\S]{0,500}Owner Management/);
+
+  const homeStart = dart.indexOf('class HomePage');
+  const homeEnd = dart.indexOf('// ACCOUNT', homeStart);
+  const home = dart.slice(homeStart, homeEnd);
+  assert.match(home, /if \(appRole == 'agent'\) _shortcut\(context, 'My Users'/);
+  assert.match(home, /if \(appRole == 'user'\) _shortcut\(context, 'My Agent'/);
+
+  const userManagementStart = dart.indexOf('class _UserManagementPageState');
+  const userManagementEnd = dart.indexOf('// DEMO POINTS MANAGEMENT', userManagementStart);
+  const userManagement = dart.slice(userManagementStart, userManagementEnd);
+  assert.match(userManagement, /if \(owner\)[\s\S]{0,500}Owner Ban/);
+  assert.match(userManagement, /'bettingEnabled': value/);
+  assert.match(userManagement, /resource\.data/); // kept as a source section marker
+  const profileRulesStart = rules.indexOf('match /userProfiles/{userUid}');
+  const profileRulesEnd = rules.indexOf('match /betRecords/{betId}', profileRulesStart);
+  const profileRules = rules.slice(profileRulesStart, profileRulesEnd);
+  assert.match(profileRules, /isAgent\(\)[\s\S]{0,220}resource\.data\.agentId == request\.auth\.uid[\s\S]{0,320}hasOnly\(\['bettingEnabled', 'updatedAt'\]\)[\s\S]{0,140}request\.resource\.data\.bettingEnabled is bool/);
+
+  const agentRulesStart = rules.indexOf('match /agents/{agentUid}');
+  const agentRulesEnd = rules.indexOf('match /threeDAgentControls/{agentUid}', agentRulesStart);
+  const agentRules = rules.slice(agentRulesStart, agentRulesEnd);
+  assert.match(agentRules, /allow create, update, delete: if isOwner\(\)/);
+  assert.match(dart, /agentData\['bettingEnabled'\] == false/);
+  assert.match(dart, /linked\?\['bettingEnabled'\] == false/);
+  assert.match(dart, /linkedAgent\['bettingEnabled'\] == false/);
+});

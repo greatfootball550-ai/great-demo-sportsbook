@@ -93,6 +93,17 @@ test('3D Draw Sync and blocked-number input validate exactly three digits', () =
   const blockMethod = dart.slice(blockStart, blockEnd);
   assert.ok(blockMethod.includes("RegExp(r'^\\d{3}$').hasMatch(n)"));
 });
+test('3D risk sync persists crash recovery state and blocks Agent changes during sync', () => {
+  const syncStart = dart.indexOf('Future<void> syncCurrentDraw(String drawId)');
+  const syncEnd = dart.indexOf('\\n  @override', syncStart);
+  const syncMethod = dart.slice(syncStart, syncEnd);
+  assert.match(syncMethod, /riskSyncInProgress/);
+  assert.match(syncMethod, /riskSyncPreviousSalesPaused/);
+  assert.match(syncMethod, /riskSyncDrawId/);
+  assert.match(syncMethod, /FieldValue\\.delete\\(\\)/);
+  assert.match(rules, /resource\\.data\\.get\\('riskSyncInProgress', false\\) == false/);
+});
+
 test('Agent 3D limits, number blocks and exposure pages are wired to Firestore controls', () => {
   assert.match(dart, /threeDAgentControls/);
   assert.match(dart, /threeDAgentNumberCounters/);

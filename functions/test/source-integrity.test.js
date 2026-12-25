@@ -75,6 +75,20 @@ test('Myanmar Style shows unavailable markets and places each Handicap or O/U as
   assert.doesNotMatch(page, /setSlipType\('Parley'\)/);
 });
 
+test('Spark password recovery uses hashed PIN, private storage and Owner verification', () => {
+  assert.match(dart, /sha256[\s\S]{0,160}recoveryCodeHash/);
+  assert.match(dart, /collection\('userRecoverySecrets'\)/);
+  assert.match(dart, /collection\('passwordRecoveryRequests'\)/);
+  assert.match(dart, /recoveryHash: recoveryCodeHash\(phone, code\)/);
+  assert.match(dart, /reauthenticateWithCredential\(credential\)/);
+  assert.match(dart, /updatePassword\(next\)/);
+  assert.match(dart, /class PasswordRecoveryRequestsPage/);
+  assert.match(rules, /match \/userRecoverySecrets\/\{userUid\}/);
+  assert.match(rules, /match \/passwordRecoveryRequests\/\{requestId\}/);
+  assert.match(rules, /allow create: if !signedIn\(\)/);
+  assert.match(rules, /allow read: if isOwner\(\);/);
+});
+
 test('3D bet writes bet, counter, balance and ledger atomically', () => {
   const start = dart.indexOf('Future<void> placeBet(Map<String, dynamic> draw)');
   const end = dart.indexOf('\n  }', dart.indexOf("debugPrint('3D bet transaction:", start));

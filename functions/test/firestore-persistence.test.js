@@ -964,6 +964,9 @@ test('Owner-approved football result settles a bet once with a matching points l
     await assertSucceeds(updateDoc(doc(ownerDb, 'footballResults', 'fixture-77'), {
       approved: true, approvedBy: OWNER_UID,
     }));
+    await assertFails(updateDoc(doc(ownerDb, 'footballResults', 'fixture-77'), {
+      homeScore: 9,
+    }));
 
     const batch = writeBatch(ownerDb);
     batch.update(doc(ownerDb, 'pointsAccounts', 'userFootball'), {

@@ -604,6 +604,17 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Owner debit request finalization is isolated from recipient decision rules.
+    match /pointsDebitRequests/{requestId} {
+      allow update: if isOwner()
+        && resource.data.requestType == 'ownerDebit'
+        && resource.data.status == 'approveRequested'
+        && request.resource.data.status == 'approved'
+        && request.resource.data.transactionId is string
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'transactionId', 'resolvedAt']);
+    }
+
     match /pointsTransactions/{transactionId} {
       allow read: if isOwner()
         || (signedIn() && (

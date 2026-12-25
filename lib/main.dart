@@ -4580,6 +4580,23 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
       }
     } catch (error) {
       debugPrint('Process debit request $requestId: $error');
+      final retryableNetworkFailure = error is FirebaseException &&
+          const {
+            'aborted',
+            'cancelled',
+            'deadline-exceeded',
+            'internal',
+            'network-request-failed',
+            'resource-exhausted',
+            'unavailable',
+            'unknown',
+          }.contains(error.code);
+      if (retryableNetworkFailure ||
+          (error is! StateError && error is! FirebaseException)) {
+        // Keep the request retryable. A transient connection or SDK error
+        // must not permanently turn a valid approval into a failed request.
+        return;
+      }
       try {
         final fresh = await requestRef.get();
         final message = error.toString().replaceFirst('Bad state: ', '');

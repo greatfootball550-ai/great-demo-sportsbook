@@ -130,7 +130,10 @@ Map<String, dynamic>? _apiFixtureToCard(
   final totalsUnder = totalsPair['under'] is Map
       ? Map<String, dynamic>.from(totalsPair['under'] as Map)
       : <String, dynamic>{};
-  final handicapLine = (handicapHome['line'] as num?)?.toDouble();
+  final homeHandicapLine = (handicapHome['line'] as num?)?.toDouble();
+  final awayHandicapLine = (handicapAway['line'] as num?)?.toDouble();
+  // Myanmar Style always selects the side receiving the negative handicap.
+  final handicapLine = (handicapMyanmar['line'] as num?)?.toDouble();
   final totalsLine = (totalsOver['line'] as num?)?.toDouble();
   final homeHandicapPrice = (handicapHome['price'] as num?)?.toDouble();
   final awayHandicapPrice = (handicapAway['price'] as num?)?.toDouble();
@@ -138,7 +141,8 @@ Map<String, dynamic>? _apiFixtureToCard(
   final underPrice = (totalsUnder['price'] as num?)?.toDouble();
   if (handicapOdds.isEmpty || totalsOdds.isEmpty ||
       (handicapSide != 'home' && handicapSide != 'away') ||
-      handicapLine == null || totalsLine == null ||
+      handicapLine == null || homeHandicapLine == null ||
+      awayHandicapLine == null || totalsLine == null ||
       homeHandicapPrice == null || awayHandicapPrice == null ||
       overPrice == null || underPrice == null) {
     return null;
@@ -178,6 +182,8 @@ Map<String, dynamic>? _apiFixtureToCard(
     // Preserve the source line and selected-side decimal prices for safe
     // result settlement; the Myanmar display string alone is not sufficient.
     'handicapLine': handicapLine,
+    'homeHandicapLine': homeHandicapLine,
+    'awayHandicapLine': awayHandicapLine,
     'homeHandicapDecimalOdds': homeHandicapPrice,
     'awayHandicapDecimalOdds': awayHandicapPrice,
     'handicapDecimalOdds': handicapSide == 'home'
@@ -3066,7 +3072,9 @@ class MatchCard extends StatelessWidget {
       final totalsSelection = team == 'Over' || team == 'Under';
       final selectedLine = totalsSelection
           ? match['totalsLine']
-          : match['handicapLine'];
+          : (team == home
+              ? match['homeHandicapLine']
+              : match['awayHandicapLine']);
       final selectedDecimalOdds = totalsSelection
           ? (team == 'Over'
               ? match['overDecimalOdds']
@@ -3267,7 +3275,9 @@ class MatchCard extends StatelessWidget {
       final totalsSelection = team == 'Over' || team == 'Under';
       final selectedLine = totalsSelection
           ? match['totalsLine']
-          : match['handicapLine'];
+          : (team == home
+              ? match['homeHandicapLine']
+              : match['awayHandicapLine']);
       final selectedDecimalOdds = totalsSelection
           ? (team == 'Over'
               ? match['overDecimalOdds']

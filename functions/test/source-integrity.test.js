@@ -65,6 +65,19 @@ test('3D chat history remains local, per user and per draw, and expires at Myanm
   assert.match(dart, /prefs\.setString\(key, jsonEncode/);
 });
 
+test('Agent 3D limits, number blocks and exposure pages are wired to Firestore controls', () => {
+  assert.match(dart, /threeDAgentControls/);
+  assert.match(dart, /threeDAgentNumberCounters/);
+  assert.match(dart, /previousAgentStake \+ amount > agentLimit/);
+  assert.match(dart, /class ThreeDBetHistoryPage/);
+  assert.match(dart, /class ThreeDAgentLimitManagementPage/);
+  assert.match(dart, /class ThreeDRiskOverviewPage/);
+  assert.match(dart, /class ThreeDAgentExposurePage/);
+  assert.match(rules, /function threeDAgentControlAllows/);
+  assert.match(rules, /match \/threeDAgentControls\/\{agentUid\}/);
+  assert.match(rules, /match \/threeDAgentNumberCounters\/\{counterId\}/);
+});
+
 test('3D settlement is Owner-only and agent accounts can receive payouts', () => {
   const threeDBetRules = rules.slice(
     rules.indexOf('match /threeDBets/{betId}'),

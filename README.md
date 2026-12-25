@@ -54,3 +54,4 @@ The current workspace does not include the Flutter SDK, so an APK has not been c
 - Number-level risk, zero-amount numbers, limit-full/over-limit states, descending amount sort and 000–999 sort are available.
 - Agents can block individual numbers or temporarily pause all new 3D sales for their assigned Users.
 - Firestore transactions and security rules enforce the cap, block list and sales hold atomically.
+- Owner pauses Agent sales briefly and syncs existing bets from the current Draw before the new limit system is enabled; every new Draw must be synced once.

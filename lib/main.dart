@@ -5234,6 +5234,8 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                     final isSenderTransfer = (type == 'transfer' || type == 'agentDebit') &&
                         item['senderUid']?.toString() == currentUid;
                     final isAgentDebitReceiver = type == 'agentDebit' && item['receiverUid']?.toString() == currentUid;
+                    final balanceBefore = ((isSenderTransfer ? item['senderBefore'] :
+                        (isAgentDebitReceiver ? item['receiverBefore'] : item['balanceBefore'])) as num?)?.toInt() ?? 0;
                     final balanceAfter = ((isSenderTransfer ? item['senderAfter'] :
                         (isAgentDebitReceiver ? item['receiverAfter'] : item['balanceAfter'])) as num?)?.toInt() ?? 0;
                     final date = transactionDate(item);
@@ -5337,7 +5339,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                                   ),
                                 ),
                                 Text(
-                                  '${viewingAgentHistory && item['userId']?.toString() != currentUid && type != 'transfer' ? 'User Balance' : 'Balance'}: $balanceAfter Pts',
+                                  '${viewingAgentHistory && item['userId']?.toString() != currentUid && type != 'transfer' ? 'User Balance' : 'Balance'}: $balanceBefore → $balanceAfter Pts',
                                   style: const TextStyle(
                                     color: green,
                                     fontSize: 11,

@@ -420,76 +420,6 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       await assertSucceeds(batch.commit());
     }
 
-    // A second User under the same Agent must increase the shared per-number
-    // Agent counter, not create an isolated per-User exposure total.
-    {
-      const userBDb = env.authenticatedContext('userB').firestore();
-      const batch = writeBatch(userBDb);
-      batch.update(doc(userBDb, 'pointsAccounts', 'userB'), {
-        balance: 95,
-        updatedAt: serverTimestamp(),
-        lastTransactionId: 'tx-3d-user-b',
-      });
-      batch.set(doc(userBDb, 'threeDUserCounters', 'userB_drawUser_027'), {
-        uid: 'userB',
-        userId: 'userB',
-        drawId: 'drawUser',
-        number: '027',
-        agentId: 'agentA',
-        totalStake: 5,
-        lastBetId: 'bet-3d-user-b',
-        updatedAt: serverTimestamp(),
-      });
-      batch.update(doc(userBDb, 'threeDAgentNumberCounters', 'agentA_drawUser_027'), {
-        totalStake: 20,
-        lastBetId: 'bet-3d-user-b',
-        lastUserId: 'userB',
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(userBDb, 'threeDBets', 'bet-3d-user-b'), {
-        userId: 'userB',
-        userName: 'User B',
-        agentIdAtPlacement: 'agentA',
-        agentNameAtPlacement: 'Agent A',
-        drawId: 'drawUser',
-        drawDate: '2026-12-25',
-        number: '027',
-        amount: 5,
-        settled: false,
-        won: false,
-        payout: 0,
-        counterId: 'userB_drawUser_027',
-        pointsTransactionId: 'tx-3d-user-b',
-        createdAt: serverTimestamp(),
-      });
-      batch.set(doc(userBDb, 'pointsTransactions', 'tx-3d-user-b'), {
-        type: '3dBet',
-        actorUid: 'userB',
-        senderUid: 'userB',
-        receiverUid: '',
-        senderName: 'User B',
-        receiverName: '',
-        userId: 'userB',
-        agentId: 'agentA',
-        amount: 5,
-        senderBefore: 100,
-        senderAfter: 95,
-        receiverBefore: 0,
-        receiverAfter: 0,
-        balanceBefore: 100,
-        balanceAfter: 95,
-        drawId: 'drawUser',
-        threeDBetId: 'bet-3d-user-b',
-        counterId: 'userB_drawUser_027',
-        number: '027',
-        createdAt: serverTimestamp(),
-      });
-      await assertSucceeds(batch.commit());
-      const agentDb = env.authenticatedContext('agentA').firestore();
-      const sharedCounter = await getDoc(doc(agentDb, 'threeDAgentNumberCounters', 'agentA_drawUser_027'));
-      assert.equal(sharedCounter.data().totalStake, 20);
-    }
-
     await assertSucceeds(getDoc(doc(userDb, 'betRecords', 'bet-myanmar')));
     await assertSucceeds(getDoc(doc(userDb, 'threeDBets', 'bet-3d-user')));
 
@@ -625,6 +555,76 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { initializedDrawId: 'previousDraw' }));
     await rejected3dBet('333', 'bet-unsynced-draw', 'tx-unsynced-draw', 0);
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { initializedDrawId: 'drawUser' }));
+
+    // A second User under the same Agent must increase the shared per-number
+    // Agent counter, not create an isolated per-User exposure total.
+    {
+      const userBDb = env.authenticatedContext('userB').firestore();
+      const batch = writeBatch(userBDb);
+      batch.update(doc(userBDb, 'pointsAccounts', 'userB'), {
+        balance: 95,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'tx-3d-user-b',
+      });
+      batch.set(doc(userBDb, 'threeDUserCounters', 'userB_drawUser_027'), {
+        uid: 'userB',
+        userId: 'userB',
+        drawId: 'drawUser',
+        number: '027',
+        agentId: 'agentA',
+        totalStake: 5,
+        lastBetId: 'bet-3d-user-b',
+        updatedAt: serverTimestamp(),
+      });
+      batch.update(doc(userBDb, 'threeDAgentNumberCounters', 'agentA_drawUser_027'), {
+        totalStake: 20,
+        lastBetId: 'bet-3d-user-b',
+        lastUserId: 'userB',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(userBDb, 'threeDBets', 'bet-3d-user-b'), {
+        userId: 'userB',
+        userName: 'User B',
+        agentIdAtPlacement: 'agentA',
+        agentNameAtPlacement: 'Agent A',
+        drawId: 'drawUser',
+        drawDate: '2026-12-25',
+        number: '027',
+        amount: 5,
+        settled: false,
+        won: false,
+        payout: 0,
+        counterId: 'userB_drawUser_027',
+        pointsTransactionId: 'tx-3d-user-b',
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(userBDb, 'pointsTransactions', 'tx-3d-user-b'), {
+        type: '3dBet',
+        actorUid: 'userB',
+        senderUid: 'userB',
+        receiverUid: '',
+        senderName: 'User B',
+        receiverName: '',
+        userId: 'userB',
+        agentId: 'agentA',
+        amount: 5,
+        senderBefore: 100,
+        senderAfter: 95,
+        receiverBefore: 0,
+        receiverAfter: 0,
+        balanceBefore: 100,
+        balanceAfter: 95,
+        drawId: 'drawUser',
+        threeDBetId: 'bet-3d-user-b',
+        counterId: 'userB_drawUser_027',
+        number: '027',
+        createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+      const agentDb = env.authenticatedContext('agentA').firestore();
+      const sharedCounter = await getDoc(doc(agentDb, 'threeDAgentNumberCounters', 'agentA_drawUser_027'));
+      assert.equal(sharedCounter.data().totalStake, 20);
+    }
 
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDDraws', 'drawUser'), {
       isOpen: false,

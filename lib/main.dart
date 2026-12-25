@@ -3763,6 +3763,8 @@ class MatchCard extends StatelessWidget {
 
     void choose(String team, String odds, String type) {
       final totalsSelection = team == 'Over' || team == 'Under';
+      if (totalsSelection && !hasTotals) return;
+      if (!totalsSelection && !hasHandicap) return;
       final selectedLine = totalsSelection
           ? match['totalsLine']
           : (team == home
@@ -3825,11 +3827,11 @@ class MatchCard extends StatelessWidget {
                   home,
                   giving == home,
                   selected?['team'] == home,
-                  () => choose(
+                  hasHandicap ? () => choose(
                     home,
                     handicap,
                     giving == home ? 'အပေါ်ကြေး' : 'အောက်ကြေး',
-                  ),
+                  ) : null,
                 ),
               ),
               const SizedBox(width: 8),
@@ -3847,11 +3849,11 @@ class MatchCard extends StatelessWidget {
                   away,
                   giving == away,
                   selected?['team'] == away,
-                  () => choose(
+                  hasHandicap ? () => choose(
                     away,
                     handicap,
                     giving == away ? 'အပေါ်ကြေး' : 'အောက်ကြေး',
-                  ),
+                  ) : null,
                 ),
               ),
             ],
@@ -3887,7 +3889,7 @@ class MatchCard extends StatelessWidget {
     String name,
     bool giving,
     bool active,
-    VoidCallback tap,
+    VoidCallback? tap,
   ) =>
       InkWell(
         onTap: tap,
@@ -3912,7 +3914,11 @@ class MatchCard extends StatelessWidget {
             name,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: active ? navy : (giving ? Colors.redAccent : pale),
+              color: active
+                  ? navy
+                  : tap == null
+                      ? Colors.white38
+                      : (giving ? Colors.redAccent : pale),
               fontWeight: FontWeight.bold,
               fontSize: 13,
             ),
@@ -6744,22 +6750,77 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     return cutoff != null && !DateTime.now().toUtc().isBefore(cutoff);
   }
 
+  String? _drawIdFromHistoryKey(String key) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    final prefix = 'threeDChatHistory_${user.uid}_';
+    if (!key.startsWith(prefix)) return null;
+    final drawId = key.substring(prefix.length);
+    return drawId.isEmpty ? null : drawId;
+  }
+
+  DocumentReference<Map<String, dynamic>>? _chatHistoryRef(String key) {
+    final user = FirebaseAuth.instance.currentUser;
+    final drawId = _drawIdFromHistoryKey(key);
+    if (user == null || drawId == null) return null;
+    return FirebaseFirestore.instance
+        .collection('threeDChatHistories')
+        .doc('${user.uid}_$drawId');
+  }
+
   Future<void> _cleanupExpiredChatHistory() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) return;
+      final historyCollection =
+          FirebaseFirestore.instance.collection('threeDChatHistories');
+      final stored = await historyCollection
+          .where('uid', isEqualTo: user.uid)
+          .get();
+      for (final document in stored.docs) {
+        if (_historyExpired(document.data()['drawDate']?.toString())) {
+          await document.reference.delete();
+        }
+      }
+
+      // Migrate any still-present history from older installs into Firestore.
       final prefs = await SharedPreferences.getInstance();
       final prefix = 'threeDChatHistory_${user.uid}_';
       for (final key in prefs.getKeys().where((k) => k.startsWith(prefix)).toList()) {
+        final drawId = _drawIdFromHistoryKey(key);
         final raw = prefs.getString(key);
-        if (raw == null) continue;
+        if (drawId == null || raw == null) {
+          await prefs.remove(key);
+          continue;
+        }
         try {
           final decoded = jsonDecode(raw);
-          if (decoded is Map && _historyExpired(decoded['drawDate']?.toString())) {
+          final drawDate = decoded is Map
+              ? decoded['drawDate']?.toString() ?? ''
+              : '';
+          if (_historyExpired(drawDate)) {
             await prefs.remove(key);
+            continue;
           }
-        } catch (_) {
-          // Legacy list-only entries are checked against their draw when opened.
+          final messages = decoded is Map && decoded['messages'] is List
+              ? (decoded['messages'] as List).map((e) => e.toString()).toList()
+              : decoded is List
+                  ? decoded.map((e) => e.toString()).toList()
+                  : <String>[];
+          final reference = historyCollection.doc('${user.uid}_$drawId');
+          final existing = await reference.get();
+          if (!existing.exists && messages.isNotEmpty) {
+            await reference.set({
+              'uid': user.uid,
+              'drawId': drawId,
+              'drawDate': drawDate,
+              'messages': messages,
+              'updatedAt': FieldValue.serverTimestamp(),
+            });
+          }
+          await prefs.remove(key);
+        } catch (e) {
+          debugPrint('3D legacy chat history migration: $e');
         }
       }
     } catch (e) {
@@ -6781,6 +6842,8 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
 
   Future<void> _expireChatHistory(String key) async {
     try {
+      final reference = _chatHistoryRef(key);
+      if (reference != null) await reference.delete();
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(key);
       if (!mounted || _chatHistoryKey != key) return;
@@ -6792,38 +6855,73 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
 
   Future<void> _restoreChatHistory(String key, String? drawDate) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final user = FirebaseAuth.instance.currentUser;
+      final reference = _chatHistoryRef(key);
+      if (user == null || reference == null) return;
       if (_historyExpired(drawDate)) {
-        await prefs.remove(key);
-        if (!mounted || _chatHistoryKey != key) return;
-        setState(() => chatMessages.clear());
+        await _expireChatHistory(key);
         return;
       }
-      final raw = prefs.getString(key);
-      final decoded = raw == null ? <dynamic>[] : jsonDecode(raw);
-      final messages = decoded is Map && decoded['messages'] is List
-          ? (decoded['messages'] as List).map((e) => e.toString()).toList()
-          : decoded is List ? decoded.map((e) => e.toString()).toList() : <String>[];
+
+      var messages = <String>[];
+      final snapshot = await reference.get();
+      if (snapshot.exists) {
+        final data = snapshot.data() ?? {};
+        messages = data['messages'] is List
+            ? (data['messages'] as List).map((e) => e.toString()).toList()
+            : <String>[];
+      } else {
+        // One-time migration fallback for a history created by an older APK.
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString(key);
+        if (raw != null) {
+          final decoded = jsonDecode(raw);
+          messages = decoded is Map && decoded['messages'] is List
+              ? (decoded['messages'] as List).map((e) => e.toString()).toList()
+              : decoded is List
+                  ? decoded.map((e) => e.toString()).toList()
+                  : <String>[];
+          if (messages.isNotEmpty) {
+            await reference.set({
+              'uid': user.uid,
+              'drawId': _drawIdFromHistoryKey(key),
+              'drawDate': drawDate ?? '',
+              'messages': messages,
+              'updatedAt': FieldValue.serverTimestamp(),
+            });
+          }
+          await prefs.remove(key);
+        }
+      }
+
       if (!mounted || _chatHistoryKey != key) return;
       setState(() {
         _chatHistoryDrawDate = drawDate;
         chatMessages..clear()..addAll(messages);
       });
-      if (decoded is List && messages.isNotEmpty) await _saveChatHistory();
     } catch (e) {
       debugPrint('3D chat history load: $e');
     }
   }
 
   Future<void> _saveChatHistory() async {
+    final user = FirebaseAuth.instance.currentUser;
     final key = _chatHistoryKey;
-    if (key == null || _historyExpired(_chatHistoryDrawDate)) return;
+    final drawId = key == null ? null : _drawIdFromHistoryKey(key);
+    if (user == null || drawId == null || _historyExpired(_chatHistoryDrawDate)) {
+      return;
+    }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, jsonEncode({
+      await FirebaseFirestore.instance
+          .collection('threeDChatHistories')
+          .doc('${user.uid}_$drawId')
+          .set({
+        'uid': user.uid,
+        'drawId': drawId,
         'drawDate': _chatHistoryDrawDate ?? '',
-        'messages': chatMessages,
-      }));
+        'messages': List<String>.from(chatMessages),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
     } catch (e) {
       debugPrint('3D chat history save: $e');
     }

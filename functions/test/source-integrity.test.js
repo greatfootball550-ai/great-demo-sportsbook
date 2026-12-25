@@ -266,6 +266,19 @@ test('football settlement calculator handles Asian quarter-lines, totals, voids 
 });
 
 
+test('OpenLigaDB imports only completed matches and uses the official 90-minute result', () => {
+  const page = fs.readFileSync(path.join(root, 'lib/football_result_page.dart'), 'utf8');
+  assert.match(page, /matchIsFinished/);
+  assert.match(page, /resultTypeKind/);
+  assert.match(page, /after90minutes/);
+  assert.match(page, /pointsTeam1/);
+  assert.match(page, /pointsTeam2/);
+  assert.match(page, /matchDateTimeUTC/);
+  assert.match(page, /fixtureKickoff\.toUtc\(\)\.difference\(sourceKickoff\.toUtc\(\)\)/);
+  assert.match(page, /fc\|afc\|cf\|sc\|ac/);
+  assert.match(page, /ပွဲပြီး 90-minute Final Result မတွေ့ပါ/);
+});
+
 test('Football Result page supports source API, manual import, owner approval and idempotent Spark settlement', () => {
   const page = fs.readFileSync(path.join(root, 'lib/football_result_page.dart'), 'utf8');
   assert.match(dart, /import 'football_result_page\.dart';/);

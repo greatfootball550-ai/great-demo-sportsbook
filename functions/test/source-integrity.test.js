@@ -107,6 +107,11 @@ test('Agent 3D limits, number blocks and exposure pages are wired to Firestore c
   assert.match(rules, /initializedDrawId/);
   assert.match(rules, /match \/threeDAgentControls\/\{agentUid\}/);
   assert.match(rules, /match \/threeDAgentNumberCounters\/\{counterId\}/);
+  const userCounterRules = rules.slice(
+    rules.indexOf('match /threeDUserCounters/{counterId}'),
+    rules.indexOf('match /threeDAgentNumberCounters/{counterId}'),
+  );
+  assert.doesNotMatch(userCounterRules, /isAgent\(\) && resource\.data\.agentId/);
 });
 
 test('Agent-managed per-user 3D limits are persisted, bounded and enforced at bet time', () => {

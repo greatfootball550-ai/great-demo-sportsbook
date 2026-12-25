@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - feature/run106-3d-myanmar-chat-fixes
+      - feature/3d-agent-risk-controls
 
 permissions:
   contents: write

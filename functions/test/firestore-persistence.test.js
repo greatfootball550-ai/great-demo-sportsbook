@@ -40,6 +40,28 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         minLimit: 5,
         maxLimit: 50,
       });
+      await setDoc(doc(db, 'agents', 'agentB'), {
+        uid: 'agentB',
+        name: 'Agent B',
+        active: true,
+        bettingEnabled: true,
+        minLimit: 5,
+        maxLimit: 50,
+      });
+      await setDoc(doc(db, 'betRecords', 'bet-other-agent'), {
+        userId: 'userB',
+        userName: 'User B',
+        agentIdAtPlacement: 'agentB',
+        agentNameAtPlacement: 'Agent B',
+        betType: 'Single',
+        type: 'Single',
+        sourceMode: 'Sportsbook',
+        stake: 10,
+        selections: [],
+        status: 'pending',
+        createdAt: new Date('2026-12-25T01:00:00Z'),
+        pointsTransactionId: 'seed-other-agent',
+      });
       await setDoc(doc(db, 'agentCodes', '123456'), {
         uid: 'agentA',
         name: 'Agent A',
@@ -177,6 +199,15 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       assert.equal(savedMyanmarBet.selections[0].line, -0.25);
       assert.equal(savedMyanmarBet.selections[0].decimalOdds, 1.95);
       assert.equal(savedMyanmarTx.selections[0].decimalOdds, 1.95);
+
+      const agentDbForHistory = env.authenticatedContext('agentA').firestore();
+      const otherAgentDb = env.authenticatedContext('agentB').firestore();
+      const ownerDbForHistory = env.authenticatedContext(OWNER_UID).firestore();
+      await assertSucceeds(getDoc(doc(userDb, 'betRecords', 'bet-myanmar')));
+      await assertSucceeds(getDoc(doc(agentDbForHistory, 'betRecords', 'bet-myanmar')));
+      await assertFails(getDoc(doc(userDb, 'betRecords', 'bet-other-agent')));
+      await assertFails(getDoc(doc(agentDbForHistory, 'betRecords', 'bet-other-agent')));
+      await assertSucceeds(getDoc(doc(ownerDbForHistory, 'betRecords', 'bet-other-agent')));
     }
 
     // Parley uses the same atomic bet-record and points-ledger contract.

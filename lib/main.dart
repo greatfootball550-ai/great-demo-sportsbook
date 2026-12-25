@@ -5188,7 +5188,9 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
       case 'transfer': return 'Points Transfer';
       case 'ownerCredit': return AppStore.instance.isOwner ? 'Agent Points ပေးသွင်းမှု' : 'Owner မှ လက်ခံရရှိသော Points';
       case 'ownerDebit': return AppStore.instance.isOwner ? 'Agent Points နုတ်ယူမှု' : 'Owner မှ Points နုတ်ယူမှု';
-      case 'agentDebit': return 'Agent User Points Deduction';
+      case 'agentDebit': return viewingAgentHistory
+          ? 'User မှ Agent ထံ ရရှိသော Points'
+          : 'Agent မှ နုတ်ယူသွားသော Points';
       case 'bet': return 'Bet Points';
       case '3dBet': return '3D Bet Points';
       case '3dPayout': return '3D Win Points';

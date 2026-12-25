@@ -812,12 +812,13 @@ service cloud.firestore {
       // A user must be allowed to read their own counter document even
       // before the first bet creates it; placeBet reads the missing counter
       // inside the same transaction to enforce the per-number stake cap.
+      // Per-user aggregate counters are private to that User and Owner.
+      // Agents review only bets placed under their own Agent ID, not cross-Agent user totals.
       allow read: if isOwner()
         || (signedIn() && (
           counterId.matches('^' + request.auth.uid + '_.*')
           || resource.data.uid == request.auth.uid
-        ))
-        || (isAgent() && resource.data.agentId == request.auth.uid);
+        ));
 
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid

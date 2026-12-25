@@ -4104,6 +4104,94 @@ class _UserManagementPageState extends State<UserManagementPage> {
     maxController.dispose();
   }
 
+  Future<void> editUserThreeDLimit(
+    Map<String, dynamic> user,
+    Map<String, dynamic> agent,
+  ) async {
+    final userId = user['uid']?.toString() ?? '';
+    final agentId = agent['uid']?.toString() ?? '';
+    if (userId.isEmpty || agentId.isEmpty) return;
+
+    final db = FirebaseFirestore.instance;
+    try {
+      final controlSnapshot = await db.collection('threeDAgentControls').doc(agentId).get();
+      if (!controlSnapshot.exists) {
+        showMessage(context, 'Owner မှ Agent အတွက် 3D Limit အရင်သတ်မှတ်ပေးရန် လိုအပ်ပါသည်။');
+        return;
+      }
+      final control = controlSnapshot.data() ?? <String, dynamic>{};
+      final agentLimit = (control['threeDLimit'] as num?)?.toInt() ?? 0;
+      final ownerCeiling = (control['ownerThreeDLimit'] as num?)?.toInt() ?? 0;
+      if (agentLimit <= 0 || agentLimit > ownerCeiling) {
+        showMessage(context, 'Agent ၏ 3D Limit ကို Owner ထံမှ ပြန်လည်စစ်ဆေးသတ်မှတ်ရန် လိုအပ်ပါသည်။');
+        return;
+      }
+
+      final current = (user['threeDLimit'] as num?)?.toInt() ?? (agentLimit < 5000 ? agentLimit : 5000);
+      final controller = TextEditingController(text: current.toString());
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: panel,
+          title: const Text('USER 3D LIMIT', style: TextStyle(color: green)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(user['displayName']?.toString() ?? 'User',
+                style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Text('Agent 3D Limit: $agentLimit PTS / ဂဏန်းတစ်ကွက်',
+                style: const TextStyle(color: Colors.white60, fontSize: 12)),
+              Text('Owner Ceiling: $ownerCeiling PTS',
+                style: const TextStyle(color: Colors.white60, fontSize: 12)),
+              const SizedBox(height: 10),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'User 3D Limit / ဂဏန်းတစ်ကွက်',
+                  filled: true,
+                  fillColor: navy,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text('User တစ်ဦးချင်းစီအတွက် ဂဏန်းတစ်ကွက်လျှင် စုစုပေါင်း ထိုးနိုင်သည့် အများဆုံး Points ဖြစ်သည်။',
+                style: TextStyle(color: Colors.white54, fontSize: 11)),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('CANCEL')),
+            ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('SAVE LIMIT')),
+          ],
+        ),
+      );
+
+      if (result == true) {
+        final limit = int.tryParse(controller.text.trim());
+        if (limit == null || limit < 1 || limit > 5000 || limit > agentLimit) {
+          showMessage(context, 'User 3D Limit သည် 1 မှ ${agentLimit < 5000 ? agentLimit : 5000} PTS အတွင်း ဖြစ်ရပါမည်။');
+        } else {
+          setState(() => saving = true);
+          try {
+            await db.collection('userProfiles').doc(userId).update({
+              'threeDLimit': limit,
+              'updatedAt': FieldValue.serverTimestamp(),
+            });
+            if (mounted) showMessage(context, 'User 3D Limit သိမ်းပြီးပါပြီ။');
+          } catch (e) {
+            if (mounted) showMessage(context, 'User 3D Limit သိမ်းမရပါ: $e');
+          } finally {
+            if (mounted) setState(() => saving = false);
+          }
+        }
+      }
+      controller.dispose();
+    } catch (e) {
+      if (mounted) showMessage(context, 'Agent 3D Limit ဖတ်မရပါ: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -4242,6 +4330,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                           Text('Phone: ${data['phone'] ?? ''}', style: const TextStyle(color: pale)),
                           Text('Balance: ${(account.data()?['balance'] as num?)?.toInt() ?? 0} Points', style: const TextStyle(color: green)),
                           Text('Limit: $minimum - $maximum', style: const TextStyle(color: pale)),
+                          Text('3D Limit: ${data['threeDLimit'] ?? 'Agent Limit အတွင်း Default'} PTS / Number', style: const TextStyle(color: pale)),
                           Text('Status: ${banned ? 'OWNER BANNED' : (active ? 'ACTIVE' : 'INACTIVE')}', style: const TextStyle(color: pale)),
                           if (owner)
                             SwitchListTile(contentPadding: EdgeInsets.zero, value: banned, activeColor: Colors.redAccent, title: const Text('Owner Ban', style: TextStyle(color: pale)), onChanged: (value) async {
@@ -4259,7 +4348,10 @@ class _UserManagementPageState extends State<UserManagementPage> {
                             }),
                         ])),
                         actions: [
-                          if (!owner) TextButton(onPressed: () { Navigator.pop(d); editUserLimits(data, agent!); }, child: const Text('LIMIT SETTING')),
+                          if (!owner) ...[
+                            TextButton(onPressed: () { Navigator.pop(d); editUserLimits(data, agent!); }, child: const Text('BET LIMIT')),
+                            TextButton(onPressed: () { Navigator.pop(d); editUserThreeDLimit(data, agent!); }, child: const Text('3D LIMIT')),
+                          ],
                           TextButton(onPressed: () => Navigator.pop(d), child: const Text('CLOSE')),
                         ],
                       )));
@@ -6020,6 +6112,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           : (profile['agentName']?.toString() ?? '');
       final counterId = user.uid + '_' + drawId + '_' + number;
       final counterRef = db.collection('threeDUserCounters').doc(counterId);
+      final userProfileRef = db.collection('userProfiles').doc(user.uid);
       final agentControlRef = agentIdAtPlacement.isEmpty ? null : db.collection('threeDAgentControls').doc(agentIdAtPlacement);
       final agentCounterId = agentIdAtPlacement.isEmpty ? null : agentIdAtPlacement + '_' + drawId + '_' + number;
       final agentCounterRef = agentCounterId == null ? null : db.collection('threeDAgentNumberCounters').doc(agentCounterId);
@@ -6030,6 +6123,7 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
         final accountSnapshot = await transaction.get(accountRef);
         final counterSnapshot = await transaction.get(counterRef);
         final drawSnapshot = await transaction.get(drawRef);
+        final profileForLimitSnapshot = isAgentAccount ? null : await transaction.get(userProfileRef);
         final controlSnapshot = agentControlRef == null ? null : await transaction.get(agentControlRef);
         final agentCounterSnapshot = agentCounterRef == null ? null : await transaction.get(agentCounterRef);
         if (!accountSnapshot.exists) {
@@ -6047,8 +6141,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
         final previousStake = counterSnapshot.exists
             ? ((counterSnapshot.data()?['totalStake'] as num?)?.toInt() ?? 0)
             : 0;
-        if (previousStake + amount > 5000) {
-          throw StateError('ရွေးထားသောနံပါတ်အတွက် User တစ်ဦးလျှင် စုစုပေါင်း 5,000 ထက် မကျော်ရပါ။');
+        final userProfileForLimit = profileForLimitSnapshot?.data() ?? <String, dynamic>{};
+        final userThreeDLimit = (userProfileForLimit['threeDLimit'] as num?)?.toInt() ?? 5000;
+        if (previousStake + amount > userThreeDLimit) {
+          throw StateError('ဒီဂဏန်းအတွက် သင့် User 3D Limit ပြည့်နေပါပြီ။ လက်ရှိ $previousStake / $userThreeDLimit PTS ဖြစ်ပါသည်။ Agent ထံ ဆက်သွယ်ပါ။');
         }
         var previousAgentStake = 0;
         if (agentIdAtPlacement.isNotEmpty) {

@@ -589,6 +589,7 @@ service cloud.firestore {
           request.resource.data.agentId == ''
           || (
             existsAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentId + '_' + request.resource.data.drawId + '_' + request.resource.data.number))
+            && getAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentId + '_' + request.resource.data.drawId + '_' + request.resource.data.number)).data.lastBetId == request.resource.data.threeDBetId
             && getAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentId + '_' + request.resource.data.drawId + '_' + request.resource.data.number)).data.totalStake
               <= get(/databases/$(database)/documents/threeDAgentControls/$(request.resource.data.agentId)).data.threeDLimit
           )
@@ -685,6 +686,7 @@ service cloud.firestore {
           || (
             existsAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentIdAtPlacement + '_' + request.resource.data.drawId + '_' + request.resource.data.number))
             && getAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentIdAtPlacement + '_' + request.resource.data.drawId + '_' + request.resource.data.number)).data.agentId == request.resource.data.agentIdAtPlacement
+            && getAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentIdAtPlacement + '_' + request.resource.data.drawId + '_' + request.resource.data.number)).data.lastBetId == betId
             && getAfter(/databases/$(database)/documents/threeDAgentNumberCounters/$(request.resource.data.agentIdAtPlacement + '_' + request.resource.data.drawId + '_' + request.resource.data.number)).data.totalStake
               <= get(/databases/$(database)/documents/threeDAgentControls/$(request.resource.data.agentIdAtPlacement)).data.threeDLimit
           )
@@ -804,6 +806,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId
           == request.auth.uid + '_' + request.resource.data.drawId + '_' + request.resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.agentIdAtPlacement == request.resource.data.agentId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
 
       allow update: if canPlaceBet()
@@ -819,6 +822,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalStake', 'lastBetId', 'lastUserId', 'updatedAt'])
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.agentIdAtPlacement == resource.data.agentId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == resource.data.drawId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount

@@ -450,3 +450,10 @@ test('three APK roles use distinct flavors and the same Great Firebase project',
   assert.match(workflow, /--flavor agent --dart-define=APP_ROLE=agent/);
   assert.match(workflow, /--flavor user --dart-define=APP_ROLE=user/);
 });
+
+
+test('manual APK workflow requires an explicit build approval', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8');
+  assert.match(workflow, /build_apks:[\s\S]{0,260}default: false/);
+  assert.match(workflow, /inputs\.build_apks \|\|/);
+});

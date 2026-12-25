@@ -856,14 +856,14 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     assert.equal((await getDoc(doc(ownerDb, 'pointsAccounts', 'agentA'))).data().balance, 2995);
 
     // Owner debit also requires the Agent's confirmation, then settles in one client batch.
-    await assertSucceeds(setDoc(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-request'), {
-      requestId: 'owner-debit-request', requestType: 'ownerDebit',
+    await assertSucceeds(setDoc(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-settlement-request'), {
+      requestId: 'owner-debit-settlement-request', requestType: 'ownerDebit',
       actorUid: OWNER_UID, actorName: 'Owner', actorCode: '',
       receiverUid: 'agentA', receiverName: 'Agent A', sourceUid: 'agentA',
       creditedUid: '', userId: 'agentA', agentId: 'agentA',
       amount: 25, status: 'pending', createdAt: serverTimestamp(),
     }));
-    await assertSucceeds(updateDoc(doc(agentDb, 'pointsDebitRequests', 'owner-debit-request'), {
+    await assertSucceeds(updateDoc(doc(agentDb, 'pointsDebitRequests', 'owner-debit-settlement-request'), {
       status: 'approveRequested', requestedAt: serverTimestamp(), resolvedByUid: 'agentA',
     }));
     await assertFails(updateDoc(doc(agentDb, 'pointsAccounts', 'agentA'), {
@@ -872,21 +872,21 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     {
       const batch = writeBatch(ownerDb);
       batch.update(doc(ownerDb, 'pointsAccounts', 'agentA'), {
-        balance: 2970, updatedAt: serverTimestamp(), lastTransactionId: 'debit_owner-debit-request',
+        balance: 2970, updatedAt: serverTimestamp(), lastTransactionId: 'debit_owner-debit-settlement-request',
       });
-      batch.set(doc(ownerDb, 'pointsTransactions', 'debit_owner-debit-request'), {
+      batch.set(doc(ownerDb, 'pointsTransactions', 'debit_owner-debit-settlement-request'), {
         type: 'ownerDebit', actorUid: OWNER_UID, senderUid: OWNER_UID,
         senderName: 'Owner', receiverUid: 'agentA', receiverName: 'Agent A',
         userId: 'agentA', agentId: 'agentA', amount: 25,
         senderBefore: 0, senderAfter: 0, receiverBefore: 2995, receiverAfter: 2970,
         balanceBefore: 2995, balanceAfter: 2970,
-        debitRequestId: 'owner-debit-request', createdAt: serverTimestamp(),
+        debitRequestId: 'owner-debit-settlement-request', createdAt: serverTimestamp(),
       });
-      batch.update(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-request'), {
-        status: 'approved', transactionId: 'debit_owner-debit-request',
+      batch.update(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-settlement-request'), {
+        status: 'approved', transactionId: 'debit_owner-debit-settlement-request',
         resolvedAt: serverTimestamp(),
       });
-      const ownerRequestSnapshot = await getDoc(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-request'));
+      const ownerRequestSnapshot = await getDoc(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-settlement-request'));
       console.error('OWNER_DEBIT_REQUEST_BEFORE_SETTLEMENT', JSON.stringify(ownerRequestSnapshot.data()));
       console.error('OWNER_DEBIT_BATCH_START');
       try {

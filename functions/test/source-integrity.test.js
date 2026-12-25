@@ -163,7 +163,10 @@ test('Points deductions require receiver approval before any balance changes', (
   assert.match(dart, /'debitRequestId': requestRef\.id/);
   assert.match(rules, /match \/pointsDebitRequests\/\{requestId\}/);
   assert.match(rules, /resource\.data\.receiverUid == request\.auth\.uid/);
-  assert.match(rules, /getAfter\([\s\S]{0,220}pointsDebitRequests[\s\S]{0,220}\.data\.status == 'approved'/);
+  assert.match(rules, /function approvedDebitTransaction\(transactionId\)/);
+  assert.match(rules, /function approvedDebitAccountUpdate\(accountUid\)/);
+  assert.match(rules, /requestData\.status == 'approved'/);
+  assert.match(rules, /debitRequest\.status == 'approved'/);
 });
 
 test('Firestore rules are structurally complete and have one default-deny catch-all', () => {

@@ -572,18 +572,22 @@ service cloud.firestore {
         && resource.data.requestType == 'ownerDebit'
         && resource.data.status == 'approveRequested'
         && request.resource.data.status == 'approved'
-        && request.resource.data.transactionId is string
+        && request.resource.data.transactionId == 'debit_' + requestId
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'transactionId', 'resolvedAt'])
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId)).data.debitRequestId == requestId
       ) || (
         isAgent()
         && resource.data.requestType == 'agentDebit'
         && resource.data.actorUid == request.auth.uid
         && resource.data.status == 'approveRequested'
         && request.resource.data.status == 'approved'
-        && request.resource.data.transactionId is string
+        && request.resource.data.transactionId == 'debit_' + requestId
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'transactionId', 'resolvedAt'])
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId)).data.debitRequestId == requestId
       ) || (
         signedIn()
         && resource.data.actorUid == request.auth.uid
@@ -602,17 +606,6 @@ service cloud.firestore {
       );
 
       allow delete: if false;
-    }
-
-    // Owner debit request finalization is isolated from recipient decision rules.
-    match /pointsDebitRequests/{requestId} {
-      allow update: if isOwner()
-        && resource.data.requestType == 'ownerDebit'
-        && resource.data.status == 'approveRequested'
-        && request.resource.data.status == 'approved'
-        && request.resource.data.transactionId is string
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'transactionId', 'resolvedAt']);
     }
 
     match /pointsTransactions/{transactionId} {

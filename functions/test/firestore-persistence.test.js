@@ -886,9 +886,15 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         status: 'approved', transactionId: 'debit_owner-debit-request',
         resolvedAt: serverTimestamp(),
       });
-      console.log('TEST: Owner requester settles approved debit');
-      await assertSucceeds(batch.commit());
-      console.log('TEST: Owner debit settlement committed');
+      const ownerRequestSnapshot = await getDoc(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-request'));
+      console.error('OWNER_DEBIT_REQUEST_BEFORE_SETTLEMENT', JSON.stringify(ownerRequestSnapshot.data()));
+      console.error('OWNER_DEBIT_BATCH_START');
+      try {
+        await assertSucceeds(batch.commit());
+      } catch (error) {
+        throw new Error('OWNER_DEBIT_BATCH_FAILED: ' + error.message);
+      }
+      console.error('OWNER_DEBIT_BATCH_COMMITTED');
     }
     assert.equal((await getDoc(doc(ownerDb, 'pointsAccounts', 'agentA'))).data().balance, 2970);
 

@@ -359,6 +359,8 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     await assertSucceeds(getDoc(doc(userDb, 'threeDAgentNumberCounters', 'agentA_drawUser_000')));
     await assertSucceeds(getDoc(doc(agentDb, 'threeDAgentControls', 'agentA')));
     await assertSucceeds(getDoc(doc(agentDb, 'threeDAgentNumberCounters', 'agentA_drawAgent_000')));
+    // Agent sees bets tied to their Agent ID, but not the User's cross-Agent aggregate counter.
+    await assertFails(getDoc(doc(agentDb, 'threeDUserCounters', 'userA_drawUser_027')));
     await assertSucceeds(getDoc(doc(agentDb, 'betRecords', 'bet-myanmar')));
     await assertSucceeds(getDoc(doc(agentDb, 'betRecords', 'bet-parley')));
     await assertSucceeds(getDoc(doc(agentDb, 'threeDBets', 'bet-3d-user')));

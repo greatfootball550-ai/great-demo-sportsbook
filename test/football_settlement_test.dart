@@ -233,4 +233,62 @@ void main() {
       expect(result.selectionResults.single['status'], 'win');
     });
   });
+  group('Myanmar Style O/U settlement compatibility', () {
+    test('Myanmar Style Over uses saved totals line and selected decimal odds', () {
+      final result = calculateFootballBetSettlement(
+        bet: {
+          'sourceMode': 'Myanmar Style',
+          'stake': 20,
+          'selections': [
+            selection(
+              matchId: 'myanmar-over-1',
+              team: 'Over',
+              marketKey: 'totals',
+              line: 2.5,
+              odds: 1.95,
+            ),
+          ],
+        },
+        resultsByMatchId: {
+          'myanmar-over-1': {
+            'status': 'finished',
+            'homeScore': 2,
+            'awayScore': 1,
+          },
+        },
+      );
+      expect(result.status, 'won');
+      expect(result.payout, 39);
+      expect(result.selectionResults.single['status'], 'win');
+    });
+
+    test('Myanmar Style Under loses when final goals exceed its line', () {
+      final result = calculateFootballBetSettlement(
+        bet: {
+          'sourceMode': 'Myanmar Style',
+          'stake': 20,
+          'selections': [
+            selection(
+              matchId: 'myanmar-under-1',
+              team: 'Under',
+              marketKey: 'totals',
+              line: 2.5,
+              odds: 1.90,
+            ),
+          ],
+        },
+        resultsByMatchId: {
+          'myanmar-under-1': {
+            'status': 'ft',
+            'homeScore': 2,
+            'awayScore': 1,
+          },
+        },
+      );
+      expect(result.status, 'lost');
+      expect(result.payout, 0);
+      expect(result.selectionResults.single['status'], 'lose');
+    });
+  });
+
 }

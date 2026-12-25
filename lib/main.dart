@@ -5571,6 +5571,11 @@ class _AdminPageState extends State<AdminPage> {
           },
         ),
         _adminTile(
+          'Agent 3D Limit Management',
+          Icons.tune,
+          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ThreeDAgentLimitManagementPage())),
+        ),
+        _adminTile(
           '3D Draw Management',
           Icons.confirmation_number,
           () => Navigator.push(context, MaterialPageRoute(
@@ -5915,6 +5920,9 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           : (profile['agentName']?.toString() ?? '');
       final counterId = user.uid + '_' + drawId + '_' + number;
       final counterRef = db.collection('threeDUserCounters').doc(counterId);
+      final agentControlRef = agentIdAtPlacement.isEmpty ? null : db.collection('threeDAgentControls').doc(agentIdAtPlacement);
+      final agentCounterId = agentIdAtPlacement.isEmpty ? null : agentIdAtPlacement + '_' + drawId + '_' + number;
+      final agentCounterRef = agentCounterId == null ? null : db.collection('threeDAgentNumberCounters').doc(agentCounterId);
       final betRef = betsRef.doc();
       final txRef = db.collection('pointsTransactions').doc();
 
@@ -5922,6 +5930,8 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
         final accountSnapshot = await transaction.get(accountRef);
         final counterSnapshot = await transaction.get(counterRef);
         final drawSnapshot = await transaction.get(drawRef);
+        final controlSnapshot = agentControlRef == null ? null : await transaction.get(agentControlRef);
+        final agentCounterSnapshot = agentCounterRef == null ? null : await transaction.get(agentCounterRef);
         if (!accountSnapshot.exists) {
           throw StateError('Demo Points Account မရှိသေးပါ။ Agent ထံမှ Points လက်ခံပါ။');
         }
@@ -5938,7 +5948,20 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
             ? ((counterSnapshot.data()?['totalStake'] as num?)?.toInt() ?? 0)
             : 0;
         if (previousStake + amount > 5000) {
-          throw StateError('ရွေးထားသောနံပါတ်အတွက် တစ်ဦးလျှင် စုစုပေါင်း 5,000 ထက် မကျော်ရပါ။');
+          throw StateError('ရွေးထားသောနံပါတ်အတွက် User တစ်ဦးလျှင် စုစုပေါင်း 5,000 ထက် မကျော်ရပါ။');
+        }
+        var previousAgentStake = 0;
+        if (agentIdAtPlacement.isNotEmpty) {
+          if (controlSnapshot == null || !controlSnapshot.exists) throw StateError('Owner မှ သင့် Agent အတွက် 3D Limit မသတ်မှတ်ရသေးပါ။');
+          final control = controlSnapshot.data() ?? <String, dynamic>{};
+          final ownerCeiling = (control['ownerThreeDLimit'] as num?)?.toInt() ?? 0;
+          final agentLimit = (control['threeDLimit'] as num?)?.toInt() ?? 0;
+          final blocked = control['blockedNumbers'] is List ? List<String>.from((control['blockedNumbers'] as List).map((e) => e.toString())) : <String>[];
+          if (control['salesPaused'] == true) throw StateError('Agent က 3D အရောင်းကို ခဏပိတ်ထားပါသည်။');
+          if (blocked.contains(number)) throw StateError('ဒီဂဏန်းကို Agent က ပိတ်ထားပါသည်။');
+          if (ownerCeiling <= 0 || agentLimit <= 0 || agentLimit > ownerCeiling) throw StateError('Agent ၏ 3D Limit ကို Owner ထံမှ ပြန်လည်သတ်မှတ်ရန် လိုအပ်ပါသည်။');
+          previousAgentStake = agentCounterSnapshot?.exists == true ? ((agentCounterSnapshot?.data()?['totalStake'] as num?)?.toInt() ?? 0) : 0;
+          if (previousAgentStake + amount > agentLimit) throw StateError('ဒီဂဏန်း၏ Agent Limit ပြည့်နေပါပြီ။ လက်ရှိ ' + previousAgentStake.toString() + ' / ' + agentLimit.toString() + ' PTS ဖြစ်ပါသည်။');
         }
         final after = before - amount;
         transaction.update(accountRef, {
@@ -5956,6 +5979,13 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
           'lastBetId': betRef.id,
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
+        if (agentCounterRef != null) {
+          transaction.set(agentCounterRef, {
+            'agentId': agentIdAtPlacement, 'drawId': drawId, 'number': number,
+            'totalStake': previousAgentStake + amount, 'lastBetId': betRef.id,
+            'lastUserId': user.uid, 'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
         transaction.set(betRef, {
           'userId': user.uid,
           'userName': profile['displayName']?.toString()
@@ -6040,7 +6070,17 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       return const Scaffold(body: Center(child: Text('အရင် Login ဝင်ပါ။')));
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('3D DEMO')),
+      appBar: AppBar(
+        title: const Text('3D DEMO'),
+        actions: [
+          IconButton(tooltip: '3D မှတ်တမ်း', icon: const Icon(Icons.history),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ThreeDBetHistoryPage()))),
+          if (appRole == 'agent' || appRole == 'owner')
+            IconButton(tooltip: '3D ဝိုင်းစာရင်း / Risk', icon: const Icon(Icons.analytics_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+                appRole == 'owner' ? const ThreeDRiskOverviewPage() : ThreeDAgentExposurePage(agentId: user.uid)))),
+        ],
+      ),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('app_config').doc('main').snapshots(),
         builder: (context, snapshot) {
@@ -6173,44 +6213,220 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
                 const Text('အတိအကျ = 550 ဆ • နောက်ဆုံးဂဏန်း ရှေ့နောက်လွဲ / ဂဏန်းတူ အစီအစဉ်လွဲ = 10 ဆ', style: TextStyle(color: pale)),
               ],
               const SizedBox(height: 18),
-              Text(
-                viewingAllBets
-                    ? 'အသုံးပြုသူအားလုံး၏ 3D မှတ်တမ်း'
-                    : (viewingAgentBets
-                        ? '3D မှတ်တမ်း'
-                        : 'ကျွန်ုပ်၏ 3D မှတ်တမ်း'),
-                style: const TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-              if (loading) const Center(child: CircularProgressIndicator())
-              else if (bets.isEmpty) const Text('မှတ်တမ်း မရှိသေးပါ။', style: TextStyle(color: pale))
-              else ...bets.take(30).map((bet) {
-                final won = bet['won'] == true;
-                return Card(color: panel, child: ListTile(
-                  title: Text(bet['number'].toString() + ' • ' + bet['amount'].toString() + ' pts',
-                    style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
-                  subtitle: Text(
-                    ((viewingAllBets || viewingAgentBets)
-                        ? ((bet['userName']?.toString().isNotEmpty == true)
-                            ? bet['userName'].toString()
-                            : (bet['userId']?.toString() ?? 'User'))
-                        : '3D Demo') +
-                    ' • ' +
-                    (bet['settled'] == true ? (won ? 'အနိုင်' : 'ရှုံး') : 'စောင့်ဆိုင်းဆဲ'),
-                    style: const TextStyle(color: pale),
-                  ),
-                  trailing: Text(won ? '+' + (bet['payout'] ?? 0).toString() + ' (' + (bet['payoutMultiplier'] ?? (bet['number']?.toString() == bet['winningNumber']?.toString() ? 550 : 10)).toString() + 'x)' : '—',
-                    style: TextStyle(color: won ? green : pale)),
-                ));
-              }),
-              const SizedBox(height: 12),
-              const Text('Demo Points သီးသန့်ဖြစ်ပြီး ထိုးကြေး၊ ဆုကြေးနှင့် မှတ်တမ်းများကို Firestore တွင် သိမ်းဆည်းထားပါသည်။',
-                style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
             ],
           );
         },
       ),
     );
   }
+}
+
+
+class ThreeDBetHistoryPage extends StatelessWidget {
+  const ThreeDBetHistoryPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final uid=FirebaseAuth.instance.currentUser?.uid??'';
+    Query<Map<String,dynamic>> q=FirebaseFirestore.instance.collection('threeDBets');
+    if(appRole=='agent')q=q.where('agentIdAtPlacement',isEqualTo:uid);
+    if(appRole=='user')q=q.where('userId',isEqualTo:uid);
+    return Scaffold(appBar:AppBar(title:const Text('3D မှတ်တမ်း')),body:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
+      stream:q.snapshots(),builder:(context,s){
+        if(s.hasError)return const Center(child:Text('3D မှတ်တမ်း ဖတ်မရပါ။'));
+        if(!s.hasData)return const Center(child:CircularProgressIndicator(color:green));
+        final docs=s.data!.docs.toList()..sort((a,b){final x=a.data()['createdAt'],y=b.data()['createdAt'];return x is Timestamp&&y is Timestamp?y.compareTo(x):0;});
+        if(docs.isEmpty)return const Center(child:Text('မှတ်တမ်း မရှိသေးပါ။',style:TextStyle(color:pale)));
+        return ListView.builder(padding:const EdgeInsets.all(12),itemCount:docs.length,itemBuilder:(context,i){
+          final b=docs[i].data();final won=b['won']==true;
+          return Card(color:panel,child:ListTile(
+            title:Text('${b['number']} • ${b['amount']} PTS',style:const TextStyle(color:pale,fontWeight:FontWeight.bold)),
+            subtitle:Text('${b['drawDate']??''} • ${b['userName']??'User'} • ${b['settled']==true?(won?'အနိုင်':'ရှုံး'):'စောင့်ဆိုင်းဆဲ'}',style:const TextStyle(color:Colors.white70,fontSize:11)),
+            trailing:Text(won?'+${b['payout']??0}':'—',style:TextStyle(color:won?green:pale)),
+          ));
+        });
+      },
+    ));
+  }
+}
+
+class ThreeDAgentLimitManagementPage extends StatefulWidget {
+  const ThreeDAgentLimitManagementPage({super.key});
+  @override
+  State<ThreeDAgentLimitManagementPage> createState()=>_ThreeDAgentLimitManagementPageState();
+}
+class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagementPage>{
+  Future<void> edit(Map<String,dynamic> agent)async{
+    final uid=agent['uid'].toString(),ref=FirebaseFirestore.instance.collection('threeDAgentControls').doc(agent['uid'].toString());
+    final snap=await ref.get(),old=snap.data()??<String,dynamic>{};
+    final c=TextEditingController(text:(old['ownerThreeDLimit']??50000).toString());
+    final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
+      backgroundColor:panel,title:const Text('AGENT 3D LIMIT',style:TextStyle(color:green)),
+      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(agent['name']?.toString()??'Agent',style:const TextStyle(color:pale,fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),const Text('ဂဏန်းတစ်ကွက်အတွက် Owner အများဆုံးခွင့်ပြုမည့် Amt',style:TextStyle(color:Colors.white70,fontSize:12)),
+        TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Owner 3D Limit',filled:true,fillColor:navy)),
+        Text('လက်ရှိ Agent Limit: ${old['threeDLimit']??'မသတ်မှတ်ရသေး'}',style:const TextStyle(color:Colors.white54,fontSize:11)),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('CANCEL')),ElevatedButton(onPressed:()=>Navigator.pop(d,true),child:const Text('SAVE'))],
+    ));
+    if(ok==true){
+      final ceiling=int.tryParse(c.text.trim());
+      if(ceiling==null||ceiling<0)showMessage(context,'Limit ကို သုည သို့မဟုတ် အပေါင်းကိန်း ထည့်ပါ။');
+      else{
+        final previous=(old['threeDLimit'] as num?)?.toInt()??ceiling;
+        await ref.set({'agentId':uid,'ownerThreeDLimit':ceiling,'threeDLimit':previous>ceiling?ceiling:previous,
+          'blockedNumbers':old['blockedNumbers'] is List?old['blockedNumbers']:<String>[],
+          'salesPaused':old['salesPaused']==true,'updatedAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
+        if(mounted)showMessage(context,'Owner 3D Limit သိမ်းပြီးပါပြီ။');
+      }
+    }
+    c.dispose();
+  }
+  @override
+  Widget build(BuildContext context){
+    if(!AppStore.instance.isOwner)return const Scaffold(body:Center(child:Text('Owner သာ အသုံးပြုနိုင်ပါသည်။')));
+    return Scaffold(appBar:AppBar(title:const Text('Agent 3D Limit Management')),
+      body:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('agents').snapshots(),builder:(context,s){
+        if(s.hasError)return const Center(child:Text('Agent စာရင်း ဖတ်မရပါ။'));
+        if(!s.hasData)return const Center(child:CircularProgressIndicator(color:green));
+        return ListView(padding:const EdgeInsets.all(12),children:[
+          const Card(color:panel,child:Padding(padding:EdgeInsets.all(12),child:Text('Owner က Agent တစ်ဦးချင်းစီအတွက် Ceiling သတ်မှတ်ပေးမည်။ Agent က ထို Ceiling အတွင်းမှသာ ကိုယ်ပိုင် Limit ထားနိုင်မည်။',style:TextStyle(color:pale)))),
+          for(final a in s.data!.docs)FutureBuilder<DocumentSnapshot<Map<String,dynamic>>>(future:FirebaseFirestore.instance.collection('threeDAgentControls').doc(a.id).get(),builder:(context,c){
+            final v=c.data?.data()??<String,dynamic>{};
+            return Card(color:panel,child:ListTile(title:Text(a.data()['name']?.toString()??'Agent',style:const TextStyle(color:pale)),
+              subtitle:Text('Owner: ${v['ownerThreeDLimit']??'မသတ်မှတ်ရသေး'} • Agent: ${v['threeDLimit']??'မသတ်မှတ်ရသေး'}',style:const TextStyle(color:Colors.white60,fontSize:11)),
+              trailing:IconButton(icon:const Icon(Icons.edit,color:green),onPressed:()=>edit({...a.data(),'uid':a.id}))));
+          }),
+        ]);
+      }),
+    );
+  }
+}
+
+class ThreeDRiskOverviewPage extends StatelessWidget {
+  const ThreeDRiskOverviewPage({super.key});
+  @override
+  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('3D Agent Risk Overview')),
+    body:StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('app_config').doc('main').snapshots(),builder:(context,d){
+      final cfg=d.data?.data()??<String,dynamic>{};final draw=cfg['threeDDraw'] is Map?Map<String,dynamic>.from(cfg['threeDDraw'] as Map):<String,dynamic>{};final id=draw['id']?.toString()??'';
+      if(id.isEmpty)return const Center(child:Text('လက်ရှိ Draw မရှိသေးပါ။',style:TextStyle(color:pale)));
+      return StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('threeDAgentNumberCounters').where('drawId',isEqualTo:id).snapshots(),builder:(context,s){
+        if(!s.hasData)return const Center(child:CircularProgressIndicator(color:green));
+        if(s.hasError)return const Center(child:Text('Risk စာရင်း ဖတ်မရပါ။'));
+        final sums=<String,int>{},peaks=<String,int>{};
+        for(final doc in s.data!.docs){final x=doc.data(),a=x['agentId'].toString(),n=(x['totalStake'] as num?)?.toInt()??0;sums[a]=(sums[a]??0)+n;if(n>(peaks[a]??0))peaks[a]=n;}
+        final agents=AppStore.instance.agents.toList()..sort((a,b)=>(sums[b['uid']?.toString()??'']??0).compareTo(sums[a['uid']?.toString()??'']??0));
+        return ListView(padding:const EdgeInsets.all(12),children:[
+          Card(color:panel,child:ListTile(title:Text('Draw: ${draw['drawDate']??id}',style:const TextStyle(color:pale)),subtitle:Text('Agent ${agents.length} ဦး',style:const TextStyle(color:Colors.white60)))),
+          for(final a in agents)Card(color:panel,child:ListTile(title:Text(a['name']?.toString()??'Agent',style:const TextStyle(color:pale,fontWeight:FontWeight.bold)),
+            subtitle:Text('စုစုပေါင်း Amt: ${sums[a['uid']?.toString()??'']??0} • တစ်ကွက်အများဆုံး: ${peaks[a['uid']?.toString()??'']??0}',style:const TextStyle(color:Colors.white70,fontSize:11)),
+            trailing:const Icon(Icons.chevron_right,color:green),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>ThreeDAgentExposurePage(agentId:a['uid'].toString(),readOnly:true))))),
+        ]);
+      });
+    }),
+  );
+}
+
+class ThreeDAgentExposurePage extends StatefulWidget {
+  final String agentId;final bool readOnly;
+  const ThreeDAgentExposurePage({super.key,required this.agentId,this.readOnly=false});
+  @override
+  State<ThreeDAgentExposurePage> createState()=>_ThreeDAgentExposurePageState();
+}
+class _ThreeDAgentExposurePageState extends State<ThreeDAgentExposurePage>{
+  final limit=TextEditingController(),blockedInput=TextEditingController();
+  bool saving=false;String sort='amt',filter='all';int? loadedLimit;
+  @override
+  void dispose(){limit.dispose();blockedInput.dispose();super.dispose();}
+  Future<void> saveLimit(Map<String,dynamic> c)async{
+    final v=int.tryParse(limit.text.trim()),ceiling=(c['ownerThreeDLimit'] as num?)?.toInt()??0;
+    if(v==null||v<0||v>ceiling){showMessage(context,'Agent Limit သည် Owner Ceiling ${ceiling} ထက် မကျော်ရပါ။');return;}
+    setState(()=>saving=true);
+    try{await FirebaseFirestore.instance.collection('threeDAgentControls').doc(widget.agentId).update({'threeDLimit':v,'updatedAt':FieldValue.serverTimestamp()});}
+    catch(e){if(mounted)showMessage(context,'Limit သိမ်းမရပါ: $e');}
+    finally{if(mounted)setState(()=>saving=false);}
+  }
+  Future<void> pause(bool v)async{
+    if(widget.readOnly)return;setState(()=>saving=true);
+    try{await FirebaseFirestore.instance.collection('threeDAgentControls').doc(widget.agentId).update({'salesPaused':v,'updatedAt':FieldValue.serverTimestamp()});}
+    catch(e){if(mounted)showMessage(context,'အရောင်းအခြေအနေ မပြောင်းနိုင်ပါ: $e');}
+    finally{if(mounted)setState(()=>saving=false);}
+  }
+  Future<void> block(String n,bool current)async{
+    if(widget.readOnly)return;setState(()=>saving=true);
+    try{await FirebaseFirestore.instance.collection('threeDAgentControls').doc(widget.agentId).update({'blockedNumbers':current?FieldValue.arrayRemove([n]):FieldValue.arrayUnion([n]),'updatedAt':FieldValue.serverTimestamp()});}
+    catch(e){if(mounted)showMessage(context,'ဂဏန်းပိတ်/ဖွင့် မအောင်မြင်ပါ: $e');}
+    finally{if(mounted)setState(()=>saving=false);}
+  }
+  Future<void> addBlocked()async{
+    final n=blockedInput.text.trim();if(!RegExp(r'^\\d{3}$').hasMatch(n)){showMessage(context,'000 မှ 999 အတွင်း ဂဏန်းသုံးလုံး ထည့်ပါ။');return;}
+    await block(n,false);blockedInput.clear();
+  }
+  Future<void> showUsers(String drawId,String number)async{
+    try{
+      Query<Map<String,dynamic>> q=FirebaseFirestore.instance.collection('threeDBets');
+      if(appRole=='agent')q=q.where('agentIdAtPlacement',isEqualTo:widget.agentId);
+      final s=await q.get();final totals=<String,int>{},names=<String,String>{};
+      for(final doc in s.docs){final b=doc.data();if(b['drawId']?.toString()!=drawId||b['number']?.toString()!=number||b['agentIdAtPlacement']?.toString()!=widget.agentId)continue;final u=b['userId']?.toString()??'';totals[u]=(totals[u]??0)+((b['amount'] as num?)?.toInt()??0);names[u]=b['userName']?.toString()??'User';}
+      if(!mounted)return;
+      showModalBottomSheet(context:context,backgroundColor:panel,builder:(c)=>SafeArea(child:ListView(shrinkWrap:true,padding:const EdgeInsets.all(12),children:[
+        Text('$number • User ဝိုင်းစာရင်း',style:const TextStyle(color:green,fontWeight:FontWeight.bold)),
+        if(totals.isEmpty)const Text('မှတ်တမ်း မရှိသေးပါ။',style:TextStyle(color:pale)),
+        for(final e in totals.entries)ListTile(title:Text(names[e.key]??'User',style:const TextStyle(color:pale)),subtitle:Text(e.key,style:const TextStyle(color:Colors.white54,fontSize:10)),trailing:Text('${e.value} PTS',style:const TextStyle(color:green))),
+      ])));
+    }catch(e){if(mounted)showMessage(context,'User ဝိုင်းစာရင်း ဖတ်မရပါ: $e');}
+  }
+  @override
+  Widget build(BuildContext context){
+    final editable=!widget.readOnly&&appRole=='agent',ref=FirebaseFirestore.instance.collection('threeDAgentControls').doc(widget.agentId);
+    return Scaffold(appBar:AppBar(title:const Text('3D ဝိုင်းစာရင်း')),body:StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('app_config').doc('main').snapshots(),builder:(context,d){
+      final cfg=d.data?.data()??<String,dynamic>{},draw=cfg['threeDDraw'] is Map?Map<String,dynamic>.from(cfg['threeDDraw'] as Map):<String,dynamic>{},drawId=draw['id']?.toString()??'';
+      if(drawId.isEmpty)return const Center(child:Text('လက်ရှိ Draw မရှိသေးပါ။',style:TextStyle(color:pale)));
+      return StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:ref.snapshots(),builder:(context,c){
+        if(!c.hasData||!c.data!.exists)return const Center(child:Text('Owner မှ Agent 3D Limit သတ်မှတ်ပေးရန် လိုအပ်ပါသည်။',style:TextStyle(color:Colors.orangeAccent)));
+        final control=c.data!.data()??<String,dynamic>{},ceiling=(control['ownerThreeDLimit'] as num?)?.toInt()??0,cap=(control['threeDLimit'] as num?)?.toInt()??0;
+        final blocked=control['blockedNumbers'] is List?List<String>.from((control['blockedNumbers'] as List).map((e)=>e.toString())):<String>[];
+        if(loadedLimit!=cap){loadedLimit=cap;limit.text=cap.toString();}
+        return StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('threeDAgentNumberCounters').where('agentId',isEqualTo:widget.agentId).snapshots(),builder:(context,s){
+          if(!s.hasData)return const Center(child:CircularProgressIndicator(color:green));
+          if(s.hasError)return const Center(child:Text('ဝိုင်းစာရင်း ဖတ်မရပါ။ Firestore Rules စစ်ပါ။'));
+          final amounts=<String,int>{};
+          for(final doc in s.data!.docs){final x=doc.data();if(x['drawId']?.toString()!=drawId)continue;final n=x['number']?.toString()??'';amounts[n]=(amounts[n]??0)+((x['totalStake'] as num?)?.toInt()??0);}
+          final total=amounts.values.fold<int>(0,(a,b)=>a+b);
+          final rows=List.generate(1000,(i)=>i.toString().padLeft(3,'0')).map((n){
+            final a=amounts[n]??0,r=cap<=0?0.0:a/cap;
+            final st=blocked.contains(n)?'blocked':a>cap?'over':a>=cap&&cap>0?'full':r>=.9?'critical':r>=.7?'risk':a==0?'empty':'normal';
+            return {'n':n,'a':a,'s':st};
+          }).where((x){final st=x['s'];if(filter=='empty')return x['a']==0&&st!='blocked';if(filter=='risk')return ['risk','critical','over'].contains(st);if(filter=='full')return ['full','over'].contains(st);if(filter=='blocked')return st=='blocked';return true;}).toList();
+          if(sort=='number')rows.sort((a,b)=>(a['n'] as String).compareTo(b['n'] as String));else rows.sort((a,b)=>(b['a'] as int).compareTo(a['a'] as int));
+          final risk=rows.where((x)=>['risk','critical','over'].contains(x['s'])).length,full=rows.where((x)=>['full','over'].contains(x['s'])).length;
+          return Column(children:[
+            Padding(padding:const EdgeInsets.all(10),child:Column(children:[
+              Row(children:[Expanded(child:_metric('Owner Limit','$ceiling')),const SizedBox(width:5),Expanded(child:_metric('Agent Limit','$cap')),const SizedBox(width:5),Expanded(child:_metric('စုစုပေါင်း Amt','$total'))]),
+              if(editable)...[
+                const SizedBox(height:8),
+                Row(children:[Expanded(child:TextField(controller:limit,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'ကိုယ်ပိုင် 3D Limit / တစ်ကွက်',filled:true,fillColor:panel,isDense:true))),const SizedBox(width:6),ElevatedButton(onPressed:saving?null:()=>saveLimit(control),child:const Text('သိမ်း'))]),
+                SwitchListTile(contentPadding:EdgeInsets.zero,value:control['salesPaused']==true,activeColor:Colors.orangeAccent,title:const Text('3D အရောင်း ခဏပိတ်ရန်',style:TextStyle(color:pale)),subtitle:const Text('လက်အောက် User အားလုံးကို သက်ရောက်မည်',style:TextStyle(color:Colors.white54,fontSize:10)),onChanged:saving?null:pause),
+                Row(children:[Expanded(child:TextField(controller:blockedInput,maxLength:3,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'ပိတ်မည့်ဂဏန်း',counterText:'',filled:true,fillColor:panel,isDense:true))),IconButton.filled(onPressed:saving?null:addBlocked,icon:const Icon(Icons.block))]),
+                if(blocked.isNotEmpty)Align(alignment:Alignment.centerLeft,child:Wrap(spacing:5,children:blocked.map((n)=>Chip(label:Text(n),backgroundColor:Colors.red.withOpacity(.2),onDeleted:saving?null:()=>block(n,true))).toList())),
+              ]else Align(alignment:Alignment.centerLeft,child:Text('အရောင်း: ${control['salesPaused']==true?'ခဏပိတ်ထားသည်':'ဖွင့်ထားသည်'}',style:TextStyle(color:control['salesPaused']==true?Colors.orangeAccent:green))),
+              Row(children:[Expanded(child:Text('Risk $risk • Limit ပြည့် $full • Amt မရှိ ${1000-amounts.length}',style:const TextStyle(color:Colors.white70,fontSize:10))),DropdownButton<String>(value:sort,dropdownColor:panel,underline:const SizedBox.shrink(),items:const [DropdownMenuItem(value:'amt',child:Text('Amt ↓')),DropdownMenuItem(value:'number',child:Text('000 → 999'))],onChanged:(v)=>setState(()=>sort=v??'amt'))]),
+              SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[_filter('အားလုံး','all'),_filter('Amt မရှိ','empty'),_filter('Risk','risk'),_filter('Limit ပြည့်','full'),_filter('ပိတ်ဂဏန်း','blocked')])),
+            ])),
+            Expanded(child:rows.isEmpty?const Center(child:Text('စာရင်း မရှိသေးပါ။',style:TextStyle(color:pale)):ListView.builder(itemCount:rows.length,itemBuilder:(context,i){
+              final x=rows[i],n=x['n'] as String,a=x['a'] as int,st=x['s'] as String;
+              final color=['blocked','over','full'].contains(st)?Colors.redAccent:['risk','critical'].contains(st)?Colors.orangeAccent:green;
+              final label=st=='blocked'?'ပိတ်ထားသည်':st=='over'?'Over Limit':st=='full'?'Limit ပြည့်':st=='critical'?'90% ကျော်':st=='risk'?'Risk မြင့်':st=='empty'?'Amt မရှိ':'ပုံမှန်';
+              return Card(color:panel,margin:const EdgeInsets.symmetric(horizontal:10,vertical:2),child:ListTile(dense:true,onTap:()=>showUsers(drawId,n),title:Text(n,style:TextStyle(color:color,fontWeight:FontWeight.bold,fontSize:16)),subtitle:Text('$a / $cap PTS • $label',style:TextStyle(color:color,fontSize:11)),
+                trailing:editable?IconButton(icon:Icon(blocked.contains(n)?Icons.lock_open:Icons.lock_outline,color:blocked.contains(n)?green:Colors.redAccent),onPressed:saving?null:()=>block(n,blocked.contains(n))):Text('${cap<=0?0:(a/cap*100).round()}%',style:TextStyle(color:color))));
+            })),
+          ]);
+        });
+      });
+    }));
+  }
+  Widget _metric(String l,String v)=>Container(padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(l,style:const TextStyle(color:Colors.white60,fontSize:9)),Text(v,style:const TextStyle(color:pale,fontWeight:FontWeight.bold,fontSize:13))]));
+  Widget _filter(String l,String v)=>Padding(padding:const EdgeInsets.only(right:5),child:ChoiceChip(label:Text(l,style:const TextStyle(fontSize:10)),selected:filter==v,onSelected:(_)=>setState(()=>filter=v)));
 }
 
 Future<Map<String, int>> settleThreeDDrawAsOwner(String drawId) async {

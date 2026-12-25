@@ -214,7 +214,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
       final key = _teamKey(row['home'].toString()) + '::' + _teamKey(row['away'].toString());
       var matches = byTeams[key] ?? const <String>[];
       final sourceKickoff = DateTime.tryParse((row['kickoff'] ?? '').toString());
-      if (matches.length > 1 && sourceKickoff != null) {
+      if (sourceKickoff != null) {
         matches = matches.where((id) {
           final fixtureKickoff = DateTime.tryParse(
               (fixtureData[id]?['kickoff'] ?? '').toString());

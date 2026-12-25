@@ -5525,6 +5525,17 @@ class _BetHistoryPageState extends State<BetHistoryPage> {
                                 style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
                               Text('ကြေး ${item['odds']} • ${item['type']}',
                                 style: const TextStyle(color: green, fontSize: 11)),
+                              if (item['line'] != null || item['decimalOdds'] != null)
+                                Text(
+                                  [
+                                    if (item['line'] != null) 'Line: ${item['line']}',
+                                    if (item['decimalOdds'] != null) 'Decimal: ${item['decimalOdds']}',
+                                  ].join(' • '),
+                                  style: const TextStyle(color: Colors.white54, fontSize: 10),
+                                ),
+                              if (item['amount'] != null)
+                                Text('Selection Amt: ${item['amount']} PTS',
+                                  style: const TextStyle(color: Colors.white54, fontSize: 10)),
                             ],
                           ),
                         );

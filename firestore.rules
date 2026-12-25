@@ -44,7 +44,7 @@ service cloud.firestore {
             <= get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.ownerThreeDLimit
           && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('initializedDrawId', '') == drawId
           && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('salesPaused', false) == false
-          && !get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('blockedNumbers', []).hasAny([betNumber]));
+          && !get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('blockedNumbers', []).hasAny([betNumber]);
     }
 
     // A User's optional per-number 3D cap defaults to 5,000 PTS.

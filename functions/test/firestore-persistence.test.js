@@ -130,6 +130,9 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
           odds: 'L-50',
           type: 'Handicap',
           amount: 20,
+          marketKey: 'handicap',
+          line: -0.25,
+          decimalOdds: 1.95,
         }],
         status: 'pending',
         createdAt: serverTimestamp(),
@@ -160,11 +163,20 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
           odds: 'L-50',
           type: 'Handicap',
           amount: 20,
+          marketKey: 'handicap',
+          line: -0.25,
+          decimalOdds: 1.95,
         }],
         betRecordId: 'bet-myanmar',
         createdAt: serverTimestamp(),
       });
       await assertSucceeds(batch.commit());
+      const savedMyanmarBet = (await getDoc(doc(userDb, 'betRecords', 'bet-myanmar'))).data();
+      const savedMyanmarTx = (await getDoc(doc(userDb, 'pointsTransactions', 'tx-myanmar'))).data();
+      assert.equal(savedMyanmarBet.selections[0].marketKey, 'handicap');
+      assert.equal(savedMyanmarBet.selections[0].line, -0.25);
+      assert.equal(savedMyanmarBet.selections[0].decimalOdds, 1.95);
+      assert.equal(savedMyanmarTx.selections[0].decimalOdds, 1.95);
     }
 
     // Parley uses the same atomic bet-record and points-ledger contract.
@@ -185,9 +197,9 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         agentIdAtPlacement: 'agentA',
         agentNameAtPlacement: 'Agent A',
         selections: [
-          { matchId: 'event-1', match: 'Home 1 vs Away 1', team: 'Home 1', odds: 'L-50', type: 'Handicap', amount: 15 },
-          { matchId: 'event-2', match: 'Home 2 vs Away 2', team: 'Away 2', odds: '1+80', type: 'Handicap', amount: 15 },
-          { matchId: 'event-3', match: 'Home 3 vs Away 3', team: 'Over', odds: '2-50', type: 'Over', amount: 15 },
+          { matchId: 'event-1', match: 'Home 1 vs Away 1', team: 'Home 1', odds: 'L-50', type: 'Handicap', amount: 15, marketKey: 'handicap', line: -0.25, decimalOdds: 1.95 },
+          { matchId: 'event-2', match: 'Home 2 vs Away 2', team: 'Away 2', odds: '1+80', type: 'Handicap', amount: 15, marketKey: 'handicap', line: 0.5, decimalOdds: 2.8 },
+          { matchId: 'event-3', match: 'Home 3 vs Away 3', team: 'Over', odds: '2-50', type: 'Over', amount: 15, marketKey: 'totals', line: 2.5, decimalOdds: 1.75 },
         ],
         status: 'pending',
         createdAt: serverTimestamp(),
@@ -212,14 +224,21 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         betType: 'Parley',
         sourceMode: 'Sportsbook',
         selections: [
-          { matchId: 'event-1', match: 'Home 1 vs Away 1', team: 'Home 1', odds: 'L-50', type: 'Handicap', amount: 15 },
-          { matchId: 'event-2', match: 'Home 2 vs Away 2', team: 'Away 2', odds: '1+80', type: 'Handicap', amount: 15 },
-          { matchId: 'event-3', match: 'Home 3 vs Away 3', team: 'Over', odds: '2-50', type: 'Over', amount: 15 },
+          { matchId: 'event-1', match: 'Home 1 vs Away 1', team: 'Home 1', odds: 'L-50', type: 'Handicap', amount: 15, marketKey: 'handicap', line: -0.25, decimalOdds: 1.95 },
+          { matchId: 'event-2', match: 'Home 2 vs Away 2', team: 'Away 2', odds: '1+80', type: 'Handicap', amount: 15, marketKey: 'handicap', line: 0.5, decimalOdds: 2.8 },
+          { matchId: 'event-3', match: 'Home 3 vs Away 3', team: 'Over', odds: '2-50', type: 'Over', amount: 15, marketKey: 'totals', line: 2.5, decimalOdds: 1.75 },
         ],
         betRecordId: 'bet-parley',
         createdAt: serverTimestamp(),
       });
       await assertSucceeds(batch.commit());
+      const savedParleyBet = (await getDoc(doc(userDb, 'betRecords', 'bet-parley'))).data();
+      const savedParleyTx = (await getDoc(doc(userDb, 'pointsTransactions', 'tx-parley'))).data();
+      assert.equal(savedParleyBet.selections.length, 3);
+      assert.equal(savedParleyBet.selections[0].line, -0.25);
+      assert.equal(savedParleyBet.selections[1].decimalOdds, 2.8);
+      assert.equal(savedParleyBet.selections[2].marketKey, 'totals');
+      assert.equal(savedParleyTx.selections[2].decimalOdds, 1.75);
     }
 
     // One atomic batch mirrors ThreeDDemoPage.placeBet for a User.

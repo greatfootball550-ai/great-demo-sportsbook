@@ -379,6 +379,21 @@ class _FootballResultPageState extends State<FootballResultPage> {
     }
   }
 
+  Future<void> retryPendingSettlement() async {
+    if (!isOwner || working) return;
+    setState(() { working = true; message = ''; });
+    try {
+      final count = await settlePending();
+      if (mounted) {
+        setState(() => message = 'Approved Result များအတွက် Pending Settlement ' + count.toString() + ' ခု ပြန်လည်စစ်ဆေးပြီးပါပြီ။');
+      }
+    } catch (e) {
+      if (mounted) setState(() => message = 'Settlement ပြန်စစ်မရပါ: ' + e.toString());
+    } finally {
+      if (mounted) setState(() => working = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final results = FirebaseFirestore.instance.collection('footballResults')
@@ -413,6 +428,11 @@ class _FootballResultPageState extends State<FootballResultPage> {
                   child: Text(message, style: const TextStyle(color: Colors.orangeAccent))),
                 const Divider(height: 28),
               ],
+              if (isOwner)
+                ElevatedButton(
+                  onPressed: working ? null : retryPendingSettlement,
+                  child: const Text('RETRY PENDING SETTLEMENT'),
+                ),
               const Text('Result List', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               if (docs.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('Result မရှိသေးပါ။')),
               ...docs.map((doc) {

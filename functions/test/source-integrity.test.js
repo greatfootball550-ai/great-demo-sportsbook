@@ -206,6 +206,30 @@ test('Single and Parley persist match linkage, stake, odds metadata and an atomi
 
 // Final APK release gate: all persistence and source-integrity checks passed.
 
+test('Bet History preserves role attribution and displays market and stake details', () => {
+  const start = dart.indexOf('class _BetHistoryPageState');
+  const end = dart.indexOf('// ADMIN LOGIN', start);
+  const history = dart.slice(start, end);
+  assert.match(history, /query = query\.where\('agentIdAtPlacement', isEqualTo: user\.uid\)/);
+  assert.match(history, /query = query\.where\('userId', isEqualTo: user\.uid\)/);
+  assert.match(history, /r\['sourceMode'\] == 'Myanmar Style'/);
+  assert.match(history, /r\['agentNameAtPlacement'\]/);
+  assert.match(history, /item\['match'\]/);
+  assert.match(history, /item\['team'\]/);
+  assert.match(history, /item\['odds'\]/);
+  assert.match(history, /item\['type'\]/);
+  assert.match(history, /r\['stake'\]/);
+});
+
+test('Points History shows both before and after balances for each transaction', () => {
+  const start = dart.indexOf('class _PointsHistoryPageState');
+  const end = dart.indexOf('class ThreeDBetHistoryPage', start);
+  const history = dart.slice(start, end);
+  assert.match(history, /final balanceBefore = \(\(isSenderTransfer \? item\['senderBefore'\]/);
+  assert.match(history, /final balanceAfter = \(\(isSenderTransfer \? item\['senderAfter'\]/);
+  assert.match(history, /\$balanceBefore → \$balanceAfter Pts/);
+});
+
 test('Points History Today and Monthly periods always use Myanmar UTC+6:30 time', () => {
   const start = dart.indexOf('class _PointsHistoryPageState');
   const end = dart.indexOf('class ThreeDBetHistoryPage', start);

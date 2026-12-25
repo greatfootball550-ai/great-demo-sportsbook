@@ -194,7 +194,6 @@ class _FootballResultPageState extends State<FootballResultPage> {
       .replaceAll(RegExp(r'[^a-z0-9]'), '');
 
   Future<List<Map<String, dynamic>>> _resolveFixtureIds(List<Map<String, dynamic>> rows) async {
-    if (rows.every((row) => (row['matchId'] ?? '').toString().isNotEmpty)) return rows;
     final fixtures = await FirebaseFirestore.instance.collection('odds_matches').get();
     final byTeams = <String, List<String>>{};
     final fixtureData = <String, Map<String, dynamic>>{};
@@ -210,7 +209,11 @@ class _FootballResultPageState extends State<FootballResultPage> {
     }
     final resolved = <Map<String, dynamic>>[];
     for (final row in rows) {
-      if ((row['matchId'] ?? '').toString().isNotEmpty) { resolved.add(row); continue; }
+      final suppliedId = (row['matchId'] ?? '').toString();
+      if (suppliedId.isNotEmpty && fixtureData.containsKey(suppliedId)) {
+        resolved.add(row);
+        continue;
+      }
       final key = _teamKey(row['home'].toString()) + '::' + _teamKey(row['away'].toString());
       var matches = byTeams[key] ?? const <String>[];
       final sourceKickoff = DateTime.tryParse((row['kickoff'] ?? '').toString());
@@ -229,6 +232,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
       }
       final fixtureId = matches.single, fixture = fixtureData[matches.single]!;
       resolved.add({...row, 'matchId': fixtureId,
+        'externalMatchId': suppliedId.isEmpty ? null : suppliedId,
         'home': fixture['home']?.toString() ?? row['home'],
         'away': fixture['away']?.toString() ?? row['away']});
     }

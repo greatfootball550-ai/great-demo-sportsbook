@@ -310,6 +310,14 @@ test('Points History Today and Monthly periods always use Myanmar UTC+6:30 time'
   assert.match(history, /DateTime\.utc\(now\.year, now\.month, now\.day\)/);
 });
 
+test('football settlement payouts are labeled and counted as incoming Points History', () => {
+  const start = dart.indexOf('class _PointsHistoryPageState');
+  const end = dart.indexOf('class ThreeDBetHistoryPage', start);
+  const history = dart.slice(start, end);
+  assert.match(history, /case 'footballSettlement': return 'Football Win \/ Refund Points'/);
+  assert.match(history, /type == '3dPayout' \|\| type == 'footballSettlement'/);
+});
+
 test('football settlement calculator handles Asian quarter-lines, totals, voids and parley multipliers', () => {
   const calculator = fs.readFileSync(path.join(root, 'lib/football_settlement.dart'), 'utf8');
   assert.match(calculator, /_splitAsianLine/);

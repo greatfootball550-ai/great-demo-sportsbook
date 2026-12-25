@@ -726,12 +726,8 @@ service cloud.firestore {
 
     match /threeDAgentNumberCounters/{counterId} {
       allow read: if isOwner()
-        || (isAgent() && (
-          resource.data.agentId == request.auth.uid
-          || counterId.matches('^' + request.auth.uid + '_.*')
-        ))
-        || (signedIn()
-          && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+        || (isAgent() && (counterId.matches('^' + request.auth.uid + '_.*') || resource.data.agentId == request.auth.uid))
+        || (signedIn() && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
           && myProfile().agentId != null
           && counterId.matches('^' + myProfile().agentId + '_.*'));
 
@@ -741,72 +737,19 @@ service cloud.firestore {
         && request.resource.data.agentId != ''
         && request.resource.data.agentId == (isAgent() ? request.auth.uid : myProfile().agentId)
         && request.resource.data.drawId is string
-        && request.resource.data.number.matches('^[0-9]{3}
-      // A user must be allowed to read their own counter document even
-      // before the first bet creates it; placeBet reads the missing counter
-      // inside the same transaction to enforce the per-number stake cap.
-      allow read: if isOwner()
-        || (signedIn() && (
-          counterId.matches('^' + request.auth.uid + '_.*')
-          || resource.data.uid == request.auth.uid
-        ))
-        || (isAgent() && resource.data.agentId == request.auth.uid);
-
-      allow create: if signedIn()
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.drawId is string
         && request.resource.data.number is string
         && request.resource.data.number.matches('^[0-9]{3}$')
-        && counterId == request.auth.uid + '_' + request.resource.data.drawId + '_' + request.resource.data.number
-        && request.resource.data.totalStake is number
-        && request.resource.data.totalStake > 0
-        && request.resource.data.totalStake <= 5000
-        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == request.resource.data.drawId
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == request.resource.data.number
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
-
-      allow update: if signedIn()
-        && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == resource.data.uid
-        && request.resource.data.userId == resource.data.userId
-        && request.resource.data.drawId == resource.data.drawId
-        && request.resource.data.number == resource.data.number
-        && counterId == request.auth.uid + '_' + resource.data.drawId + '_' + resource.data.number
-        && request.resource.data.totalStake is number
-        && request.resource.data.totalStake > resource.data.totalStake
-        && request.resource.data.totalStake <= 5000
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['totalStake', 'lastBetId', 'updatedAt'])
-        && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == resource.data.drawId
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == resource.data.number
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount
-          == request.resource.data.totalStake - resource.data.totalStake;
-
-      allow delete: if false;
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-})
         && counterId == request.resource.data.agentId + '_' + request.resource.data.drawId + '_' + request.resource.data.number
         && threeDAgentControlAllows(request.resource.data.agentId, request.resource.data.number)
         && request.resource.data.totalStake is number
         && request.resource.data.totalStake > 0
         && request.resource.data.totalStake <= get(/databases/$(database)/documents/threeDAgentControls/$(request.resource.data.agentId)).data.threeDLimit
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId
-          == request.auth.uid + '_' + request.resource.data.drawId + '_' + request.resource.data.number
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == request.auth.uid + '_' + request.resource.data.drawId + '_' + request.resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.agentIdAtPlacement == request.resource.data.agentId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == request.resource.data.drawId
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == request.resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
 
       allow update: if canPlaceBet()
@@ -821,12 +764,12 @@ service cloud.firestore {
         && request.resource.data.totalStake <= get(/databases/$(database)/documents/threeDAgentControls/$(resource.data.agentId)).data.threeDLimit
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalStake', 'lastBetId', 'lastUserId', 'updatedAt'])
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == request.auth.uid + '_' + resource.data.drawId + '_' + resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.agentIdAtPlacement == resource.data.agentId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == resource.data.drawId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == resource.data.number
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount
-          == request.resource.data.totalStake - resource.data.totalStake;
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake - resource.data.totalStake;
 
       allow delete: if false;
     }

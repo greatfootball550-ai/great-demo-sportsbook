@@ -8,6 +8,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
 const dart = fs.readFileSync(path.join(root, 'lib/main.dart'), 'utf8');
 const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
+const settlementBackend = fs.readFileSync(path.join(root, 'functions/index.js'), 'utf8');
 
 test('Single and Parley share the legacy layout; Myanmar Style stays separate', () => {
   assert.match(dart, /legacyLayout:\s*widget\.mode == 'Single'\s*\|\|\s*widget\.mode == 'Parley'/);
@@ -102,6 +103,14 @@ test('3D settlement is Owner-only and agent accounts can receive payouts', () =>
   assert.doesNotMatch(rules, /signedIn\(\)\s*&& request\.resource\.data\.type == '3dPayout'/);
   assert.doesNotMatch(rules, /allow update: if signedIn\(\)\s*&& \(isOwner\(\) \|\| resource\.data\.userId == request\.auth\.uid\)/);
   assert.match(dart, /previousArchive\.data\(\)\?\['settlementStatus'\] != 'complete'/);
+});
+
+test('3D settlement completion status is consistent between app and backend', () => {
+  assert.match(dart, /draw\['settlementStatus'\] == 'completed'/);
+  assert.match(dart, /'settlementStatus': 'completed'/);
+  assert.match(dart, /previousArchive\.data\(\)\?\['settlementStatus'\] != 'completed'/);
+  assert.match(settlementBackend, /settlementStatus:\s*'completed'/);
+  assert.match(settlementBackend, /\? 'completed'\s*:\s*'processing'/);
 });
 
 test('Firestore rules are structurally complete and have one default-deny catch-all', () => {

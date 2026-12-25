@@ -142,7 +142,12 @@ test('User 3D permission is enforced in Firestore for every 3D write', () => {
     rules.indexOf('match /footballResults/{matchId}'),
   );
   assert.match(threeDBetRules, /allow create: if canPlace3DBet\(\)/);
-  assert.match(threeDUserCounterRules, /allow create: if canPlace3DBet\(\)/);
+  assert.match(threeDUserCounterRules, /allow create: if canPlaceBet\(\)/);
+  const threeDAgentCounterRules = rules.slice(
+    rules.indexOf('match /threeDAgentNumberCounters/{counterId}'),
+    rules.indexOf('match /threeDUserCounters/{counterId}'),
+  );
+  assert.match(threeDAgentCounterRules, /canPlaceBet\(\)/);
   assert.match(rules, /request\.resource\.data\.type == '3dBet'[\s\S]{0,100}canPlace3DBet\(\)/);
 });
 

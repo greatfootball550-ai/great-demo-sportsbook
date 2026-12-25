@@ -3649,6 +3649,16 @@ class AccountPage extends StatelessWidget {
           },
         ),
         _accountItem(
+          Icons.fact_check_outlined,
+          'Points Approval',
+          'Review pending Points deduction requests',
+          () {
+            Navigator.push(context, MaterialPageRoute(
+              builder: (_) => const PointsApprovalPage(),
+            ));
+          },
+        ),
+        _accountItem(
           Icons.account_balance_wallet,
           'Points History',
           'Demo points transactions',
@@ -4419,6 +4429,35 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
     setState(() => saving = true);
     try {
       final db = FirebaseFirestore.instance;
+      if (deduct) {
+        final requestRef = db.collection('pointsDebitRequests').doc();
+        final isOwnerRequest = owner;
+        final requestData = <String, dynamic>{
+          'requestId': requestRef.id,
+          'requestType': isOwnerRequest ? 'ownerDebit' : 'agentDebit',
+          'actorUid': user.uid,
+          'actorName': isOwnerRequest
+              ? 'Owner'
+              : (AppStore.instance.currentAgent?['name']?.toString() ?? 'Agent'),
+          'receiverUid': targetUid,
+          'receiverName': isOwnerRequest
+              ? (recipient['name']?.toString() ?? 'Agent')
+              : (recipient['displayName']?.toString() ?? 'User'),
+          'sourceUid': targetUid,
+          'creditedUid': isOwnerRequest ? '' : user.uid,
+          'userId': isOwnerRequest ? targetUid : targetUid,
+          'agentId': isOwnerRequest ? targetUid : user.uid,
+          'amount': amount,
+          'status': 'pending',
+          'createdAt': FieldValue.serverTimestamp(),
+        };
+        await requestRef.set(requestData);
+        amountController.clear();
+        recipientPhoneController.clear();
+        selectedUid = null;
+        if (mounted) showMessage(context, 'Points နုတ်ယူရန် တောင်းဆိုချက် ပို့ပြီးပါပြီ။ လက်ခံသူ အတည်ပြုရန် စောင့်နေပါသည်။');
+        return;
+      }
       final targetRef = db.collection('pointsAccounts').doc(targetUid);
       final actorRef = db.collection('pointsAccounts').doc(user.uid);
       final txRef = db.collection('pointsTransactions').doc();
@@ -4710,6 +4749,176 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
         const SizedBox(height: 18),
         const Text('Demo Points သီးသန့်ဖြစ်ပြီး ငွေသားတန်ဖိုး မရှိပါ။', style: TextStyle(color: Colors.white54, fontSize: 11)),
       ]),
+    );
+  }
+}
+
+// POINTS DEDUCTION APPROVAL — the receiving account holder must approve before balances change.
+class PointsApprovalPage extends StatelessWidget {
+  const PointsApprovalPage({super.key});
+
+  Future<void> _resolve(BuildContext context, QueryDocumentSnapshot<Map<String, dynamic>> request, bool approve) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      final db = FirebaseFirestore.instance;
+      final requestRef = request.reference;
+      await db.runTransaction((transaction) async {
+        final fresh = await transaction.get(requestRef);
+        final data = fresh.data();
+        if (!fresh.exists || data == null || data['status'] != 'pending' || data['receiverUid'] != user.uid) {
+          throw StateError('တောင်းဆိုချက်ကို အခြားနေရာမှ ဖြေရှင်းပြီးပါပြီ။');
+        }
+        if (!approve) {
+          transaction.update(requestRef, {
+            'status': 'rejected',
+            'resolvedAt': FieldValue.serverTimestamp(),
+            'resolvedByUid': user.uid,
+          });
+          return;
+        }
+        final type = data['requestType']?.toString() ?? '';
+        final amount = (data['amount'] as num?)?.toInt() ?? 0;
+        final sourceUid = data['sourceUid']?.toString() ?? '';
+        final creditedUid = data['creditedUid']?.toString() ?? '';
+        if (amount <= 0 || sourceUid != user.uid) throw StateError('တောင်းဆိုချက်အချက်အလက် မမှန်ကန်ပါ။');
+        final sourceRef = db.collection('pointsAccounts').doc(sourceUid);
+        final sourceSnap = await transaction.get(sourceRef);
+        if (!sourceSnap.exists) throw StateError('Points Account မရှိပါ။');
+        final sourceData = sourceSnap.data()!;
+        final sourceBefore = (sourceData['balance'] as num?)?.toInt() ?? 0;
+        if (sourceBefore < amount) throw StateError('လက်ကျန် Points မလုံလောက်ပါ။');
+        final txRef = db.collection('pointsTransactions').doc();
+        final sourceAfter = sourceBefore - amount;
+        if (type == 'ownerDebit') {
+          if (sourceData['role'] != 'agent' || creditedUid.isNotEmpty) throw StateError('Owner deduction request မမှန်ကန်ပါ။');
+          transaction.update(sourceRef, {
+            'balance': sourceAfter,
+            'updatedAt': FieldValue.serverTimestamp(),
+            'lastTransactionId': txRef.id,
+          });
+          transaction.set(txRef, {
+            'type': 'ownerDebit',
+            'actorUid': user.uid,
+            'senderUid': data['actorUid'],
+            'senderName': data['actorName'] ?? 'Owner',
+            'receiverUid': user.uid,
+            'receiverName': data['receiverName'] ?? 'Agent',
+            'userId': user.uid,
+            'agentId': user.uid,
+            'amount': amount,
+            'senderBefore': 0,
+            'senderAfter': 0,
+            'receiverBefore': sourceBefore,
+            'receiverAfter': sourceAfter,
+            'balanceBefore': sourceBefore,
+            'balanceAfter': sourceAfter,
+            'debitRequestId': requestRef.id,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        } else if (type == 'agentDebit') {
+          if (sourceData['role'] != 'user' || creditedUid.isEmpty) throw StateError('Agent deduction request မမှန်ကန်ပါ။');
+          final agentRef = db.collection('pointsAccounts').doc(creditedUid);
+          final agentSnap = await transaction.get(agentRef);
+          if (!agentSnap.exists || agentSnap.data()?['role'] != 'agent') throw StateError('Agent Points Account မရှိပါ။');
+          final agentBefore = (agentSnap.data()?['balance'] as num?)?.toInt() ?? 0;
+          final agentAfter = agentBefore + amount;
+          transaction.update(sourceRef, {
+            'balance': sourceAfter,
+            'updatedAt': FieldValue.serverTimestamp(),
+            'lastTransactionId': txRef.id,
+          });
+          transaction.update(agentRef, {
+            'balance': agentAfter,
+            'updatedAt': FieldValue.serverTimestamp(),
+            'lastTransactionId': txRef.id,
+          });
+          transaction.set(txRef, {
+            'type': 'agentDebit',
+            'actorUid': user.uid,
+            'senderUid': user.uid,
+            'senderName': data['receiverName'] ?? 'User',
+            'receiverUid': creditedUid,
+            'receiverName': data['actorName'] ?? 'Agent',
+            'userId': user.uid,
+            'agentId': creditedUid,
+            'amount': amount,
+            'senderBefore': sourceBefore,
+            'senderAfter': sourceAfter,
+            'receiverBefore': agentBefore,
+            'receiverAfter': agentAfter,
+            'balanceBefore': sourceBefore,
+            'balanceAfter': sourceAfter,
+            'debitRequestId': requestRef.id,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          throw StateError('မသိရှိသော Points request အမျိုးအစားဖြစ်ပါသည်။');
+        }
+        transaction.update(requestRef, {
+          'status': 'approved',
+          'resolvedAt': FieldValue.serverTimestamp(),
+          'resolvedByUid': user.uid,
+          'transactionId': txRef.id,
+        });
+      });
+      if (context.mounted) showMessage(context, approve ? 'Points နုတ်ယူမှုကို အတည်ပြုပြီးပါပြီ။' : 'Points နုတ်ယူမှုကို ငြင်းပယ်ပြီးပါပြီ။');
+    } catch (e) {
+      if (context.mounted) showMessage(context, 'လုပ်ဆောင်မရပါ: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const Scaffold(body: Center(child: Text('Login လုပ်ပါ။')));
+    return Scaffold(
+      appBar: AppBar(title: const Text('POINTS APPROVAL')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('pointsDebitRequests')
+            .where('receiverUid', isEqualTo: user.uid).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return Center(child: Text('Request ဖတ်မရပါ: ${snapshot.error}'));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final requests = snapshot.data!.docs.where((d) => d.data()['status'] == 'pending').toList()
+            ..sort((a, b) {
+              final at = a.data()['createdAt'];
+              final bt = b.data()['createdAt'];
+              final ad = at is Timestamp ? at.toDate() : DateTime(2000);
+              final bd = bt is Timestamp ? bt.toDate() : DateTime(2000);
+              return bd.compareTo(ad);
+            });
+          if (requests.isEmpty) return const Center(child: Text('အတည်ပြုရန် Points Request မရှိပါ။', style: TextStyle(color: pale)));
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: requests.length,
+            itemBuilder: (context, index) {
+              final doc = requests[index];
+              final data = doc.data();
+              final amount = (data['amount'] as num?)?.toInt() ?? 0;
+              final requester = data['actorName']?.toString() ?? 'Agent / Owner';
+              return Card(
+                color: panel,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${amount} PTS', style: const TextStyle(color: green, fontSize: 22, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 5),
+                    Text('တောင်းဆိုသူ: $requester', style: const TextStyle(color: pale)),
+                    Text(data['requestType'] == 'ownerDebit' ? 'Owner မှ Agent Points နုတ်ယူရန် တောင်းဆိုထားသည်။' : 'Agent မှ User Points နုတ်ယူရန် တောင်းဆိုထားသည်။', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(child: OutlinedButton(onPressed: () => _resolve(context, doc, false), child: const Text('REJECT'))),
+                      const SizedBox(width: 8),
+                      Expanded(child: ElevatedButton(onPressed: () => _resolve(context, doc, true), child: const Text('CONFIRM'))),
+                    ]),
+                  ]),
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }

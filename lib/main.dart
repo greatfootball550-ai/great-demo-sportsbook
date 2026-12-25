@@ -140,14 +140,14 @@ Map<String, dynamic>? _apiFixtureToCard(
   final awayHandicapPrice = (handicapAway['price'] as num?)?.toDouble();
   final overPrice = (totalsOver['price'] as num?)?.toDouble();
   final underPrice = (totalsUnder['price'] as num?)?.toDouble();
-  if (handicapOdds.isEmpty || totalsOdds.isEmpty ||
-      (handicapSide != 'home' && handicapSide != 'away') ||
-      handicapLine == null || homeHandicapLine == null ||
-      awayHandicapLine == null || totalsLine == null ||
-      homeHandicapPrice == null || awayHandicapPrice == null ||
-      overPrice == null || underPrice == null) {
-    return null;
-  }
+  final handicapAvailable = handicapOdds.isNotEmpty &&
+      (handicapSide == 'home' || handicapSide == 'away') &&
+      handicapLine != null && homeHandicapLine != null &&
+      awayHandicapLine != null &&
+      homeHandicapPrice != null && awayHandicapPrice != null;
+  final totalsAvailable = totalsOdds.isNotEmpty &&
+      totalsLine != null && overPrice != null && underPrice != null;
+  if (!handicapAvailable && !totalsAvailable) return null;
 
   final home = data['home']?.toString() ?? '';
   final away = data['away']?.toString() ?? '';
@@ -177,22 +177,26 @@ Map<String, dynamic>? _apiFixtureToCard(
     'time': _formatMyanmarKickoff(parsedKickoff),
     'home': home,
     'away': away,
-    'handicapTeam': handicapSide == 'home' ? home : away,
-    'handicap': handicapOdds,
-    'overUnder': totalsOdds,
+    'handicapAvailable': handicapAvailable,
+    'totalsAvailable': totalsAvailable,
+    'handicapTeam': handicapAvailable
+        ? (handicapSide == 'home' ? home : away)
+        : '',
+    'handicap': handicapAvailable ? handicapOdds : '',
+    'overUnder': totalsAvailable ? totalsOdds : '',
     // Preserve the source line and selected-side decimal prices for safe
     // result settlement; the Myanmar display string alone is not sufficient.
-    'handicapLine': handicapLine,
-    'homeHandicapLine': homeHandicapLine,
-    'awayHandicapLine': awayHandicapLine,
-    'homeHandicapDecimalOdds': homeHandicapPrice,
-    'awayHandicapDecimalOdds': awayHandicapPrice,
-    'handicapDecimalOdds': handicapSide == 'home'
-        ? homeHandicapPrice
-        : awayHandicapPrice,
-    'totalsLine': totalsLine,
-    'overDecimalOdds': overPrice,
-    'underDecimalOdds': underPrice,
+    'handicapLine': handicapAvailable ? handicapLine : null,
+    'homeHandicapLine': handicapAvailable ? homeHandicapLine : null,
+    'awayHandicapLine': handicapAvailable ? awayHandicapLine : null,
+    'homeHandicapDecimalOdds': handicapAvailable ? homeHandicapPrice : null,
+    'awayHandicapDecimalOdds': handicapAvailable ? awayHandicapPrice : null,
+    'handicapDecimalOdds': !handicapAvailable
+        ? null
+        : handicapSide == 'home' ? homeHandicapPrice : awayHandicapPrice,
+    'totalsLine': totalsAvailable ? totalsLine : null,
+    'overDecimalOdds': totalsAvailable ? overPrice : null,
+    'underDecimalOdds': totalsAvailable ? underPrice : null,
     'kickoffMyanmar': kickoffMyanmar,
   };
 }
@@ -2171,7 +2175,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
     }
     final raw = chatController.text.trim();
     if (raw.isEmpty) return;
-    final lines = raw.split(RegExp(r'[\n,;]+'))
+    final lines = raw.split(RegExp(r'[\\n,;]+'))
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .toList();
@@ -2182,46 +2186,89 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
     var accepted = 0;
     try {
       for (final line in lines) {
-        final match = RegExp(r'^(.+?)\s+(\d+(?:\.\d+)?)$').firstMatch(line);
-        if (match == null) {
-          showMessage(context, 'စာရိုက်ပုံ မမှန်ပါ။ ဥပမာ Liverpool 2000');
+        final totalsMatch = RegExp(
+          r'^(.+?)\\s+(Over|Under)\\s+(\\d+(?:\\.\\d+)?)$',
+          caseSensitive: false,
+        ).firstMatch(line);
+        final handicapMatch = RegExp(r'^(.+?)\\s+(\\d+(?:\\.\\d+)?)$')
+            .firstMatch(line);
+        if (totalsMatch == null && handicapMatch == null) {
+          showMessage(
+            context,
+            'စာရိုက်ပုံ မမှန်ပါ။ Handicap: Liverpool 2000 / O/U: Liverpool Over 2000',
+          );
           break;
         }
-        final teamQuery = match.group(1)!.trim().toLowerCase();
-        final stake = double.tryParse(match.group(2)!) ?? 0;
+
+        final isTotals = totalsMatch != null;
+        final teamQuery = (isTotals ? totalsMatch!.group(1) : handicapMatch!.group(1))!
+            .trim().toLowerCase();
+        final direction = isTotals
+            ? (totalsMatch!.group(2)!.toLowerCase() == 'over' ? 'Over' : 'Under')
+            : '';
+        final stake = double.tryParse(
+          isTotals ? totalsMatch!.group(3)! : handicapMatch!.group(2)!,
+        ) ?? 0;
         if (stake <= 0) {
           showMessage(context, 'Bet ပမာဏ မှန်ကန်စွာ ထည့်ပါ။');
           break;
         }
+
         final candidates = fixtures.where((fixture) {
-          final handicapTeam = fixture['handicapTeam'].toString().toLowerCase();
+          if (isTotals && fixture['totalsAvailable'] != true) return false;
+          if (!isTotals && fixture['handicapAvailable'] != true) return false;
+          final home = fixture['home']?.toString().toLowerCase() ?? '';
+          final away = fixture['away']?.toString().toLowerCase() ?? '';
+          if (isTotals) {
+            return home == teamQuery || away == teamQuery ||
+                home.startsWith(teamQuery) || away.startsWith(teamQuery);
+          }
+          final handicapTeam = fixture['handicapTeam']?.toString().toLowerCase() ?? '';
           return handicapTeam == teamQuery || handicapTeam.startsWith(teamQuery);
         }).toList();
+
         if (candidates.length != 1) {
-          showMessage(context, candidates.isEmpty
-              ? 'အသင်းအမည် မတွေ့ပါ: ${match.group(1)}'
-              : 'အသင်းအမည် မရှင်းလင်းပါ။ အသင်းအမည်ကို ပိုပြည့်စုံစွာ ရိုက်ပါ။');
+          showMessage(
+            context,
+            candidates.isEmpty
+                ? 'သက်ဆိုင်ရာ အသင်း သို့မဟုတ် ဈေးကွက် မတွေ့ပါ: $teamQuery'
+                : 'ပွဲစဉ်တစ်ပွဲထက်ပိုတွေ့နေပါသည်။ အသင်းအမည်ကို ပိုပြည့်စုံစွာ ရိုက်ပါ။',
+          );
           break;
         }
+
         final fixture = candidates.first;
         final store = AppStore.instance;
+        final matchId = fixture['id'].toString();
         store.clearSlip();
         store.setSlipType('Single');
-        final handicapTeam = fixture['handicapTeam'].toString();
+
+        final selectionTeam = isTotals
+            ? direction
+            : fixture['handicapTeam'].toString();
+        final displayOdds = isTotals
+            ? fixture['overUnder'].toString()
+            : fixture['handicap'].toString();
+        final decimalOdds = isTotals
+            ? (direction == 'Over'
+                ? fixture['overDecimalOdds']
+                : fixture['underDecimalOdds'])
+            : fixture['handicapDecimalOdds'];
         store.addPick(
-          matchId: fixture['id'].toString(),
+          matchId: matchId,
           match: '${fixture['home']} vs ${fixture['away']}',
-          team: handicapTeam,
-          odds: fixture['handicap'].toString(),
-          type: 'Handicap',
-          marketKey: 'handicap',
-          line: fixture['handicapLine']?.toString() ?? '',
-          decimalOdds: fixture['handicapDecimalOdds']?.toString() ?? '',
+          team: selectionTeam,
+          odds: displayOdds,
+          type: isTotals ? direction : 'Handicap',
+          marketKey: isTotals ? 'totals' : 'handicap',
+          line: (isTotals ? fixture['totalsLine'] : fixture['handicapLine'])
+              ?.toString() ?? '',
+          decimalOdds: decimalOdds?.toString() ?? '',
         );
-        store.changeAmount(fixture['id'].toString(), stake);
+        store.changeAmount(matchId, stake);
         final ok = await store.confirmBet(
           stake,
-          singleMatchId: fixture['id'].toString(),
+          singleMatchId: matchId,
           sourceMode: 'Myanmar Style',
         );
         if (!ok) {
@@ -2231,7 +2278,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
         accepted++;
       }
       if (mounted && accepted > 0) {
-        showMessage(context, '$accepted ပွဲ Bet အောင်မြင်ပါသည်။');
+        showMessage(context, '$accepted ပွဲ Single Bet အောင်မြင်ပါသည်။');
       }
     } finally {
       if (mounted) setState(() => sending = false);
@@ -2239,7 +2286,11 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
   }
 
   Widget fixtureCard(Map<String, dynamic> fixture) {
-    final homeIsHandicap = fixture['handicapTeam'] == fixture['home'];
+    final hasHandicap = fixture['handicapAvailable'] == true;
+    final hasTotals = fixture['totalsAvailable'] == true;
+    final homeIsHandicap = hasHandicap && fixture['handicapTeam'] == fixture['home'];
+    final handicap = hasHandicap ? fixture['handicap'].toString() : '----';
+    final totals = hasTotals ? fixture['overUnder'].toString() : 'xxx';
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -2253,7 +2304,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: homeIsHandicap
-                      ? Text(fixture['handicap'].toString(), style: const TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 12))
+                      ? Text(handicap, style: const TextStyle(color: green, fontWeight: FontWeight.bold, fontSize: 12))
                       : const SizedBox(height: 15),
                 ),
               ),
@@ -2272,7 +2323,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
           Row(
             children: [
               Expanded(flex: 4, child: Text(fixture['home'].toString(), textAlign: TextAlign.left, style: const TextStyle(color: pale, fontSize: 12, fontWeight: FontWeight.w600))),
-              Expanded(flex: 2, child: Text('(${fixture['overUnder']})', textAlign: TextAlign.center, style: const TextStyle(color: green, fontSize: 12, fontWeight: FontWeight.bold))),
+              Expanded(flex: 2, child: Text('(${totals})', textAlign: TextAlign.center, style: const TextStyle(color: green, fontSize: 12, fontWeight: FontWeight.bold))),
               Expanded(flex: 4, child: Text(fixture['away'].toString(), textAlign: TextAlign.right, style: const TextStyle(color: pale, fontSize: 12, fontWeight: FontWeight.w600))),
             ],
           ),
@@ -2334,7 +2385,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
                           ],
                           const Padding(
                             padding: EdgeInsets.all(12),
-                            child: Text('အသင်းအမည် + ပမာဏ ရိုက်ပါ။ ဥပမာ Liverpool 2000', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                            child: Text('Handicap: Liverpool 2000 / O/U: Liverpool Over 2000 သို့မဟုတ် Liverpool Under 2000', style: TextStyle(color: Colors.white54, fontSize: 11)),
                           ),
                         ],
                       ),
@@ -2356,7 +2407,7 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
                             maxLines: 3,
                             keyboardType: TextInputType.multiline,
                             decoration: const InputDecoration(
-                              hintText: 'Liverpool 2000',
+                              hintText: 'Liverpool 2000 / Liverpool Over 2000',
                               filled: true,
                               fillColor: Colors.white,
                               border: OutlineInputBorder(),
@@ -3070,13 +3121,19 @@ class MatchCard extends StatelessWidget {
     final id = match['id'].toString();
     final home = match['home'].toString();
     final away = match['away'].toString();
-    final giving = match['handicapTeam'].toString();
-    final handicap = match['handicap'].toString();
-    final total = match['overUnder'].toString();
+    final hasHandicap = match['handicapAvailable'] == true;
+    final hasTotals = match['totalsAvailable'] == true;
+    final giving = match['handicapTeam']?.toString() ?? '';
+    final handicap = hasHandicap ? match['handicap'].toString() : '----';
+    final total = hasTotals ? match['overUnder'].toString() : 'xxx';
     final selected = AppStore.instance.pickFor(id);
 
     void choose(String team, String odds, String type) {
       final totalsSelection = team == 'Over' || team == 'Under';
+      if (totalsSelection && !hasTotals) return;
+      if (!totalsSelection && !hasHandicap) return;
+      if (totalsSelection && !hasTotals) return;
+      if (!totalsSelection && !hasHandicap) return;
       final selectedLine = totalsSelection
           ? match['totalsLine']
           : (team == home
@@ -3177,7 +3234,7 @@ class MatchCard extends StatelessWidget {
               Expanded(
                 flex: 2,
                 child: InkWell(
-                  onTap: chooseTotal,
+                  onTap: hasTotals ? chooseTotal : null,
                   child: SizedBox(
                     height: 54,
                     child: Column(
@@ -3273,9 +3330,11 @@ class MatchCard extends StatelessWidget {
     final id = match['id'].toString();
     final home = match['home'].toString();
     final away = match['away'].toString();
-    final giving = match['handicapTeam'].toString();
-    final handicap = match['handicap'].toString();
-    final total = match['overUnder'].toString();
+    final hasHandicap = match['handicapAvailable'] == true;
+    final hasTotals = match['totalsAvailable'] == true;
+    final giving = match['handicapTeam']?.toString() ?? '';
+    final handicap = hasHandicap ? match['handicap'].toString() : '----';
+    final total = hasTotals ? match['overUnder'].toString() : 'xxx';
     final selected = AppStore.instance.pickFor(id);
 
     void choose(String team, String odds, String type) {
@@ -3381,7 +3440,7 @@ class MatchCard extends StatelessWidget {
                   'Over',
                   total,
                   selected?['team'] == 'Over',
-                  () => choose('Over', total, 'Over'),
+                  hasTotals ? () => choose('Over', total, 'Over') : null,
                 ),
               ),
               const SizedBox(width: 8),
@@ -3390,7 +3449,7 @@ class MatchCard extends StatelessWidget {
                   'Under',
                   total,
                   selected?['team'] == 'Under',
-                  () => choose('Under', total, 'Under'),
+                  hasTotals ? () => choose('Under', total, 'Under') : null,
                 ),
               ),
             ],
@@ -3441,7 +3500,7 @@ class MatchCard extends StatelessWidget {
     String name,
     String odds,
     bool active,
-    VoidCallback tap,
+    VoidCallback? tap,
   ) =>
       InkWell(
         onTap: tap,

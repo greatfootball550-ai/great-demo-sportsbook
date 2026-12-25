@@ -5883,13 +5883,19 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
     try {
       final profileSnapshot = await profileRef.get();
       final profile = profileSnapshot.data() ?? {};
-      final agentSnapshot = await db.collection('agents').doc(user.uid).get();
       final accountRoleSnapshot = await accountRef.get();
-      final isAgentAccount = agentSnapshot.exists ||
+
+      // Do not read agents/{user.uid} for ordinary Users. Firestore Rules
+      // intentionally allow an Agent to read only their own Agent document.
+      // Classify the signed-in account first, then fetch the Agent document
+      // only when the local role/account record identifies this login as Agent.
+      final isAgentAccount = appRole == 'agent' ||
           AppStore.instance.currentAgent != null ||
           accountRoleSnapshot.data()?['role'] == 'agent';
+      DocumentSnapshot<Map<String, dynamic>>? agentSnapshot;
       Map<String, dynamic>? agentData;
       if (isAgentAccount) {
+        agentSnapshot = await db.collection('agents').doc(user.uid).get();
         agentData = agentSnapshot.data();
         if (!agentSnapshot.exists || agentData == null || agentData['active'] != true || agentData['bettingEnabled'] == false) {
           throw StateError('Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။');

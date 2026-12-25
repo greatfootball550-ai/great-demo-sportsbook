@@ -79,7 +79,8 @@ double footballSelectionReturnMultiplier({
 
 FootballSettlementResult calculateFootballBetSettlement({
   required Map<String, dynamic> bet,
-  required Map<String, dynamic> result,
+  Map<String, dynamic> result = const {},
+  Map<String, Map<String, dynamic>> resultsByMatchId = const {},
 }) {
   final rawStatus = (result['status'] ?? '').toString().toLowerCase();
   final stake = _number(bet['stake']);
@@ -88,22 +89,16 @@ FootballSettlementResult calculateFootballBetSettlement({
   }
   final isVoid = const {'void', 'cancelled', 'canceled', 'abandoned', 'postponed'}
       .contains(rawStatus);
-  if (isVoid) {
+  if (isVoid && resultsByMatchId.isEmpty) {
     return FootballSettlementResult(
       status: 'refunded',
       payout: double.parse(stake.toStringAsFixed(2)),
       selectionResults: const [],
     );
   }
-  if (!const {'finished', 'ft', 'full_time', 'completed'}.contains(rawStatus)) {
+  if (!isVoid && resultsByMatchId.isEmpty &&
+      !const {'finished', 'ft', 'full_time', 'completed'}.contains(rawStatus)) {
     throw const FormatException('Result is not final.');
-  }
-  final homeScore = result['homeScore'];
-  final awayScore = result['awayScore'];
-  if (homeScore is! num || awayScore is! num ||
-      homeScore < 0 || awayScore < 0 ||
-      homeScore % 1 != 0 || awayScore % 1 != 0) {
-    throw const FormatException('Final score is invalid.');
   }
   final selections = bet['selections'];
   if (selections is! List || selections.isEmpty) {
@@ -115,26 +110,44 @@ FootballSettlementResult calculateFootballBetSettlement({
   for (final raw in selections) {
     if (raw is! Map) throw const FormatException('Bet selection is invalid.');
     final selection = Map<String, dynamic>.from(raw);
+    final matchId = selection['matchId']?.toString() ?? '';
+    final selectionResult = resultsByMatchId[matchId] ?? result;
+    final selectionStatus = (selectionResult['status'] ?? '').toString().toLowerCase();
+    final selectionVoid = const {'void', 'cancelled', 'canceled', 'abandoned', 'postponed'}
+        .contains(selectionStatus);
+    if (!selectionVoid &&
+        !const {'finished', 'ft', 'full_time', 'completed'}.contains(selectionStatus)) {
+      throw FormatException('Result for $matchId is not final or approved.');
+    }
     final odds = _number(selection['decimalOdds']);
-    final multiplier = footballSelectionReturnMultiplier(
+    final homeScore = selectionResult['homeScore'];
+    final awayScore = selectionResult['awayScore'];
+    if (!selectionVoid && (homeScore is! num || awayScore is! num ||
+        homeScore < 0 || awayScore < 0 ||
+        homeScore % 1 != 0 || awayScore % 1 != 0)) {
+      throw FormatException('Final score for $matchId is invalid.');
+    }
+    final multiplier = selectionVoid ? 1.0 : footballSelectionReturnMultiplier(
       selection: selection,
-      homeScore: homeScore.toInt(),
-      awayScore: awayScore.toInt(),
+      homeScore: (homeScore as num).toInt(),
+      awayScore: (awayScore as num).toInt(),
     );
     combinedMultiplier *= multiplier;
     details.add({
-      'matchId': selection['matchId'],
+      'matchId': matchId,
       'team': selection['team'],
       'returnMultiplier': multiplier,
-      'status': multiplier == 0
-          ? 'lose'
-          : multiplier == 1
-              ? 'push'
-              : multiplier < 1
-                  ? 'halfLose'
-                  : multiplier < odds
-                      ? 'halfWin'
-                      : 'win',
+      'status': selectionVoid
+          ? 'void'
+          : multiplier == 0
+              ? 'lose'
+              : multiplier == 1
+                  ? 'push'
+                  : multiplier < 1
+                      ? 'halfLose'
+                      : multiplier < odds
+                          ? 'halfWin'
+                          : 'win',
     });
   }
 

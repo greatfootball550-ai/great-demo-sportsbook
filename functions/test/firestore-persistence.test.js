@@ -462,14 +462,21 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     // Agent-disabled 3D permission is enforced by Firestore, not only the UI.
     {
       const disabledDb = env.authenticatedContext('userD').firestore();
-      await assertFails(setDoc(doc(disabledDb, 'threeDUserCounters', 'userD_drawUser_444'), {
-        uid: 'userD',
+      await assertFails(setDoc(doc(disabledDb, 'threeDBets', 'bet-3d-disabled'), {
         userId: 'userD',
+        userName: '3D Disabled User',
+        agentIdAtPlacement: 'agentA',
+        agentNameAtPlacement: 'Agent A',
         drawId: 'drawUser',
+        drawDate: '2026-12-25',
         number: '444',
-        totalStake: 5,
-        lastBetId: 'bet-3d-disabled',
-        updatedAt: serverTimestamp(),
+        amount: 5,
+        settled: false,
+        won: false,
+        payout: 0,
+        counterId: 'userD_drawUser_444',
+        pointsTransactionId: 'tx-3d-disabled',
+        createdAt: serverTimestamp(),
       }));
     }
 

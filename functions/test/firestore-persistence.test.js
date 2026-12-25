@@ -717,10 +717,69 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       await assertSucceeds(batch.commit());
     }
 
+    // Owner debit is only a request until the Agent approves it.
+    await assertSucceeds(setDoc(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-request'), {
+      requestId: 'owner-debit-request', requestType: 'ownerDebit', actorUid: OWNER_UID,
+      actorName: 'Owner', receiverUid: 'agentA', receiverName: 'Agent A',
+      sourceUid: 'agentA', creditedUid: '', userId: 'agentA', agentId: 'agentA',
+      amount: 50, status: 'pending', createdAt: serverTimestamp(),
+    }));
+    assert.equal((await getDoc(doc(ownerDb, 'pointsAccounts', 'agentA'))).data().balance, 2945);
+    await assertFails(updateDoc(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-request'), {
+      status: 'approved', resolvedAt: serverTimestamp(), resolvedByUid: OWNER_UID,
+    }));
+    {
+      const batch = writeBatch(agentDb);
+      batch.update(doc(agentDb, 'pointsAccounts', 'agentA'), {
+        balance: 2895, updatedAt: serverTimestamp(), lastTransactionId: 'approved-owner-debit',
+      });
+      batch.update(doc(agentDb, 'pointsDebitRequests', 'owner-debit-request'), {
+        status: 'approved', resolvedAt: serverTimestamp(), resolvedByUid: 'agentA', transactionId: 'approved-owner-debit',
+      });
+      batch.set(doc(agentDb, 'pointsTransactions', 'approved-owner-debit'), {
+        type: 'ownerDebit', actorUid: 'agentA', senderUid: OWNER_UID, senderName: 'Owner',
+        receiverUid: 'agentA', receiverName: 'Agent A', userId: 'agentA', agentId: 'agentA',
+        amount: 50, senderBefore: 0, senderAfter: 0, receiverBefore: 2945, receiverAfter: 2895,
+        balanceBefore: 2945, balanceAfter: 2895, debitRequestId: 'owner-debit-request', createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+
+    // Agent debit is only a request until the assigned User approves it.
+    await assertSucceeds(setDoc(doc(agentDb, 'pointsDebitRequests', 'agent-debit-request'), {
+      requestId: 'agent-debit-request', requestType: 'agentDebit', actorUid: 'agentA',
+      actorName: 'Agent A', receiverUid: 'userA', receiverName: 'User A',
+      sourceUid: 'userA', creditedUid: 'agentA', userId: 'userA', agentId: 'agentA',
+      amount: 100, status: 'pending', createdAt: serverTimestamp(),
+    }));
+    assert.equal((await getDoc(doc(agentDb, 'pointsAccounts', 'userA'))).data().balance, 8300);
+    await assertFails(updateDoc(doc(agentDb, 'pointsDebitRequests', 'agent-debit-request'), {
+      status: 'approved', resolvedAt: serverTimestamp(), resolvedByUid: 'agentA',
+    }));
+    {
+      const batch = writeBatch(userDb);
+      batch.update(doc(userDb, 'pointsAccounts', 'userA'), {
+        balance: 8200, updatedAt: serverTimestamp(), lastTransactionId: 'approved-agent-debit',
+      });
+      batch.update(doc(userDb, 'pointsAccounts', 'agentA'), {
+        balance: 2995, updatedAt: serverTimestamp(), lastTransactionId: 'approved-agent-debit',
+      });
+      batch.update(doc(userDb, 'pointsDebitRequests', 'agent-debit-request'), {
+        status: 'approved', resolvedAt: serverTimestamp(), resolvedByUid: 'userA', transactionId: 'approved-agent-debit',
+      });
+      batch.set(doc(userDb, 'pointsTransactions', 'approved-agent-debit'), {
+        type: 'agentDebit', actorUid: 'userA', senderUid: 'userA', senderName: 'User A',
+        receiverUid: 'agentA', receiverName: 'Agent A', userId: 'userA', agentId: 'agentA',
+        amount: 100, senderBefore: 8300, senderAfter: 8200, receiverBefore: 2895, receiverAfter: 2995,
+        balanceBefore: 8300, balanceAfter: 8200, debitRequestId: 'agent-debit-request', createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+
     const finalUserAccount = await getDoc(doc(ownerDb, 'pointsAccounts', 'userA'));
     const finalAgentAccount = await getDoc(doc(ownerDb, 'pointsAccounts', 'agentA'));
-    assert.equal(finalUserAccount.data().balance, 8300);
-    assert.equal(finalAgentAccount.data().balance, 2945);
+    assert.equal(finalUserAccount.data().balance, 8200);
+    assert.equal(finalAgentAccount.data().balance, 2995);
   } finally {
     await env.cleanup();
   }

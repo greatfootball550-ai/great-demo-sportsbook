@@ -1145,7 +1145,31 @@ service cloud.firestore {
         && request.resource.data.drawId.size() > 0
         && historyId == request.auth.uid + '_' + request.resource.data.drawId
         && request.resource.data.drawDate is string
-        && request.resource.data.drawDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}
+        && request.resource.data.drawDate.matches('^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]
+        && request.resource.data.messages is list
+        && request.resource.data.messages.size() <= 200
+        && request.resource.data.updatedAt is timestamp;
+
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'drawId', 'drawDate', 'messages', 'updatedAt'
+        ])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.drawId == resource.data.drawId
+        && historyId == request.auth.uid + '_' + request.resource.data.drawId
+        && request.resource.data.drawDate == resource.data.drawDate
+        && request.resource.data.messages is list
+        && request.resource.data.messages.size() <= 200
+        && request.resource.data.updatedAt is timestamp;
+
+      allow delete: if signedIn()
+        && resource.data.uid == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 })
         && request.resource.data.messages is list

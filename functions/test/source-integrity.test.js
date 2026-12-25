@@ -155,18 +155,16 @@ test('3D settlement completion status is consistent between app and backend', ()
   assert.match(settlementBackend, /\? 'completed'\s*:\s*'processing'/);
 });
 
-test('Points deductions require receiver approval before any balance changes', () => {
+test('Points debit approval is server-settled and does not expose Agent balances to Users', () => {
   assert.match(dart, /class PointsApprovalPage extends StatelessWidget/);
-  assert.match(dart, /collection\('pointsDebitRequests'\)/);
-  assert.match(dart, /'status': 'pending'/);
-  assert.match(dart, /'status': 'approved'/);
-  assert.match(dart, /'debitRequestId': requestRef\.id/);
+  assert.match(dart, /'status': approve \? 'approveRequested' : 'rejectRequested'/);
   assert.match(rules, /match \/pointsDebitRequests\/\{requestId\}/);
-  assert.match(rules, /resource\.data\.receiverUid == request\.auth\.uid/);
-  assert.match(rules, /function approvedDebitTransaction\(transactionId\)/);
-  assert.match(rules, /function approvedDebitAccountUpdate\(accountUid\)/);
-  assert.match(rules, /requestData\.status == 'approved'/);
-  assert.match(rules, /debitRequest\.status == 'approved'/);
+  assert.match(rules, /request\.resource\.data\.status in \['approveRequested', 'rejectRequested'\]/);
+  assert.doesNotMatch(rules, /resource\.data\.role == 'agent',[\s\S]{0,220}myProfile\(\)\.agentId == accountUid/);
+  assert.match(settlementBackend, /exports\.processPointsDebitRequest = onDocumentUpdated/);
+  assert.match(settlementBackend, /buildDebitSettlement/);
+  assert.match(settlementBackend, /status: 'approved'/);
+  assert.match(settlementBackend, /status: 'failed'/);
 });
 
 test('Firestore rules are structurally complete and have one default-deny catch-all', () => {

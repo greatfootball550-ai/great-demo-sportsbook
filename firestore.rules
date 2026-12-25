@@ -311,7 +311,11 @@ service cloud.firestore {
         || (signedIn() && request.auth.uid == accountUid)
         || (isAgent()
           && exists(/databases/$(database)/documents/userProfiles/$(accountUid))
-          && get(/databases/$(database)/documents/userProfiles/$(accountUid)).data.agentId == request.auth.uid);
+          && get(/databases/$(database)/documents/userProfiles/$(accountUid)).data.agentId == request.auth.uid)
+        || (signedIn()
+          && resource.data.role == 'agent'
+          && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+          && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.agentId == accountUid);
 
       allow create: if (
         isOwner()
@@ -541,6 +545,8 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && exists(/databases/$(database)/documents/agents/$(request.resource.data.receiverUid))
         && get(/databases/$(database)/documents/agents/$(request.resource.data.receiverUid)).data.active == true
+        && exists(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid))
+        && get(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.role == 'agent'
       ) || (
         isAgent()
         && request.resource.data.requestId == requestId
@@ -553,6 +559,8 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && exists(/databases/$(database)/documents/userProfiles/$(request.resource.data.receiverUid))
         && get(/databases/$(database)/documents/userProfiles/$(request.resource.data.receiverUid)).data.agentId == request.auth.uid
+        && exists(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid))
+        && get(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.receiverUid)).data.role == 'user'
         && get(/databases/$(database)/documents/userProfiles/$(request.resource.data.receiverUid)).data.get('ownerBanned', false) == false
       );
 

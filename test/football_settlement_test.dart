@@ -106,7 +106,7 @@ void main() {
 
   test('Parley multiplies full-win returns across selections', () {
     final result = calculateFootballBetSettlement(
-      bet([
+      bet: bet([
         selection(
           matchId: 'm1',
           team: 'Home FC',
@@ -134,7 +134,7 @@ void main() {
 
   test('void selection refunds while other Parley selection settles', () {
     final result = calculateFootballBetSettlement(
-      bet([
+      bet: bet([
         selection(
           matchId: 'm1',
           team: 'Home FC',
@@ -160,7 +160,7 @@ void main() {
 
   test('all-void Parley refunds original stake', () {
     final result = calculateFootballBetSettlement(
-      bet([
+      bet: bet([
         selection(
           matchId: 'm1',
           team: 'Home FC',

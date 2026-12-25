@@ -449,6 +449,22 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     await assertSucceeds(updateDoc(doc(agentDb, 'userProfiles', 'userA'), {
       threeDLimit: 5000, updatedAt: serverTimestamp(),
     }));
+    // The User cap is also bounded by the Agent's current 3D limit.
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
+      threeDLimit: 10,
+    }));
+    await assertFails(updateDoc(doc(agentDb, 'userProfiles', 'userA'), {
+      threeDLimit: 11, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(agentDb, 'userProfiles', 'userA'), {
+      threeDLimit: 10, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
+      threeDLimit: 100000,
+    }));
+    await assertSucceeds(updateDoc(doc(agentDb, 'userProfiles', 'userA'), {
+      threeDLimit: 5000, updatedAt: serverTimestamp(),
+    }));
 
     // A 16th point is rejected when the Agent's per-number cap is 15.
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { threeDLimit: 15 }));

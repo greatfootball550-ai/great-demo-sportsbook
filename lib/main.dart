@@ -7093,7 +7093,14 @@ class _ThreeDAgentExposurePageState extends State<ThreeDAgentExposurePage>{
             final st=blocked.contains(n)?'blocked':a>cap?'over':a>=cap&&cap>0?'full':r>=.9?'critical':r>=.7?'risk':a==0?'empty':'normal';
             return {'n':n,'a':a,'s':st};
           }).where((x){final st=x['s'];if(filter=='empty')return x['a']==0&&st!='blocked';if(filter=='risk')return ['risk','critical','over'].contains(st);if(filter=='full')return ['full','over'].contains(st);if(filter=='blocked')return st=='blocked';return true;}).toList();
-          if(sort=='number')rows.sort((a,b)=>(a['n'] as String).compareTo(b['n'] as String));else rows.sort((a,b)=>(b['a'] as int).compareTo(a['a'] as int));
+          if(sort=='number') {
+            rows.sort((a,b)=>(a['n'] as String).compareTo(b['n'] as String));
+          } else {
+            rows.sort((a,b) {
+              final amountOrder=(b['a'] as int).compareTo(a['a'] as int);
+              return amountOrder!=0?amountOrder:(a['n'] as String).compareTo(b['n'] as String);
+            });
+          }
           final risk=rows.where((x)=>['risk','critical','over'].contains(x['s'])).length,full=rows.where((x)=>['full','over'].contains(x['s'])).length;
           return Column(children:[
             Padding(padding:const EdgeInsets.all(10),child:Column(children:[

@@ -797,6 +797,25 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       const agentDb = env.authenticatedContext('agentA').firestore();
       const sharedCounter = await getDoc(doc(agentDb, 'threeDAgentNumberCounters', 'agentA_drawUser_027'));
       assert.equal(sharedCounter.data().totalStake, 20);
+
+      // A previously committed bet ID cannot be replayed to inflate either counter.
+      const replayDb = env.authenticatedContext('userB').firestore();
+      const replayAgentCounter = writeBatch(replayDb);
+      replayAgentCounter.update(doc(replayDb, 'threeDAgentNumberCounters', 'agentA_drawUser_027'), {
+        totalStake: 25,
+        lastBetId: 'bet-3d-user-b',
+        lastUserId: 'userB',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(replayAgentCounter.commit());
+
+      const replayUserCounter = writeBatch(replayDb);
+      replayUserCounter.update(doc(replayDb, 'threeDUserCounters', 'userB_drawUser_027'), {
+        totalStake: 10,
+        lastBetId: 'bet-3d-user-b',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(replayUserCounter.commit());
     }
 
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDDraws', 'drawUser'), {

@@ -35,8 +35,8 @@ service cloud.firestore {
     }
 
     function threeDAgentControlAllows(agentId, betNumber, drawId) {
-      return agentId == ''
-        || (exists(/databases/$(database)/documents/threeDAgentControls/$(agentId))
+      return agentId is string && agentId != ''
+        && exists(/databases/$(database)/documents/threeDAgentControls/$(agentId))
           && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.ownerThreeDLimit is number
           && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit is number
           && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit > 0

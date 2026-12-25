@@ -130,6 +130,14 @@ test('Unassigned Users cannot bypass the Owner-to-Agent 3D limit chain', () => {
   assert.doesNotMatch(rules, /return agentId == ''\s*\|\|/);
 });
 
+test('User 3D permission is enforced in Firestore for every 3D write', () => {
+  assert.match(rules, /function canPlace3DBet\(\)/);
+  assert.match(rules, /myProfile\(\)\.get\('is3DEnabled', true\) == true/);
+  assert.match(rules, /match \/threeDBets\/\{betId\}[\s\S]{0,180}allow create: if canPlace3DBet\(\)/);
+  assert.match(rules, /match \/threeDUserCounters\/\{counterId\}[\s\S]{0,500}allow create: if canPlace3DBet\(\)/);
+  assert.match(rules, /request\.resource\.data\.type == '3dBet'[\s\S]{0,100}canPlace3DBet\(\)/);
+});
+
 test('Agent-managed per-user 3D limits are persisted, bounded and enforced at bet time', () => {
   assert.match(dart, /Future<void> editUserThreeDLimit\(/);
   assert.match(dart, /'threeDLimit': limit/);

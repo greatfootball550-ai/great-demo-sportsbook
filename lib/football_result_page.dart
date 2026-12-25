@@ -347,7 +347,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
                 const Text('Manual Copy / Paste (JSON / CSV / Website Table)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 TextField(controller: paste, minLines: 4, maxLines: 8,
                   decoration: const InputDecoration(alignLabelWithHint: true,
-                    hintText: 'Website ဇယားကို Copy လုပ်ပြီး Paste လုပ်ပါ။ Home\\tScore\\tAway\\tStatus\\nLiverpool\\t2-1\\tArsenal\\tFT')),
+                    hintText: 'Website ဇယားကို Copy လုပ်ပြီး Paste လုပ်ပါ။ Home\tScore\tAway\tStatus\nLiverpool\t2-1\tArsenal\tFT')),
                 ElevatedButton(onPressed: working ? null : importManual, child: const Text('SAVE RESULT DRAFTS')),
                 if (working) const LinearProgressIndicator(),
                 if (message.isNotEmpty) Padding(

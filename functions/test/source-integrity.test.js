@@ -274,7 +274,14 @@ test('Football Result page supports source API, manual import, owner approval an
   assert.match(page, /uri\.scheme != 'https'/);
   assert.match(page, /HttpHeaders\.authorizationHeader/);
   assert.match(page, /Future<void> importManual\(\)/);
-  assert.match(page, /jsonDecode\(input\)/);
+  assert.match(page, /jsonDecode\\(input\\)/);
+  assert.match(page, /_parseDelimitedLine/);
+  assert.match(page, /lines\\.first\\.contains\\('\\\\t'\\)/);
+  assert.match(page, /_resolveFixtureIds/);
+  assert.match(page, /collection\\('odds_matches'\\)/);
+  assert.match(page, /homeScore/);
+  assert.match(page, /fullTimeScore/);
+  assert.match(page, /Score မမှန်ပါ/);
   assert.match(page, /input\.split\(RegExp\(r'\\r\?\\n'\)\)/);
   assert.match(page, /'approved': false/);
   assert.match(page, /'approved': true/);

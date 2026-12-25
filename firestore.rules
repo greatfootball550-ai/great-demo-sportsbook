@@ -34,7 +34,7 @@ service cloud.firestore {
       );
     }
 
-    function threeDAgentControlAllows(agentId, number) {
+    function threeDAgentControlAllows(agentId, betNumber, drawId) {
       return agentId == ''
         || (exists(/databases/$(database)/documents/threeDAgentControls/$(agentId))
           && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.ownerThreeDLimit is number
@@ -42,8 +42,9 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit > 0
           && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit
             <= get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.ownerThreeDLimit
+          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('initializedDrawId', '') == drawId
           && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('salesPaused', false) == false
-          && !get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('blockedNumbers', []).hasAny([number]));
+          && !get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('blockedNumbers', []).hasAny([betNumber]));
     }
 
     // Public app content only. Do not store private agent/user data here.
@@ -584,7 +585,7 @@ service cloud.firestore {
         && request.resource.data.amount > 0
         && request.resource.data.amount <= 5000
         && request.resource.data.agentId is string
-        && threeDAgentControlAllows(request.resource.data.agentId, request.resource.data.number)
+        && threeDAgentControlAllows(request.resource.data.agentId, request.resource.data.number, request.resource.data.drawId)
         && (
           request.resource.data.agentId == ''
           || (
@@ -680,7 +681,7 @@ service cloud.firestore {
         && request.resource.data.amount > 0
         && request.resource.data.amount <= 5000
         && request.resource.data.agentIdAtPlacement is string
-        && threeDAgentControlAllows(request.resource.data.agentIdAtPlacement, request.resource.data.number)
+        && threeDAgentControlAllows(request.resource.data.agentIdAtPlacement, request.resource.data.number, request.resource.data.drawId)
         && (
           request.resource.data.agentIdAtPlacement == ''
           || (
@@ -731,7 +732,8 @@ service cloud.firestore {
           && myProfile().agentId != null
           && counterId.matches('^' + myProfile().agentId + '_.*'));
 
-      allow create: if canPlaceBet()
+      allow create: if isOwner()
+        || (canPlaceBet()
         && request.resource.data.lastUserId == request.auth.uid
         && request.resource.data.agentId is string
         && request.resource.data.agentId != ''
@@ -740,7 +742,7 @@ service cloud.firestore {
         && request.resource.data.number is string
         && request.resource.data.number.matches('^[0-9]{3}$')
         && counterId == request.resource.data.agentId + '_' + request.resource.data.drawId + '_' + request.resource.data.number
-        && threeDAgentControlAllows(request.resource.data.agentId, request.resource.data.number)
+        && threeDAgentControlAllows(request.resource.data.agentId, request.resource.data.number, request.resource.data.drawId)
         && request.resource.data.totalStake is number
         && request.resource.data.totalStake > 0
         && request.resource.data.totalStake <= get(/databases/$(database)/documents/threeDAgentControls/$(request.resource.data.agentId)).data.threeDLimit
@@ -750,15 +752,16 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == request.resource.data.drawId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == request.resource.data.number
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake);
 
-      allow update: if canPlaceBet()
+      allow update: if isOwner()
+        || (canPlaceBet()
         && request.resource.data.lastUserId == request.auth.uid
         && request.resource.data.agentId == resource.data.agentId
         && request.resource.data.drawId == resource.data.drawId
         && request.resource.data.number == resource.data.number
         && counterId == resource.data.agentId + '_' + resource.data.drawId + '_' + resource.data.number
-        && threeDAgentControlAllows(resource.data.agentId, resource.data.number)
+        && threeDAgentControlAllows(resource.data.agentId, resource.data.number, resource.data.drawId)
         && request.resource.data.totalStake is number
         && request.resource.data.totalStake > resource.data.totalStake
         && request.resource.data.totalStake <= get(/databases/$(database)/documents/threeDAgentControls/$(resource.data.agentId)).data.threeDLimit
@@ -769,7 +772,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.drawId == resource.data.drawId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.number == resource.data.number
-        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake - resource.data.totalStake;
+        && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake - resource.data.totalStake);
 
       allow delete: if false;
     }

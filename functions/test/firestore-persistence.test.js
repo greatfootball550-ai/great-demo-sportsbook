@@ -118,6 +118,24 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         balance: 100,
         lastTransactionId: 'seed-user-b',
       });
+      await setDoc(doc(db, 'userProfiles', 'userC'), {
+        uid: 'userC',
+        role: 'user',
+        displayName: 'Unassigned User',
+        isActive: true,
+        bettingEnabled: true,
+        ownerBanned: false,
+        agentId: '',
+        agentCode: null,
+        minBetLimit: 0,
+        maxBetLimit: 0,
+      });
+      await setDoc(doc(db, 'pointsAccounts', 'userC'), {
+        uid: 'userC',
+        role: 'user',
+        balance: 100,
+        lastTransactionId: 'seed-user-c',
+      });
       await setDoc(doc(db, 'pointsAccounts', 'agentA'), {
         uid: 'agentA',
         role: 'agent',
@@ -418,6 +436,65 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         createdAt: serverTimestamp(),
       });
       await assertSucceeds(batch.commit());
+    }
+
+    // An unassigned User must not bypass the Owner -> Agent -> User 3D limit chain.
+    {
+      const unassignedDb = env.authenticatedContext('userC').firestore();
+      const batch = writeBatch(unassignedDb);
+      batch.update(doc(unassignedDb, 'pointsAccounts', 'userC'), {
+        balance: 95,
+        updatedAt: serverTimestamp(),
+        lastTransactionId: 'tx-3d-unassigned',
+      });
+      batch.set(doc(unassignedDb, 'threeDUserCounters', 'userC_drawUser_111'), {
+        uid: 'userC',
+        userId: 'userC',
+        drawId: 'drawUser',
+        number: '111',
+        totalStake: 5,
+        lastBetId: 'bet-3d-unassigned',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(unassignedDb, 'threeDBets', 'bet-3d-unassigned'), {
+        userId: 'userC',
+        userName: 'Unassigned User',
+        agentIdAtPlacement: '',
+        agentNameAtPlacement: '',
+        drawId: 'drawUser',
+        drawDate: '2026-12-25',
+        number: '111',
+        amount: 5,
+        settled: false,
+        won: false,
+        payout: 0,
+        counterId: 'userC_drawUser_111',
+        pointsTransactionId: 'tx-3d-unassigned',
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(unassignedDb, 'pointsTransactions', 'tx-3d-unassigned'), {
+        type: '3dBet',
+        actorUid: 'userC',
+        senderUid: 'userC',
+        receiverUid: '',
+        senderName: 'Unassigned User',
+        receiverName: '',
+        userId: 'userC',
+        agentId: '',
+        amount: 5,
+        senderBefore: 100,
+        senderAfter: 95,
+        receiverBefore: 0,
+        receiverAfter: 0,
+        balanceBefore: 100,
+        balanceAfter: 95,
+        drawId: 'drawUser',
+        threeDBetId: 'bet-3d-unassigned',
+        counterId: 'userC_drawUser_111',
+        number: '111',
+        createdAt: serverTimestamp(),
+      });
+      await assertFails(batch.commit());
     }
 
     await assertSucceeds(getDoc(doc(userDb, 'betRecords', 'bet-myanmar')));

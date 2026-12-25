@@ -147,4 +147,33 @@ test('Firestore rules are structurally complete and have one default-deny catch-
   assert.match(rules, /match \/threeDBets\/\{betId\}/);
 });
 
+
+test('Single and Parley persist match linkage, stake, odds metadata and an atomic balance ledger', () => {
+  const start = dart.indexOf('Future<bool> _confirmBetInternal(');
+  const end = dart.indexOf('\n  void toggleLanguage()', start);
+  assert.ok(start >= 0 && end > start, 'normal sportsbook bet transaction exists');
+  const method = dart.slice(start, end);
+
+  for (const field of [
+    "'matchId': p['matchId']",
+    "'team': p['team']",
+    "'odds': p['odds']",
+    "'type': p['type']",
+    "'marketKey': p['marketKey']?.toString() ?? ''",
+    "'line': (p['line'] as num?)?.toDouble()",
+    "'decimalOdds': (p['decimalOdds'] as num?)?.toDouble()",
+    "'stake': stake",
+    "'status': 'pending'",
+    "'pointsTransactionId': txRef.id",
+    "'betRecordId': betRef.id",
+  ]) assert.ok(method.includes(field), 'normal bet record/ledger missing ' + field);
+
+  assert.match(method, /transaction\.update\(accountRef,[\s\S]{0,220}'balance': updatedBalance/);
+  assert.match(method, /transaction\.set\(betRef,[\s\S]{0,180}'pointsTransactionId': txRef\.id/);
+  assert.match(method, /transaction\.set\(txRef,[\s\S]{0,300}'type': 'bet'/);
+  assert.match(method, /'amount': stake/);
+  assert.match(method, /'balanceBefore': before/);
+  assert.match(method, /'balanceAfter': updatedBalance/);
+});
+
 // Final APK release gate: all persistence and source-integrity checks passed.

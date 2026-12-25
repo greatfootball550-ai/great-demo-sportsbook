@@ -190,7 +190,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
 
   String _teamKey(String value) => value.toLowerCase()
       .replaceAll('&', 'and')
-      .replaceAll(RegExp(r'\\b(fc|afc|cf|sc|ac)\\b'), ' ')
+      .replaceAll(RegExp(r'\b(fc|afc|cf|sc|ac)\b'), ' ')
       .replaceAll(RegExp(r'[^a-z0-9]'), '');
 
   Future<List<Map<String, dynamic>>> _resolveFixtureIds(List<Map<String, dynamic>> rows) async {

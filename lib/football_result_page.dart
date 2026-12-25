@@ -221,7 +221,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('Source HTTP ' + response.statusCode.toString());
       }
-      final rows = decode(body, 'api');
+      final rows = await _resolveFixtureIds(decode(body, 'api'));
       await saveDrafts(rows);
       if (mounted) setState(() => message = 'Source မှ ' + rows.length.toString() + ' ပွဲ Draft ရရှိပါပြီ။');
     } catch (e) {

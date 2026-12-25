@@ -41,7 +41,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
     final as = num.tryParse((m['awayScore'] ?? m['scoreAway'] ?? m['away_score'] ?? '').toString());
     final status = (m['status'] ?? 'finished').toString().toLowerCase().trim();
     const finals = {'finished', 'ft', 'full_time', 'completed', 'void', 'cancelled', 'canceled', 'abandoned', 'postponed'};
-    if (id.isEmpty || home.isEmpty || away.isEmpty) {
+    if (id.isEmpty || id.contains('/') || home.isEmpty || away.isEmpty) {
       throw const FormatException('matchId, home, away မပြည့်စုံပါ။');
     }
     if (!finals.contains(status)) throw FormatException(id + ' ပွဲရလဒ် Final မဖြစ်သေးပါ။');
@@ -266,7 +266,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
                 final status = (d['status'] ?? '').toString();
                 final approved = d['approved'] == true;
                 final voided = {'void', 'cancelled', 'canceled', 'abandoned', 'postponed'}.contains(status);
-                final score = voided ? status.toUpperCase() : (d['homeScore'] ?? '-') .toString() + ' - ' + (d['awayScore'] ?? '-').toString();
+                final score = voided ? status.toUpperCase() : (d['homeScore'] ?? '-').toString() + ' - ' + (d['awayScore'] ?? '-').toString();
                 return Card(child: ListTile(
                   title: Text((d['home'] ?? '').toString() + '  ' + score + '  ' + (d['away'] ?? '').toString()),
                   subtitle: Text(doc.id + ' • ' + (approved ? 'Approved' : 'Draft') + ' • ' + (d['source'] ?? 'manual').toString()),

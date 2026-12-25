@@ -109,6 +109,17 @@ test('Agent 3D limits, number blocks and exposure pages are wired to Firestore c
   assert.match(rules, /match \/threeDAgentNumberCounters\/\{counterId\}/);
 });
 
+test('Agent-managed per-user 3D limits are persisted, bounded and enforced at bet time', () => {
+  assert.match(dart, /Future<void> editUserThreeDLimit\(/);
+  assert.match(dart, /'threeDLimit': limit/);
+  assert.match(dart, /'3D LIMIT'/);
+  assert.match(dart, /userThreeDLimit = \(userProfileForLimit\['threeDLimit'\] as num\?\)\?\.toInt\(\) \?\? 5000/);
+  assert.match(dart, /previousStake \+ amount > userThreeDLimit/);
+  assert.match(rules, /function threeDUserLimitAllows\(userUid, totalStake\)/);
+  assert.match(rules, /request\.resource\.data\.threeDLimit\s*<=\s*get\([\s\S]{0,250}\.data\.threeDLimit/);
+  assert.match(rules, /threeDUserLimitAllows\(request\.auth\.uid, request\.resource\.data\.totalStake\)/);
+});
+
 test('3D settlement is Owner-only and agent accounts can receive payouts', () => {
   const threeDBetRules = rules.slice(
     rules.indexOf('match /threeDBets/{betId}'),

@@ -52,6 +52,7 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         agentId: 'agentA',
         ownerThreeDLimit: 100000,
         threeDLimit: 100000,
+        initializedDrawId: 'drawUser',
         blockedNumbers: [],
         salesPaused: false,
       });
@@ -441,6 +442,9 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     }));
     await rejected3dBet('222', 'bet-agent-sales-paused', 'tx-agent-sales-paused', 0);
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { salesPaused: false }));
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { initializedDrawId: 'previousDraw' }));
+    await rejected3dBet('333', 'bet-unsynced-draw', 'tx-unsynced-draw', 0);
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { initializedDrawId: 'drawUser' }));
 
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDDraws', 'drawUser'), {
       isOpen: false,
@@ -531,6 +535,10 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       await assertSucceeds(batch.commit());
     }
 
+    // Owner initializes the new Draw before Agent bets can be accepted.
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
+      initializedDrawId: 'drawAgent',
+    }));
     // Agent can also place a 3D bet, and Owner settlement can credit Agent accounts.
     {
       const batch = writeBatch(agentDb);
@@ -598,6 +606,9 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       });
       await assertSucceeds(batch.commit());
     }
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
+      initializedDrawId: 'drawUser',
+    }));
 
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDDraws', 'drawAgent'), {
       isOpen: false,

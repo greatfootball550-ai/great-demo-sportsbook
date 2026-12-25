@@ -572,7 +572,7 @@ service cloud.firestore {
         && resource.data.actorUid == request.auth.uid
         && resource.data.status == 'approveRequested'
         && request.resource.data.status == 'approved'
-        && request.resource.data.transactionId == 'debit_' + requestId
+        && request.resource.data.transactionId is string
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'transactionId', 'resolvedAt'])
         && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId))

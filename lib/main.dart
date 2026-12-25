@@ -1503,7 +1503,11 @@ class _UserLoginPageState extends State<UserLoginPage> {
       showMessage(context, 'Agent Code သည် ဂဏန်း ၆ လုံး ဖြစ်ရပါမည်။');
       return;
     }
-    if (registerMode && !RegExp(r'^\\d{10,16}
+    if (registerMode && !RegExp(r'^\d{10,16}$').hasMatch(recovery)) {
+      showMessage(context, 'Recovery PIN ကို ဂဏန်း ၁၀ လုံးမှ ၁၆ လုံးအတွင်း ထည့်ပါ။');
+      return;
+    }
+
     String loginEmail;
 
     if (registerMode) {
@@ -1862,7 +1866,357 @@ class _PasswordRecoveryRequestPageState extends State<PasswordRecoveryRequestPag
       showMessage(context, 'အကောင့်ဖွင့်ထားသော ဖုန်းနံပါတ်ကို မှန်ကန်စွာ ထည့်ပါ။');
       return;
     }
-    if (!RegExp(r'^\\d{10,16}
+    if (!RegExp(r'^\d{10,16}$').hasMatch(code)) {
+      showMessage(context, 'Recovery PIN ကို ဂဏန်း ၁၀ လုံးမှ ၁၆ လုံးအတွင်း ထည့်ပါ။');
+      return;
+    }
+    setState(() => sending = true);
+    try {
+      await FirebaseFirestore.instance.collection('passwordRecoveryRequests').add({
+        'phone': phone,
+        'recoveryHash': recoveryCodeHash(phone, code),
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) {
+        showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Request ပို့ပြီးပါပြီ'),
+            content: const Text(
+              'အကောင့်ပိုင်ရှင်စစ်ဆေးရန် Request ပို့ပြီးပါပြီ။ Owner ထံ ဆက်သွယ်ပါ။ '
+              'အတည်ပြုပြီးပါက ယာယီ Password ရယူပြီး Login ဝင်ကာ Password အသစ်ပြောင်းနိုင်ပါသည်။',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  Navigator.pop(context);
+                },
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, 'Request ပို့မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Forgot Password')),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const Text(
+              'အကောင့်ဖွင့်စဉ် သတ်မှတ်ထားသော ဖုန်းနံပါတ်နှင့် Recovery PIN ကို ထည့်ပါ။ '
+              'SMS OTP မဟုတ်ပါ။ Owner က PIN ကို စစ်ဆေးအတည်ပြုပြီးမှ ယာယီ Password ပေးပါမည်။',
+              style: TextStyle(color: pale),
+            ),
+            const SizedBox(height: 18),
+            TextField(
+              controller: phoneController,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Registered Phone Number'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: codeController,
+              keyboardType: TextInputType.number,
+              maxLength: 16,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Recovery PIN'),
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton(
+              onPressed: sending ? null : submitRequest,
+              child: Text(sending ? 'PLEASE WAIT...' : 'SEND RECOVERY REQUEST'),
+            ),
+          ],
+        ),
+      );
+}
+
+class RecoveryCodeSetupPage extends StatefulWidget {
+  const RecoveryCodeSetupPage({super.key});
+
+  @override
+  State<RecoveryCodeSetupPage> createState() => _RecoveryCodeSetupPageState();
+}
+
+class _RecoveryCodeSetupPageState extends State<RecoveryCodeSetupPage> {
+  final codeController = TextEditingController();
+  bool saving = false;
+
+  @override
+  void dispose() {
+    codeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> saveCode() async {
+    final code = codeController.text.trim();
+    if (!RegExp(r'^\d{10,16}$').hasMatch(code)) {
+      showMessage(context, 'Recovery PIN ကို ဂဏန်း ၁၀ လုံးမှ ၁၆ လုံးအတွင်း ထည့်ပါ။');
+      return;
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    setState(() => saving = true);
+    try {
+      final db = FirebaseFirestore.instance;
+      final profile = await db.collection('userProfiles').doc(user.uid).get();
+      final phone = normalizePhone(profile.data()?['phone']?.toString() ?? '');
+      if (phone.length < 7) {
+        throw StateError('Profile တွင် ဖုန်းနံပါတ် မရှိပါ။ Owner ထံ ဆက်သွယ်ပါ။');
+      }
+      await db.collection('userRecoverySecrets').doc(user.uid).set({
+        'uid': user.uid,
+        'phone': phone,
+        'recoveryHash': recoveryCodeHash(phone, code),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (mounted) {
+        showMessage(context, 'Recovery PIN သိမ်းဆည်းပြီးပါပြီ။ လုံခြုံသောနေရာတွင် မှတ်ထားပါ။');
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, 'Recovery PIN သိမ်းမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Set Recovery PIN')),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const Text(
+              'Recovery PIN သည် ၁၀–၁၆ ဂဏန်း ဖြစ်ရပါမည်။ Password မေ့သွားပါက Owner က အကောင့်ပိုင်ရှင်ဖြစ်ကြောင်း စစ်ဆေးရန် အသုံးပြုမည်။',
+              style: TextStyle(color: pale),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: codeController,
+              keyboardType: TextInputType.number,
+              maxLength: 16,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'New Recovery PIN'),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: saving ? null : saveCode,
+              child: Text(saving ? 'SAVING...' : 'SAVE RECOVERY PIN'),
+            ),
+          ],
+        ),
+      );
+}
+
+class ChangePasswordPage extends StatefulWidget {
+  const ChangePasswordPage({super.key});
+
+  @override
+  State<ChangePasswordPage> createState() => _ChangePasswordPageState();
+}
+
+class _ChangePasswordPageState extends State<ChangePasswordPage> {
+  final currentController = TextEditingController();
+  final newController = TextEditingController();
+  final confirmController = TextEditingController();
+  bool saving = false;
+
+  @override
+  void dispose() {
+    currentController.dispose();
+    newController.dispose();
+    confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> changePassword() async {
+    final current = currentController.text;
+    final next = newController.text;
+    if (next.length < 6) {
+      showMessage(context, 'Password အသစ် အနည်းဆုံး ၆ လုံး ထည့်ပါ။');
+      return;
+    }
+    if (next != confirmController.text) {
+      showMessage(context, 'Password အသစ်နှစ်ခု မတူပါ။');
+      return;
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) return;
+    setState(() => saving = true);
+    try {
+      final credential = EmailAuthProvider.credential(email: email, password: current);
+      await user.reauthenticateWithCredential(credential);
+      await user.updatePassword(next);
+      if (mounted) {
+        showMessage(context, 'Password အသစ်ပြောင်းပြီးပါပြီ။');
+        Navigator.pop(context);
+      }
+    } on FirebaseAuthException catch (e) {
+      final message = e.code == 'wrong-password' || e.code == 'invalid-credential'
+          ? 'လက်ရှိ Password မှားနေပါသည်။'
+          : e.code == 'requires-recent-login'
+              ? 'လုံခြုံရေးအတွက် Logout လုပ်ပြီး ပြန်ဝင်ကာ ထပ်ကြိုးစားပါ။'
+              : 'Password ပြောင်းမရပါ: ' + (e.message ?? e.code);
+      if (mounted) showMessage(context, message);
+    } catch (e) {
+      if (mounted) showMessage(context, 'Password ပြောင်းမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Change Password')),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            TextField(
+              controller: currentController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Current / Temporary Password'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: newController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'New Password'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: confirmController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Confirm New Password'),
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton(
+              onPressed: saving ? null : changePassword,
+              child: Text(saving ? 'SAVING...' : 'CHANGE PASSWORD'),
+            ),
+          ],
+        ),
+      );
+}
+
+class PasswordRecoveryRequestsPage extends StatefulWidget {
+  const PasswordRecoveryRequestsPage({super.key});
+
+  @override
+  State<PasswordRecoveryRequestsPage> createState() => _PasswordRecoveryRequestsPageState();
+}
+
+class _PasswordRecoveryRequestsPageState extends State<PasswordRecoveryRequestsPage> {
+  final Set<String> processing = {};
+
+  Future<void> verifyRequest(QueryDocumentSnapshot<Map<String, dynamic>> request) async {
+    if (!AppStore.instance.isOwner || processing.contains(request.id)) return;
+    setState(() => processing.add(request.id));
+    try {
+      final data = request.data();
+      final phone = normalizePhone(data['phone']?.toString() ?? '');
+      final submittedHash = data['recoveryHash']?.toString() ?? '';
+      final secrets = await FirebaseFirestore.instance
+          .collection('userRecoverySecrets')
+          .where('phone', isEqualTo: phone)
+          .get();
+      QueryDocumentSnapshot<Map<String, dynamic>>? matched;
+      for (final secret in secrets.docs) {
+        if (secret.data()['recoveryHash']?.toString() == submittedHash) {
+          matched = secret;
+          break;
+        }
+      }
+      final verified = matched != null;
+      await request.reference.update({
+        'status': verified ? 'verified' : 'rejected',
+        if (verified) 'verifiedUid': matched!.id,
+        'verifiedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) {
+        showMessage(
+          context,
+          verified
+              ? 'Recovery PIN ကိုက်ညီပါသည်။ Firebase Console တွင် ယာယီ Password ပြောင်းပြီး User ထံ ဆက်သွယ်ပေးပါ။'
+              : 'Recovery PIN မကိုက်ညီပါ။ Request ကို Reject လုပ်ထားပါသည်။',
+        );
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, 'စစ်ဆေးမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => processing.remove(request.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Password Recovery Requests')),
+        body: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text(
+                'PIN ကိုက်ညီပါက Firebase Console > Authentication မှ User ၏ Password ကို ယာယီ Password ဖြင့် ကိုယ်တိုင်ပြောင်းပါ။ User ကို ယာယီ Password ပေးပြီး Login ဝင်ကာ Change Password လုပ်စေပါ။',
+                style: TextStyle(color: pale, fontSize: 12),
+              ),
+            ),
+            Expanded(
+              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: FirebaseFirestore.instance
+                    .collection('passwordRecoveryRequests')
+                    .where('status', isEqualTo: 'pending')
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return const Center(child: Text('Recovery Request များ ဖတ်မရပါ။'));
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final requests = snapshot.data!.docs;
+                  if (requests.isEmpty) {
+                    return const Center(child: Text('Pending Request မရှိပါ။'));
+                  }
+                  return ListView.builder(
+                    itemCount: requests.length,
+                    itemBuilder: (context, index) {
+                      final request = requests[index];
+                      final phone = request.data()['phone']?.toString() ?? '';
+                      return Card(
+                        color: panel,
+                        child: ListTile(
+                          title: Text(phone, style: const TextStyle(color: pale)),
+                          subtitle: const Text('Password recovery request', style: TextStyle(color: Colors.white54)),
+                          trailing: processing.contains(request.id)
+                              ? const CircularProgressIndicator()
+                              : IconButton(
+                                  icon: const Icon(Icons.verified_user, color: green),
+                                  onPressed: () => verifyRequest(request),
+                                ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
   @override

@@ -271,7 +271,7 @@ test('External OpenLigaDB match IDs are resolved to sportsbook fixture IDs', () 
   assert.match(page, /fixtureData\.containsKey\(suppliedId\)/);
   assert.match(page, /externalMatchId/);
   assert.match(page, /final suppliedId = \(row\['matchId'\] \?\? ''\)\.toString\(\)/);
-  assert.match(page, /Fixture အမည်နှင့် ပွဲချိန်ကို စစ်ဆေးပါ/);
+  assert.match(page, /အသင်းအမည်နှင့် ပွဲချိန်ကို စစ်ဆေးပါ/);
 });
 
 test('OpenLigaDB imports only completed matches and uses the official 90-minute result', () => {

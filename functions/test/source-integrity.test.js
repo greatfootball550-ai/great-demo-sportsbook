@@ -420,3 +420,33 @@ test('role menus, Agent/User betting toggles and Firestore enforcement stay alig
   assert.match(dart, /linked\?\['bettingEnabled'\] == false/);
   assert.match(dart, /linkedAgent\['bettingEnabled'\] == false/);
 });
+
+
+test('three APK roles use distinct flavors and the same Great Firebase project', () => {
+  const firebaseOptions = fs.readFileSync(path.join(root, 'lib/firebase_options.dart'), 'utf8');
+  const googleServices = JSON.parse(fs.readFileSync(path.join(root, 'google-services.json'), 'utf8'));
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8');
+
+  assert.match(dart, /const appRole = String\.fromEnvironment\('APP_ROLE', defaultValue: 'user'\)/);
+  assert.match(dart, /if \(appRole == 'owner'\) return user\.uid == adminUid/);
+  assert.match(dart, /if \(appRole == 'agent'\)[\s\S]{0,260}d\.exists && d\.data\(\)\?\['active'\] == true/);
+  assert.match(dart, /d\.exists && d\.data\(\)\?\['role'\] == 'user'/);
+  assert.match(dart, /const appAccent = appRole == 'owner' \? Color\(0xFFDC2626\) : appRole == 'agent' \? Color\(0xFF2563EB\) : Color\(0xFF08C66A\)/);
+
+  const client = googleServices.client[0];
+  assert.equal(googleServices.project_info.project_id, 'great-football-apk');
+  assert.equal(client.client_info.mobilesdk_app_id, '1:653583196167:android:d60a1bf3c3feb1b5974aa2');
+  assert.equal(client.client_info.android_client_info.package_name, 'com.example.great_demo_sportsbook');
+  assert.match(firebaseOptions, /projectId: 'great-football-apk'/);
+  assert.match(firebaseOptions, /appId: '1:653583196167:android:d60a1bf3c3feb1b5974aa2'/);
+
+  assert.match(workflow, /create\(\"owner\"\)/);
+  assert.match(workflow, /create\(\"agent\"\)/);
+  assert.match(workflow, /create\(\"user\"\)/);
+  assert.match(workflow, /applicationIdSuffix = \"\.owner\"/);
+  assert.match(workflow, /applicationIdSuffix = \"\.agent\"/);
+  assert.match(workflow, /applicationIdSuffix = \"\.user\"/);
+  assert.match(workflow, /--flavor owner --dart-define=APP_ROLE=owner/);
+  assert.match(workflow, /--flavor agent --dart-define=APP_ROLE=agent/);
+  assert.match(workflow, /--flavor user --dart-define=APP_ROLE=user/);
+});

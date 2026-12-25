@@ -10,6 +10,7 @@ const dart = fs.readFileSync(path.join(root, 'lib/main.dart'), 'utf8');
 const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
 const settlementBackend = fs.readFileSync(path.join(root, 'functions/index.js'), 'utf8');
 const oddsUpdater = fs.readFileSync(path.join(root, 'scripts/update_odds.py'), 'utf8');
+const oddsWorkflow = fs.readFileSync(path.join(root, '.github/workflows/update-odds.yml'), 'utf8');
 
 test('Single and Parley share the legacy layout; Myanmar Style stays separate', () => {
   assert.match(dart, /legacyLayout:\s*widget\.mode == 'Single'\s*\|\|\s*widget\.mode == 'Parley'/);
@@ -522,7 +523,7 @@ test('OddsGrid updater uses the Myanmar fixture window, selected leagues and Mya
   assert.match(oddsUpdater, /collection\("app_config"\)\.document\("main"\)/);
   assert.match(oddsUpdater, /TARGET_LEAGUES =/);
   assert.match(oddsUpdater, /under_price - over_price/);
-  assert.match(oddsUpdater, /cron: " \*\/15/);
+  assert.match(oddsWorkflow, /cron: "\*\/15 \* \* \* \*"/);
 });
 
 test('manual APK workflow requires an explicit build approval', () => {

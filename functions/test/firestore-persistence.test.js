@@ -717,6 +717,9 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       await assertSucceeds(batch.commit());
     }
 
+    // User can read only the assigned Agent's points account to reconcile an approved debit.
+    await assertSucceeds(getDoc(doc(userDb, 'pointsAccounts', 'agentA')));
+
     // Owner debit is only a request until the Agent approves it.
     await assertSucceeds(setDoc(doc(ownerDb, 'pointsDebitRequests', 'owner-debit-request'), {
       requestId: 'owner-debit-request', requestType: 'ownerDebit', actorUid: OWNER_UID,

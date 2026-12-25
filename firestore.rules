@@ -1075,6 +1075,71 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsAccounts/$(request.resource.data.userId)).data.balance == request.resource.data.receiverAfter;
     }
 
+    // Private recovery code hashes are readable only by the account owner and the User.
+    match /userRecoverySecrets/{userUid} {
+      allow read: if isOwner() || (signedIn() && request.auth.uid == userUid);
+
+      allow create: if signedIn()
+        && request.auth.uid == userUid
+        && request.resource.data.keys().hasOnly(['uid', 'phone', 'recoveryHash', 'updatedAt'])
+        && request.resource.data.uid == userUid
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^[0-9]{7,15}
+  }
+})
+        && request.resource.data.recoveryHash is string
+        && request.resource.data.recoveryHash.matches('^[a-f0-9]{64}
+  }
+})
+        && existsAfter(/databases/$(database)/documents/userProfiles/$(userUid))
+        && getAfter(/databases/$(database)/documents/userProfiles/$(userUid)).data.phone
+          == request.resource.data.phone;
+
+      allow update: if signedIn()
+        && request.auth.uid == userUid
+        && resource.data.uid == userUid
+        && request.resource.data.uid == userUid
+        && request.resource.data.phone == resource.data.phone
+        && request.resource.data.recoveryHash is string
+        && request.resource.data.recoveryHash.matches('^[a-f0-9]{64}
+  }
+})
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['recoveryHash', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Logged-out Users may submit a hashed Recovery PIN only. The Owner alone can review it.
+    match /passwordRecoveryRequests/{requestId} {
+      allow create: if !signedIn()
+        && request.resource.data.keys().hasOnly(['phone', 'recoveryHash', 'status', 'createdAt'])
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^[0-9]{7,15}
+  }
+})
+        && request.resource.data.recoveryHash is string
+        && request.resource.data.recoveryHash.matches('^[a-f0-9]{64}
+  }
+})
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp;
+
+      allow read: if isOwner();
+
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'verifiedUid', 'verifiedAt'])
+        && request.resource.data.status in ['verified', 'rejected']
+        && request.resource.data.verifiedAt is timestamp
+        && (
+          request.resource.data.status == 'rejected'
+          || request.resource.data.verifiedUid is string
+        );
+
+      allow delete: if isOwner();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

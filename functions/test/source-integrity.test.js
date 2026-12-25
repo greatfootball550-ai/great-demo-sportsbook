@@ -54,8 +54,8 @@ test('football bets persist source market line and selected decimal odds for set
   assert.match(dart, /'marketKey': p\['marketKey'\]\?\.toString\(\) \?\? ''/);
   assert.match(dart, /'line': \(p\['line'\] as num\?\)\?\.toDouble\(\)/);
   assert.match(dart, /'decimalOdds': \(p\['decimalOdds'\] as num\?\)\?\.toDouble\(\)/);
-  assert.match(dart, /marketKey: 'handicap',[\s\S]{0,120}line: fixture\['handicapLine'\]/);
-  assert.match(dart, /decimalOdds: fixture\['handicapDecimalOdds'\]/);
+  assert.match(dart, /marketKey: isTotals \? 'totals' : 'handicap',[\s\S]{0,180}line: \(isTotals \? fixture\['totalsLine'\] : fixture\['handicapLine'\]\)/);
+  assert.match(dart, /decimalOdds: decimalOdds\?\.toString\(\) \?\? ''/);
 });
 
 test('3D bet writes bet, counter, balance and ledger atomically', () => {

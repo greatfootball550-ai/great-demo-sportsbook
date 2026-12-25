@@ -102,6 +102,10 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
 
     const userDb = env.authenticatedContext('userA').firestore();
 
+    // Users may read their assigned Agent's public code/control data, but not the private Agent profile.
+    await assertFails(getDoc(doc(userDb, 'agents', 'agentA')));
+    await assertSucceeds(getDoc(doc(userDb, 'threeDAgentControls', 'agentA')));
+
     // One Firestore batch mirrors AppStore.confirmBet for Myanmar Style.
     {
       const batch = writeBatch(userDb);

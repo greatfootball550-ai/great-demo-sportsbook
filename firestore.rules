@@ -923,6 +923,7 @@ service cloud.firestore {
         && request.resource.data.totalStake is number
         && request.resource.data.totalStake > 0
         && request.resource.data.totalStake <= get(/databases/$(database)/documents/threeDAgentControls/$(request.resource.data.agentId)).data.threeDLimit
+        && !exists(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == request.auth.uid + '_' + request.resource.data.drawId + '_' + request.resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.agentIdAtPlacement == request.resource.data.agentId
@@ -943,6 +944,7 @@ service cloud.firestore {
         && request.resource.data.totalStake > resource.data.totalStake
         && request.resource.data.totalStake <= get(/databases/$(database)/documents/threeDAgentControls/$(resource.data.agentId)).data.threeDLimit
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalStake', 'lastBetId', 'lastUserId', 'updatedAt'])
+        && !exists(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == request.auth.uid + '_' + resource.data.drawId + '_' + resource.data.number
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.agentIdAtPlacement == resource.data.agentId
@@ -977,6 +979,7 @@ service cloud.firestore {
         && request.resource.data.totalStake > 0
         && request.resource.data.totalStake <= 5000
         && threeDUserLimitAllows(request.auth.uid, request.resource.data.totalStake)
+        && !exists(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid
@@ -997,6 +1000,7 @@ service cloud.firestore {
         && threeDUserLimitAllows(request.auth.uid, request.resource.data.totalStake)
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['totalStake', 'lastBetId', 'updatedAt'])
+        && !exists(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && existsAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId))
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.counterId == counterId
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.userId == request.auth.uid

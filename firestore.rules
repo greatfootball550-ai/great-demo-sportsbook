@@ -558,58 +558,41 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/userProfiles/$(request.resource.data.receiverUid)).data.get('ownerBanned', false) == false
       );
 
-      // Recipient records approval/rejection; requester atomically finalizes an approved request.
+      // Recipient records a decision; only the original requester can finalize it.
       allow update: if (
         signedIn()
         && resource.data.status == 'pending'
         && resource.data.receiverUid == request.auth.uid
-        && request.resource.data.requestId == resource.data.requestId
-        && request.resource.data.requestType == resource.data.requestType
-        && request.resource.data.actorUid == resource.data.actorUid
-        && request.resource.data.receiverUid == resource.data.receiverUid
-        && request.resource.data.sourceUid == resource.data.sourceUid
-        && request.resource.data.creditedUid == resource.data.creditedUid
-        && request.resource.data.amount == resource.data.amount
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedByUid', 'requestedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'resolvedByUid', 'requestedAt'])
         && request.resource.data.status in ['approveRequested', 'rejectRequested']
         && request.resource.data.resolvedByUid == request.auth.uid
       ) || (
         signedIn()
         && resource.data.actorUid == request.auth.uid
         && resource.data.status == 'approveRequested'
-        && request.resource.data.requestId == resource.data.requestId
-        && request.resource.data.requestType == resource.data.requestType
-        && request.resource.data.actorUid == resource.data.actorUid
-        && request.resource.data.receiverUid == resource.data.receiverUid
-        && request.resource.data.sourceUid == resource.data.sourceUid
-        && request.resource.data.creditedUid == resource.data.creditedUid
-        && request.resource.data.amount == resource.data.amount
-        && request.resource.data.resolvedByUid == resource.data.resolvedByUid
+        && request.resource.data.status == 'approved'
+        && request.resource.data.transactionId == 'debit_' + requestId
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'transactionId', 'resolvedAt', 'failureReason'])
-        && (
-          (
-            request.resource.data.status == 'approved'
-            && request.resource.data.transactionId == 'debit_' + requestId
-            && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId))
-            && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId)).data.debitRequestId == requestId
-          )
-          || (
-            request.resource.data.status == 'failed'
-            && request.resource.data.failureReason is string
-            && request.resource.data.failureReason.size() <= 180
-            && !request.resource.data.keys().hasAny(['transactionId'])
-          )
-        )
+          .hasOnly(['status', 'transactionId', 'resolvedAt'])
+        && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId))
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId)).data.debitRequestId == requestId
+      ) || (
+        signedIn()
+        && resource.data.actorUid == request.auth.uid
+        && resource.data.status == 'approveRequested'
+        && request.resource.data.status == 'failed'
+        && request.resource.data.failureReason is string
+        && request.resource.data.failureReason.size() <= 180
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'failureReason', 'resolvedAt'])
       ) || (
         signedIn()
         && resource.data.actorUid == request.auth.uid
         && resource.data.status == 'rejectRequested'
         && request.resource.data.status == 'rejected'
-        && request.resource.data.resolvedByUid == resource.data.resolvedByUid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt'])
       );
-
 
       allow delete: if false;
     }

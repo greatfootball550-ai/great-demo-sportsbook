@@ -6358,7 +6358,7 @@ class _ThreeDRiskOverviewPageState extends State<ThreeDRiskOverviewPage> {
         final bet = doc.data();
         final agentId = bet['agentIdAtPlacement']?.toString() ?? '';
         final number = bet['number']?.toString() ?? '';
-        if (agentId.isEmpty || !controlRefs.containsKey(agentId) || !RegExp(r'^\\d{3}$').hasMatch(number)) continue;
+        if (agentId.isEmpty || !controlRefs.containsKey(agentId) || !RegExp(r'^\d{3}$').hasMatch(number)) continue;
         final key = agentId + '_' + drawId + '_' + number;
         final row = grouped.putIfAbsent(key, () => {
           'agentId': agentId, 'drawId': drawId, 'number': number, 'totalStake': 0,
@@ -6485,7 +6485,7 @@ class _ThreeDAgentExposurePageState extends State<ThreeDAgentExposurePage>{
     finally{if(mounted)setState(()=>saving=false);}
   }
   Future<void> addBlocked()async{
-    final n=blockedInput.text.trim();if(!RegExp(r'^\\d{3}$').hasMatch(n)){showMessage(context,'000 မှ 999 အတွင်း ဂဏန်းသုံးလုံး ထည့်ပါ။');return;}
+    final n=blockedInput.text.trim();if(!RegExp(r'^\d{3}$').hasMatch(n)){showMessage(context,'000 မှ 999 အတွင်း ဂဏန်းသုံးလုံး ထည့်ပါ။');return;}
     await block(n,false);blockedInput.clear();
   }
   Future<void> showUsers(String drawId,String number)async{

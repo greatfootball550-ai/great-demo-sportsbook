@@ -193,3 +193,12 @@ test('Single and Parley persist match linkage, stake, odds metadata and an atomi
 });
 
 // Final APK release gate: all persistence and source-integrity checks passed.
+
+test('Points History Today and Monthly periods always use Myanmar UTC+6:30 time', () => {
+  const start = dart.indexOf('class _PointsHistoryPageState');
+  const end = dart.indexOf('class ThreeDBetHistoryPage', start);
+  const history = dart.slice(start, end);
+  assert.match(history, /parsed\.toUtc\(\)\.add\(const Duration\(hours: 6, minutes: 30\)\)/);
+  assert.match(history, /DateTime\.now\(\)\.toUtc\(\)\.add\(const Duration\(hours: 6, minutes: 30\)\)/);
+  assert.match(history, /DateTime\.utc\(now\.year, now\.month, now\.day\)/);
+});

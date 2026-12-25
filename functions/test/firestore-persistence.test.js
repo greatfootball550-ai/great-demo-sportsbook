@@ -1295,3 +1295,68 @@ test('Owner-approved football result settles a bet once with a matching points l
     await env.cleanup();
   }
 });
+
+
+test('Recovery PIN hashes stay private and unauthenticated recovery requests require Owner review', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-great-password-recovery',
+    firestore: { rules, host: '127.0.0.1', port: 8080 },
+  });
+  try {
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'userProfiles', 'recoveryUser'), {
+        uid: 'recoveryUser', role: 'user', phone: '959123456789',
+        agentId: 'recoveryAgent', isActive: true,
+      });
+      await setDoc(doc(db, 'agents', 'recoveryAgent'), {
+        uid: 'recoveryAgent', active: true, name: 'Recovery Agent',
+      });
+    });
+
+    const userDb = env.authenticatedContext('recoveryUser').firestore();
+    const agentDb = env.authenticatedContext('recoveryAgent').firestore();
+    const ownerDb = env.authenticatedContext(OWNER_UID).firestore();
+    const anonDb = env.unauthenticatedContext().firestore();
+    const secret = {
+      uid: 'recoveryUser',
+      phone: '959123456789',
+      recoveryHash: 'a'.repeat(64),
+      updatedAt: serverTimestamp(),
+    };
+
+    await assertSucceeds(setDoc(doc(userDb, 'userRecoverySecrets', 'recoveryUser'), secret));
+    await assertSucceeds(getDoc(doc(userDb, 'userRecoverySecrets', 'recoveryUser')));
+    await assertSucceeds(getDoc(doc(ownerDb, 'userRecoverySecrets', 'recoveryUser')));
+    await assertFails(getDoc(doc(agentDb, 'userRecoverySecrets', 'recoveryUser')));
+    await assertFails(getDoc(doc(anonDb, 'userRecoverySecrets', 'recoveryUser')));
+    await assertFails(setDoc(doc(userDb, 'userRecoverySecrets', 'anotherUser'), {
+      ...secret, uid: 'anotherUser',
+    }));
+
+    await assertSucceeds(setDoc(doc(anonDb, 'passwordRecoveryRequests', 'request-1'), {
+      phone: '959123456789',
+      recoveryHash: 'a'.repeat(64),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    }));
+    await assertFails(getDoc(doc(userDb, 'passwordRecoveryRequests', 'request-1')));
+    await assertFails(updateDoc(doc(userDb, 'passwordRecoveryRequests', 'request-1'), {
+      status: 'verified', verifiedUid: 'recoveryUser', verifiedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(ownerDb, 'passwordRecoveryRequests', 'request-1'), {
+      status: 'verified',
+      verifiedUid: 'recoveryUser',
+      verifiedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(anonDb, 'passwordRecoveryRequests', 'bad-request'), {
+      phone: 'bad',
+      recoveryHash: 'not-a-hash',
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    }));
+  } finally {
+    await env.cleanup();
+  }
+});

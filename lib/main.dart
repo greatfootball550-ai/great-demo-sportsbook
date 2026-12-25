@@ -7152,7 +7152,19 @@ class _ThreeDAgentExposurePageState extends State<ThreeDAgentExposurePage>{
               if(editable)...[
                 const SizedBox(height:8),
                 Row(children:[Expanded(child:TextField(controller:limit,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'ကိုယ်ပိုင် 3D Limit / တစ်ကွက်',filled:true,fillColor:panel,isDense:true))),const SizedBox(width:6),ElevatedButton(onPressed:saving?null:()=>saveLimit(control),child:const Text('သိမ်း'))]),
-                SwitchListTile(contentPadding:EdgeInsets.zero,value:control['salesPaused']==true,activeColor:Colors.orangeAccent,title:const Text('3D အရောင်း ခဏပိတ်ရန်',style:TextStyle(color:pale)),subtitle:const Text('လက်အောက် User အားလုံးကို သက်ရောက်မည်',style:TextStyle(color:Colors.white54,fontSize:10)),onChanged:saving?null:pause),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: control['salesPaused'] == true,
+                  activeColor: Colors.orangeAccent,
+                  title: const Text('3D အရောင်း ခဏပိတ်ရန်', style: TextStyle(color: pale)),
+                  subtitle: Text(
+                    control['riskSyncInProgress'] == true
+                        ? 'Owner က Risk Sync ပြန်လုပ်နေသည်။ Sync ပြီးမှ ပြောင်းနိုင်မည်။'
+                        : 'လက်အောက် User အားလုံးကို သက်ရောက်မည်',
+                    style: const TextStyle(color: Colors.white54, fontSize: 10),
+                  ),
+                  onChanged: saving || control['riskSyncInProgress'] == true ? null : pause,
+                ),
                 Row(children:[Expanded(child:TextField(controller:blockedInput,maxLength:3,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'ပိတ်မည့်ဂဏန်း',counterText:'',filled:true,fillColor:panel,isDense:true))),IconButton.filled(onPressed:saving?null:addBlocked,icon:const Icon(Icons.block))]),
                 if(blocked.isNotEmpty)Align(alignment:Alignment.centerLeft,child:Wrap(spacing:5,children:blocked.map((n)=>Chip(label:Text(n),backgroundColor:Colors.red.withOpacity(.2),onDeleted:saving?null:()=>block(n,true))).toList())),
               ]else Align(alignment:Alignment.centerLeft,child:Text('အရောင်း: ${control['salesPaused']==true?'ခဏပိတ်ထားသည်':'ဖွင့်ထားသည်'}',style:TextStyle(color:control['salesPaused']==true?Colors.orangeAccent:green))),

@@ -8,6 +8,7 @@ const {
 } = require('firebase-admin/firestore');
 const { logger } = require('firebase-functions');
 const { isThreeDigitNumber, threeDPayoutMultiplier } = require('./payout');
+const { buildDebitSettlement } = require('./debit');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const {
   onDocumentUpdated,
@@ -28,6 +29,124 @@ const ACCOUNT_COLLECTION = 'pointsAccounts';
 const LEDGER_COLLECTION = 'pointsTransactions';
 const JOB_COLLECTION = 'threeDSettlementJobs';
 
+
+// Receiver decisions are requests only. This trusted server trigger performs the
+// balance changes and ledger write with Admin SDK, so Users never read Agent balances.
+exports.processPointsDebitRequest = onDocumentUpdated(
+  {
+    document: 'pointsDebitRequests/{requestId}',
+    retry: true,
+    timeoutSeconds: 60,
+    memory: '256MiB',
+  },
+  async (event) => {
+    const before = event.data.before.data() || {};
+    const after = event.data.after.data() || {};
+    if (before.status !== 'pending' ||
+        !['approveRequested', 'rejectRequested'].includes(after.status)) return;
+
+    const requestId = event.params.requestId;
+    const requestRef = db.collection('pointsDebitRequests').doc(requestId);
+    await db.runTransaction(async (transaction) => {
+      const fresh = await transaction.get(requestRef);
+      if (!fresh.exists) return;
+      const request = fresh.data() || {};
+      if (!['approveRequested', 'rejectRequested'].includes(request.status)) return;
+      const receiverUid = request.receiverUid;
+      if (!receiverUid || request.resolvedByUid !== receiverUid) {
+        transaction.update(requestRef, {
+          status: 'failed',
+          failureReason: 'Invalid approval identity.',
+          resolvedAt: FieldValue.serverTimestamp(),
+        });
+        return;
+      }
+      if (request.status === 'rejectRequested') {
+        transaction.update(requestRef, {
+          status: 'rejected',
+          resolvedAt: FieldValue.serverTimestamp(),
+        });
+        return;
+      }
+
+      const sourceRef = db.collection(ACCOUNT_COLLECTION).doc(receiverUid);
+      const sourceSnapshot = await transaction.get(sourceRef);
+      const sourceAccount = sourceSnapshot.exists
+        ? { uid: sourceSnapshot.id, ...sourceSnapshot.data() }
+        : null;
+      const isAgentDebit = request.requestType === 'agentDebit';
+      const creditedRef = isAgentDebit
+        ? db.collection(ACCOUNT_COLLECTION).doc(String(request.creditedUid || 'invalid'))
+        : null;
+      const userProfileRef = isAgentDebit
+        ? db.collection('userProfiles').doc(receiverUid)
+        : null;
+      const agentProfileRef = db.collection('agents').doc(
+        isAgentDebit ? String(request.actorUid || 'invalid') : receiverUid,
+      );
+      const reads = await Promise.all([
+        creditedRef ? transaction.get(creditedRef) : Promise.resolve(null),
+        userProfileRef ? transaction.get(userProfileRef) : Promise.resolve(null),
+        transaction.get(agentProfileRef),
+      ]);
+      const creditedSnapshot = reads[0];
+      const userProfileSnapshot = reads[1];
+      const agentProfileSnapshot = reads[2];
+
+      try {
+        const settlement = buildDebitSettlement({
+          requestId,
+          request,
+          receiverUid,
+          sourceAccount,
+          creditedAccount: creditedSnapshot && creditedSnapshot.exists
+            ? { uid: creditedSnapshot.id, ...creditedSnapshot.data() }
+            : null,
+          userProfile: userProfileSnapshot && userProfileSnapshot.exists
+            ? userProfileSnapshot.data()
+            : null,
+          agentProfile: agentProfileSnapshot.exists
+            ? agentProfileSnapshot.data()
+            : null,
+        });
+        const transactionId = 'debit_' + requestId;
+        const ledgerRef = db.collection(LEDGER_COLLECTION).doc(transactionId);
+        const existingLedger = await transaction.get(ledgerRef);
+        if (existingLedger.exists) throw new Error('Debit ledger already exists.');
+        transaction.update(sourceRef, {
+          balance: settlement.sourceAfter,
+          updatedAt: FieldValue.serverTimestamp(),
+          lastTransactionId: transactionId,
+        });
+        if (settlement.creditedUid) {
+          transaction.update(
+            db.collection(ACCOUNT_COLLECTION).doc(settlement.creditedUid),
+            {
+              balance: settlement.creditedAfter,
+              updatedAt: FieldValue.serverTimestamp(),
+              lastTransactionId: transactionId,
+            },
+          );
+        }
+        transaction.create(ledgerRef, {
+          ...settlement.ledger,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        transaction.update(requestRef, {
+          status: 'approved',
+          transactionId,
+          resolvedAt: FieldValue.serverTimestamp(),
+        });
+      } catch (error) {
+        transaction.update(requestRef, {
+          status: 'failed',
+          failureReason: String(error && error.message ? error.message : error).slice(0, 180),
+          resolvedAt: FieldValue.serverTimestamp(),
+        });
+      }
+    });
+  },
+);
 
 // Owner publishing a closed draw result fans out one server-only job per bet.
 // Jobs are deterministic by draw + bet ID, so retries cannot create duplicates.

@@ -4783,13 +4783,17 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
 
   DateTime transactionDate(Map<String, dynamic> item) {
     final value = item['createdAt'];
-    if (value is Timestamp) return value.toDate();
-    return DateTime.tryParse(value?.toString() ?? '') ?? DateTime(2000);
+    final parsed = value is Timestamp
+        ? value.toDate()
+        : DateTime.tryParse(value?.toString() ?? '');
+    if (parsed == null) return DateTime.utc(2000);
+    // Points History periods use Myanmar time regardless of the device timezone.
+    return parsed.toUtc().add(const Duration(hours: 6, minutes: 30));
   }
 
   bool matchesPeriod(Map<String, dynamic> item) {
     final date = transactionDate(item);
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
     if (period == 'Today') {
       return date.year == now.year &&
           date.month == now.month &&
@@ -4932,11 +4936,11 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                 final filtered = all.where(matchesPeriod).where((item) => !AppStore.instance.isOwner || selectedAgentHistoryUid == null || selectedAgentHistoryUid!.isEmpty || item['receiverUid']?.toString() == selectedAgentHistoryUid).toList();
                 final chronological = [...filtered]
                   ..sort((a, b) => transactionDate(a).compareTo(transactionDate(b)));
-                final now = DateTime.now();
+                final now = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
                 final periodStart = period == 'Today'
-                    ? DateTime(now.year, now.month, now.day)
+                    ? DateTime.utc(now.year, now.month, now.day)
                     : (period == 'Monthly'
-                        ? DateTime(now.year, now.month, 1)
+                        ? DateTime.utc(now.year, now.month, 1)
                         : null);
                 int? openingBalance;
                 int balanceAfterFor(Map<String, dynamic> item) {

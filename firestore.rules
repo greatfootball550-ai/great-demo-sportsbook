@@ -609,17 +609,7 @@ service cloud.firestore {
         && request.resource.data.resolvedByUid == resource.data.resolvedByUid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt'])
       );
-        && request.resource.data.requestId == resource.data.requestId
-        && request.resource.data.requestType == resource.data.requestType
-        && request.resource.data.actorUid == resource.data.actorUid
-        && request.resource.data.receiverUid == resource.data.receiverUid
-        && request.resource.data.sourceUid == resource.data.sourceUid
-        && request.resource.data.creditedUid == resource.data.creditedUid
-        && request.resource.data.amount == resource.data.amount
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'resolvedByUid', 'requestedAt'])
-        && request.resource.data.status in ['approveRequested', 'rejectRequested']
-        && request.resource.data.resolvedByUid == request.auth.uid;
+
 
       allow delete: if false;
     }

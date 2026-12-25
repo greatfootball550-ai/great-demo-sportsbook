@@ -75,6 +75,19 @@ def active_fixture_window(now=None):
     start = datetime.combine(fixture_day, datetime.min.time(), MYANMAR_TZ).replace(hour=12)
     return fixture_day, start, start + timedelta(hours=18)
 
+def is_selected_league(league, visibility):
+    """Mirror the app's leagueVisibility key so hidden leagues are not saved."""
+    league = league or {}
+    source_id = str(league.get("id") or "").strip()
+    if source_id:
+        key = f"id:{source_id}"
+    else:
+        country = str(league.get("country") or "").strip().lower()
+        name = str(league.get("name") or "").strip().lower()
+        key = f"name:{country}::{name}"
+    return not key or visibility.get(key, True) is not False
+
+
 def api_get(path, params=None):
     response = requests.get(
         f"{API_BASE}{path}",
@@ -86,7 +99,8 @@ def api_get(path, params=None):
         raise RuntimeError(f"OddsGrid {path} returned HTTP {response.status_code}: {response.text[:1000]}")
     return response.json()
 
-def get_today_window_odds(fixture_day, start, end):
+def get_today_window_odds(fixture_day, start, end, league_visibility=None):
+    league_visibility = league_visibility or {}
     items = []
     offset = 0
     while True:
@@ -95,7 +109,10 @@ def get_today_window_odds(fixture_day, start, end):
             "limit": 50, "offset": offset,
         })
         for item in payload.get("data", []):
-            if not is_target_league(item.get("league") or {}):
+            league = item.get("league") or {}
+            if not is_target_league(league):
+                continue
+            if not is_selected_league(league, league_visibility):
                 continue
             kickoff = parse_kickoff(item.get("kickoff"))
             status = normalize_name(item.get("status"))
@@ -361,7 +378,9 @@ def convert_totals_to_myanmar(pair):
     except ValueError:
         return None
 
-    difference_units = int(round((over_price - under_price) * 100))
+    # Myanmar totals use the inverse Over-minus-Under price difference:
+    # Over 2.02 / Under 1.84 on line 3 displays 3-20.
+    difference_units = int(round((under_price - over_price) * 100))
     final_units = _round_to_nearest_5(base_units + difference_units)
     base_prefix = prefix
     prefix, final_units = _normalize_myanmar_odds(prefix, final_units)
@@ -437,8 +456,15 @@ def main():
     if not firebase_admin._apps:
         firebase_admin.initialize_app(credentials.Certificate(service_info), {"projectId": "great-football-apk"})
     db = firestore.client()
+    config_snapshot = db.collection("app_config").document("main").get()
+    config_data = config_snapshot.to_dict() if config_snapshot.exists else {}
+    league_visibility = config_data.get("leagueVisibility") or {}
+    if not isinstance(league_visibility, dict):
+        league_visibility = {}
 
-    odds_events = get_today_window_odds(fixture_day, window_start, window_end)
+    odds_events = get_today_window_odds(
+        fixture_day, window_start, window_end, league_visibility
+    )
     print(f"Eligible pre-match events in the fixed league list: {len(odds_events)}")
 
     total_saved = 0

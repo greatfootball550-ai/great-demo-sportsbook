@@ -4764,108 +4764,25 @@ class PointsApprovalPage extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     try {
-      final db = FirebaseFirestore.instance;
-      final requestRef = request.reference;
-      await db.runTransaction((transaction) async {
-        final fresh = await transaction.get(requestRef);
-        final data = fresh.data();
-        if (!fresh.exists || data == null || data['status'] != 'pending' || data['receiverUid'] != user.uid) {
-          throw StateError('တောင်းဆိုချက်ကို အခြားနေရာမှ ဖြေရှင်းပြီးပါပြီ။');
-        }
-        if (!approve) {
-          transaction.update(requestRef, {
-            'status': 'rejected',
-            'resolvedAt': FieldValue.serverTimestamp(),
-            'resolvedByUid': user.uid,
-          });
-          return;
-        }
-        final type = data['requestType']?.toString() ?? '';
-        final amount = (data['amount'] as num?)?.toInt() ?? 0;
-        final sourceUid = data['sourceUid']?.toString() ?? '';
-        final creditedUid = data['creditedUid']?.toString() ?? '';
-        if (amount <= 0 || sourceUid != user.uid) throw StateError('တောင်းဆိုချက်အချက်အလက် မမှန်ကန်ပါ။');
-        final sourceRef = db.collection('pointsAccounts').doc(sourceUid);
-        final sourceSnap = await transaction.get(sourceRef);
-        if (!sourceSnap.exists) throw StateError('Points Account မရှိပါ။');
-        final sourceData = sourceSnap.data()!;
-        final sourceBefore = (sourceData['balance'] as num?)?.toInt() ?? 0;
-        if (sourceBefore < amount) throw StateError('လက်ကျန် Points မလုံလောက်ပါ။');
-        final txRef = db.collection('pointsTransactions').doc();
-        final sourceAfter = sourceBefore - amount;
-        if (type == 'ownerDebit') {
-          if (sourceData['role'] != 'agent' || creditedUid.isNotEmpty) throw StateError('Owner deduction request မမှန်ကန်ပါ။');
-          transaction.update(sourceRef, {
-            'balance': sourceAfter,
-            'updatedAt': FieldValue.serverTimestamp(),
-            'lastTransactionId': txRef.id,
-          });
-          transaction.set(txRef, {
-            'type': 'ownerDebit',
-            'actorUid': user.uid,
-            'senderUid': data['actorUid'],
-            'senderName': data['actorName'] ?? 'Owner',
-            'receiverUid': user.uid,
-            'receiverName': data['receiverName'] ?? 'Agent',
-            'userId': user.uid,
-            'agentId': user.uid,
-            'amount': amount,
-            'senderBefore': 0,
-            'senderAfter': 0,
-            'receiverBefore': sourceBefore,
-            'receiverAfter': sourceAfter,
-            'balanceBefore': sourceBefore,
-            'balanceAfter': sourceAfter,
-            'debitRequestId': requestRef.id,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        } else if (type == 'agentDebit') {
-          if (sourceData['role'] != 'user' || creditedUid.isEmpty) throw StateError('Agent deduction request မမှန်ကန်ပါ။');
-          final agentRef = db.collection('pointsAccounts').doc(creditedUid);
-          final agentSnap = await transaction.get(agentRef);
-          if (!agentSnap.exists || agentSnap.data()?['role'] != 'agent') throw StateError('Agent Points Account မရှိပါ။');
-          final agentBefore = (agentSnap.data()?['balance'] as num?)?.toInt() ?? 0;
-          final agentAfter = agentBefore + amount;
-          transaction.update(sourceRef, {
-            'balance': sourceAfter,
-            'updatedAt': FieldValue.serverTimestamp(),
-            'lastTransactionId': txRef.id,
-          });
-          transaction.update(agentRef, {
-            'balance': agentAfter,
-            'updatedAt': FieldValue.serverTimestamp(),
-            'lastTransactionId': txRef.id,
-          });
-          transaction.set(txRef, {
-            'type': 'agentDebit',
-            'actorUid': user.uid,
-            'senderUid': user.uid,
-            'senderName': data['receiverName'] ?? 'User',
-            'receiverUid': creditedUid,
-            'receiverName': data['actorName'] ?? 'Agent',
-            'userId': user.uid,
-            'agentId': creditedUid,
-            'amount': amount,
-            'senderBefore': sourceBefore,
-            'senderAfter': sourceAfter,
-            'receiverBefore': agentBefore,
-            'receiverAfter': agentAfter,
-            'balanceBefore': sourceBefore,
-            'balanceAfter': sourceAfter,
-            'debitRequestId': requestRef.id,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        } else {
-          throw StateError('မသိရှိသော Points request အမျိုးအစားဖြစ်ပါသည်။');
-        }
-        transaction.update(requestRef, {
-          'status': 'approved',
-          'resolvedAt': FieldValue.serverTimestamp(),
-          'resolvedByUid': user.uid,
-          'transactionId': txRef.id,
-        });
+      final fresh = await request.reference.get();
+      final data = fresh.data();
+      if (!fresh.exists || data == null || data['status'] != 'pending' ||
+          data['receiverUid'] != user.uid) {
+        throw StateError('တောင်းဆိုချက်ကို အခြားနေရာမှ ဖြေရှင်းပြီးပါပြီ။');
+      }
+      await request.reference.update({
+        'status': approve ? 'approveRequested' : 'rejectRequested',
+        'resolvedByUid': user.uid,
+        'requestedAt': FieldValue.serverTimestamp(),
       });
-      if (context.mounted) showMessage(context, approve ? 'Points နုတ်ယူမှုကို အတည်ပြုပြီးပါပြီ။' : 'Points နုတ်ယူမှုကို ငြင်းပယ်ပြီးပါပြီ။');
+      if (context.mounted) {
+        showMessage(
+          context,
+          approve
+              ? 'အတည်ပြုချက်ကို Server သို့ ပို့ပြီးပါပြီ။'
+              : 'ငြင်းပယ်ချက်ကို Server သို့ ပို့ပြီးပါပြီ။',
+        );
+      }
     } catch (e) {
       if (context.mounted) showMessage(context, 'လုပ်ဆောင်မရပါ: $e');
     }

@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '../..');
 const dart = fs.readFileSync(path.join(root, 'lib/main.dart'), 'utf8');
 const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
 const settlementBackend = fs.readFileSync(path.join(root, 'functions/index.js'), 'utf8');
+const oddsUpdater = fs.readFileSync(path.join(root, 'scripts/update_odds.py'), 'utf8');
 
 test('Single and Parley share the legacy layout; Myanmar Style stays separate', () => {
   assert.match(dart, /legacyLayout:\s*widget\.mode == 'Single'\s*\|\|\s*widget\.mode == 'Parley'/);
@@ -511,6 +512,17 @@ test('Owner can retry pending football settlements after an approved result', ()
   assert.match(page, /final count = await settlePending\(\)/);
   assert.match(page, /RETRY PENDING SETTLEMENT/);
   assert.match(page, /onPressed: working \? null : retryPendingSettlement/);
+});
+
+test('OddsGrid updater uses the Myanmar fixture window, selected leagues and Myanmar odds conversion', () => {
+  assert.match(oddsUpdater, /def active_fixture_window/);
+  assert.match(oddsUpdater, /timedelta\(hours=18\)/);
+  assert.match(oddsUpdater, /kickoff <= datetime\.now\(MYANMAR_TZ\)/);
+  assert.match(oddsUpdater, /is_selected_league\(league, league_visibility\)/);
+  assert.match(oddsUpdater, /collection\("app_config"\)\.document\("main"\)/);
+  assert.match(oddsUpdater, /TARGET_LEAGUES =/);
+  assert.match(oddsUpdater, /under_price - over_price/);
+  assert.match(oddsUpdater, /cron: " \*\/15/);
 });
 
 test('manual APK workflow requires an explicit build approval', () => {

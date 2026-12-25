@@ -20,6 +20,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Validate OddsGrid updater syntax
+        run: python -m py_compile scripts/update_odds.py
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip

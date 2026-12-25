@@ -576,7 +576,6 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'transactionId', 'resolvedAt'])
         && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId))
-        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.transactionId)).data.debitRequestId == requestId
       ) || (
         signedIn()
         && resource.data.actorUid == request.auth.uid

@@ -69,88 +69,13 @@ test('3D Draw Sync and blocked-number input validate exactly three digits', () =
   const syncStart = dart.indexOf('Future<void> syncCurrentDraw(String drawId)');
   const syncEnd = dart.indexOf('\n  @override', syncStart);
   const syncMethod = dart.slice(syncStart, syncEnd);
-  assert.match(syncMethod, /RegExp\(r'\^\\d\{3\}\
-  assert.match(dart, /threeDAgentControls/);
-  assert.match(dart, /threeDAgentNumberCounters/);
-  assert.match(dart, /previousAgentStake \+ amount > agentLimit/);
-  assert.match(dart, /class ThreeDBetHistoryPage/);
-  assert.match(dart, /class ThreeDAgentLimitManagementPage/);
-  assert.match(dart, /class ThreeDRiskOverviewPage/);
-  assert.match(dart, /class ThreeDAgentExposurePage/);
-  assert.match(dart, /syncCurrentDraw/);
-  assert.match(dart, /initializedDrawId/);
-  assert.match(rules, /function threeDAgentControlAllows/);
-  assert.match(rules, /initializedDrawId/);
-  assert.match(rules, /match \/threeDAgentControls\/\{agentUid\}/);
-  assert.match(rules, /match \/threeDAgentNumberCounters\/\{counterId\}/);
-});
-
-test('3D settlement is Owner-only and agent accounts can receive payouts', () => {
-  const threeDBetRules = rules.slice(
-    rules.indexOf('match /threeDBets/{betId}'),
-    rules.indexOf('match /threeDUserCounters/{counterId}'),
-  );
-  assert.match(threeDBetRules, /allow update: if isOwner\(\);\s+allow delete: if false;/);
-  assert.match(rules, /\(resource\.data\.role == 'user' \|\| resource\.data\.role == 'agent'\)[\s\S]{0,180}request\.resource\.data\.role == resource\.data\.role/);
-  assert.doesNotMatch(rules, /signedIn\(\)\s*&& request\.resource\.data\.type == '3dPayout'/);
-  assert.doesNotMatch(rules, /allow update: if signedIn\(\)\s*&& \(isOwner\(\) \|\| resource\.data\.userId == request\.auth\.uid\)/);
-  assert.match(dart, /previousArchive\.data\(\)\?\['settlementStatus'\] != 'complete'/);
-});
-
-test('Firestore rules are structurally complete and have one default-deny catch-all', () => {
-  assert.equal(rules.split('{').length - rules.split('}').length, 0);
-  assert.equal(rules.split('match /{document=**}').length - 1, 1);
-  assert.match(rules, /counterId\.matches\('\^' \+ request\.auth\.uid \+ '_\.\*'\)\s*\|\|\s*resource\.data\.uid == request\.auth\.uid/);
-  assert.match(rules, /match \/threeDUserCounters\/\{counterId\}/);
-  assert.match(rules, /match \/threeDBets\/\{betId\}/);
-});
-
-// Final APK release gate: all persistence and source-integrity checks passed.
-\)\.hasMatch\(number\)/);
+  assert.ok(syncMethod.includes("RegExp(r'^\\d{3}$').hasMatch(number)"));
 
   const blockStart = dart.indexOf('Future<void> addBlocked()');
   const blockEnd = dart.indexOf('\n  Future<void> showUsers', blockStart);
   const blockMethod = dart.slice(blockStart, blockEnd);
-  assert.match(blockMethod, /RegExp\(r'\^\\d\{3\}\
-  assert.match(dart, /threeDAgentControls/);
-  assert.match(dart, /threeDAgentNumberCounters/);
-  assert.match(dart, /previousAgentStake \+ amount > agentLimit/);
-  assert.match(dart, /class ThreeDBetHistoryPage/);
-  assert.match(dart, /class ThreeDAgentLimitManagementPage/);
-  assert.match(dart, /class ThreeDRiskOverviewPage/);
-  assert.match(dart, /class ThreeDAgentExposurePage/);
-  assert.match(dart, /syncCurrentDraw/);
-  assert.match(dart, /initializedDrawId/);
-  assert.match(rules, /function threeDAgentControlAllows/);
-  assert.match(rules, /initializedDrawId/);
-  assert.match(rules, /match \/threeDAgentControls\/\{agentUid\}/);
-  assert.match(rules, /match \/threeDAgentNumberCounters\/\{counterId\}/);
+  assert.ok(blockMethod.includes("RegExp(r'^\\d{3}$').hasMatch(n)"));
 });
-
-test('3D settlement is Owner-only and agent accounts can receive payouts', () => {
-  const threeDBetRules = rules.slice(
-    rules.indexOf('match /threeDBets/{betId}'),
-    rules.indexOf('match /threeDUserCounters/{counterId}'),
-  );
-  assert.match(threeDBetRules, /allow update: if isOwner\(\);\s+allow delete: if false;/);
-  assert.match(rules, /\(resource\.data\.role == 'user' \|\| resource\.data\.role == 'agent'\)[\s\S]{0,180}request\.resource\.data\.role == resource\.data\.role/);
-  assert.doesNotMatch(rules, /signedIn\(\)\s*&& request\.resource\.data\.type == '3dPayout'/);
-  assert.doesNotMatch(rules, /allow update: if signedIn\(\)\s*&& \(isOwner\(\) \|\| resource\.data\.userId == request\.auth\.uid\)/);
-  assert.match(dart, /previousArchive\.data\(\)\?\['settlementStatus'\] != 'complete'/);
-});
-
-test('Firestore rules are structurally complete and have one default-deny catch-all', () => {
-  assert.equal(rules.split('{').length - rules.split('}').length, 0);
-  assert.equal(rules.split('match /{document=**}').length - 1, 1);
-  assert.match(rules, /counterId\.matches\('\^' \+ request\.auth\.uid \+ '_\.\*'\)\s*\|\|\s*resource\.data\.uid == request\.auth\.uid/);
-  assert.match(rules, /match \/threeDUserCounters\/\{counterId\}/);
-  assert.match(rules, /match \/threeDBets\/\{betId\}/);
-});
-
-// Final APK release gate: all persistence and source-integrity checks passed.
-\)\.hasMatch\(n\)/);
-});
-
 test('Agent 3D limits, number blocks and exposure pages are wired to Firestore controls', () => {
   assert.match(dart, /threeDAgentControls/);
   assert.match(dart, /threeDAgentNumberCounters/);

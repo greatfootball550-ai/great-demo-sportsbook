@@ -6413,7 +6413,7 @@ class _ThreeDAgentExposurePageState extends State<ThreeDAgentExposurePage>{
               Row(children:[Expanded(child:Text('Risk $risk • Limit ပြည့် $full • Amt မရှိ ${1000-amounts.length}',style:const TextStyle(color:Colors.white70,fontSize:10))),DropdownButton<String>(value:sort,dropdownColor:panel,underline:const SizedBox.shrink(),items:const [DropdownMenuItem(value:'amt',child:Text('Amt ↓')),DropdownMenuItem(value:'number',child:Text('000 → 999'))],onChanged:(v)=>setState(()=>sort=v??'amt'))]),
               SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[_filter('အားလုံး','all'),_filter('Amt မရှိ','empty'),_filter('Risk','risk'),_filter('Limit ပြည့်','full'),_filter('ပိတ်ဂဏန်း','blocked')])),
             ])),
-            Expanded(child:rows.isEmpty?const Center(child:Text('စာရင်း မရှိသေးပါ။',style:TextStyle(color:pale)):ListView.builder(itemCount:rows.length,itemBuilder:(context,i){
+            Expanded(child:rows.isEmpty?const Center(child:Text('စာရင်း မရှိသေးပါ။',style:TextStyle(color:pale))):ListView.builder(itemCount:rows.length,itemBuilder:(context,i){
               final x=rows[i],n=x['n'] as String,a=x['a'] as int,st=x['s'] as String;
               final color=['blocked','over','full'].contains(st)?Colors.redAccent:['risk','critical'].contains(st)?Colors.orangeAccent:green;
               final label=st=='blocked'?'ပိတ်ထားသည်':st=='over'?'Over Limit':st=='full'?'Limit ပြည့်':st=='critical'?'90% ကျော်':st=='risk'?'Risk မြင့်':st=='empty'?'Amt မရှိ':'ပုံမှန်';

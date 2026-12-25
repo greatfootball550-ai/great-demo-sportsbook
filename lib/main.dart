@@ -4395,6 +4395,8 @@ class PointsManagementPage extends StatefulWidget {
 }
 
 class _PointsManagementPageState extends State<PointsManagementPage> {
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? debitRequestSubscription;
+  final Set<String> processingDebitRequestIds = <String>{};
   final amountController = TextEditingController();
   final recipientPhoneController = TextEditingController();
   String? selectedUid;
@@ -4402,7 +4404,196 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
   bool deduct = false;
 
   @override
+  void initState() {
+    super.initState();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    debitRequestSubscription = FirebaseFirestore.instance
+        .collection('pointsDebitRequests')
+        .where('actorUid', isEqualTo: uid)
+        .snapshots()
+        .listen((snapshot) {
+      for (final request in snapshot.docs) {
+        final status = request.data()['status']?.toString();
+        if (status == 'approveRequested' || status == 'rejectRequested') {
+          _processDebitRequest(request.id);
+        }
+      }
+    }, onError: (Object error) {
+      debugPrint('Points debit request listener: $error');
+    });
+  }
+
+  Future<void> _processDebitRequest(String requestId) async {
+    if (processingDebitRequestIds.contains(requestId)) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    processingDebitRequestIds.add(requestId);
+    final db = FirebaseFirestore.instance;
+    final requestRef = db.collection('pointsDebitRequests').doc(requestId);
+    try {
+      await db.runTransaction((transaction) async {
+        final requestSnapshot = await transaction.get(requestRef);
+        if (!requestSnapshot.exists) return;
+        final request = requestSnapshot.data()!;
+        final status = request['status']?.toString();
+        if (request['actorUid'] != user.uid) return;
+        if (status == 'rejectRequested') {
+          if (request['resolvedByUid'] != request['receiverUid']) return;
+          transaction.update(requestRef, {
+            'status': 'rejected',
+            'resolvedAt': FieldValue.serverTimestamp(),
+          });
+          return;
+        }
+        if (status != 'approveRequested' ||
+            request['resolvedByUid'] != request['receiverUid']) return;
+
+        final type = request['requestType']?.toString();
+        final sourceUid = request['sourceUid']?.toString() ?? '';
+        final receiverUid = request['receiverUid']?.toString() ?? '';
+        final creditedUid = request['creditedUid']?.toString() ?? '';
+        final amountValue = request['amount'];
+        if (sourceUid.isEmpty || receiverUid != sourceUid ||
+            amountValue is! int || amountValue <= 0 ||
+            amountValue > 9007199254740991) {
+          throw StateError('Request အချက်အလက် မမှန်ကန်ပါ။');
+        }
+
+        final sourceRef = db.collection('pointsAccounts').doc(sourceUid);
+        final sourceSnapshot = await transaction.get(sourceRef);
+        if (!sourceSnapshot.exists) {
+          throw StateError('နုတ်ယူမည့် Points Account မရှိပါ။');
+        }
+        final source = sourceSnapshot.data()!;
+        final sourceBeforeValue = source['balance'];
+        if (sourceBeforeValue is! int || sourceBeforeValue < amountValue) {
+          throw StateError('လက်ကျန် Points မလုံလောက်ပါ။');
+        }
+
+        DocumentReference<Map<String, dynamic>>? creditedRef;
+        DocumentSnapshot<Map<String, dynamic>>? creditedSnapshot;
+        Map<String, dynamic>? credited;
+        if (type == 'ownerDebit') {
+          if (!AppStore.instance.isOwner || creditedUid.isNotEmpty ||
+              source['role'] != 'agent') {
+            throw StateError('Owner နုတ်ယူခွင့် သို့မဟုတ် Agent Account မမှန်ပါ။');
+          }
+          final agentSnapshot = await transaction.get(
+            db.collection('agents').doc(receiverUid),
+          );
+          if (!agentSnapshot.exists || agentSnapshot.data()?['active'] != true) {
+            throw StateError('Agent သည် Active မဖြစ်ပါ။');
+          }
+        } else if (type == 'agentDebit') {
+          if (AppStore.instance.isOwner || creditedUid != user.uid ||
+              source['role'] != 'user') {
+            throw StateError('Agent နုတ်ယူခွင့် မမှန်ပါ။');
+          }
+          creditedRef = db.collection('pointsAccounts').doc(creditedUid);
+          final profileRef = db.collection('userProfiles').doc(sourceUid);
+          final agentRef = db.collection('agents').doc(user.uid);
+          creditedSnapshot = await transaction.get(creditedRef);
+          final profileSnapshot = await transaction.get(profileRef);
+          final agentSnapshot = await transaction.get(agentRef);
+          if (!creditedSnapshot.exists || !profileSnapshot.exists ||
+              !agentSnapshot.exists || agentSnapshot.data()?['active'] != true) {
+            throw StateError('Agent သို့မဟုတ် User ဆက်နွယ်မှု မမှန်ပါ။');
+          }
+          credited = creditedSnapshot.data()!;
+          final profile = profileSnapshot.data()!;
+          if (credited['role'] != 'agent' || profile['role'] != 'user' ||
+              profile['agentId'] != user.uid || profile['ownerBanned'] == true ||
+              profile['isActive'] == false || source['agentId'] != user.uid) {
+            throw StateError('ကိုယ့် Agent အောက်ရှိ Active User မဟုတ်ပါ။');
+          }
+        } else {
+          throw StateError('မသိရှိသော Points Request အမျိုးအစား ဖြစ်နေပါသည်။');
+        }
+
+        final transactionId = 'debit_' + requestId;
+        final ledgerRef = db.collection('pointsTransactions').doc(transactionId);
+        final ledgerSnapshot = await transaction.get(ledgerRef);
+        if (ledgerSnapshot.exists) {
+          throw StateError('တူညီသော Debit မှတ်တမ်း ရှိပြီးသားဖြစ်နေပါသည်။');
+        }
+        final sourceAfter = sourceBeforeValue - amountValue;
+        final now = FieldValue.serverTimestamp();
+        final creditedBefore = credited?['balance'];
+        if (type == 'agentDebit' &&
+            (creditedBefore is! int ||
+             creditedBefore + amountValue > 9007199254740991)) {
+          throw StateError('Agent လက်ကျန်သည် ခွင့်ပြုသည့် အကန့်အသတ်ကို ကျော်နေပါသည်။');
+        }
+        final ledger = <String, dynamic>{
+          'type': type,
+          'actorUid': user.uid,
+          'senderUid': type == 'ownerDebit' ? user.uid : sourceUid,
+          'senderName': request['actorName']?.toString() ?? 'Owner / Agent',
+          'receiverUid': type == 'ownerDebit' ? sourceUid : creditedUid,
+          'receiverName': type == 'ownerDebit'
+              ? (request['receiverName']?.toString() ?? 'Agent')
+              : (request['actorName']?.toString() ?? 'Agent'),
+          'userId': sourceUid,
+          'agentId': type == 'ownerDebit' ? sourceUid : creditedUid,
+          'amount': amountValue,
+          'senderBefore': type == 'ownerDebit' ? 0 : sourceBeforeValue,
+          'senderAfter': type == 'ownerDebit' ? 0 : sourceAfter,
+          'receiverBefore': type == 'ownerDebit' ? sourceBeforeValue : creditedBefore,
+          'receiverAfter': type == 'ownerDebit' ? sourceAfter : creditedBefore + amountValue,
+          'balanceBefore': sourceBeforeValue,
+          'balanceAfter': sourceAfter,
+          'debitRequestId': requestId,
+          'createdAt': now,
+        };
+        if (type == 'agentDebit') {
+          transaction.update(creditedRef!, {
+            'balance': creditedBefore + amountValue,
+            'updatedAt': now,
+            'lastTransactionId': transactionId,
+          });
+        }
+        transaction.update(sourceRef, {
+          'balance': sourceAfter,
+          'updatedAt': now,
+          'lastTransactionId': transactionId,
+        });
+        transaction.set(ledgerRef, ledger);
+        transaction.update(requestRef, {
+          'status': 'approved',
+          'transactionId': transactionId,
+          'resolvedAt': now,
+        });
+      });
+      try {
+        await AppStore.instance.loadPointsAccount();
+      } catch (error) {
+        debugPrint('Refresh points after debit: $error');
+      }
+    } catch (error) {
+      debugPrint('Process debit request $requestId: $error');
+      try {
+        final fresh = await requestRef.get();
+        final message = error.toString().replaceFirst('Bad state: ', '');
+        if (fresh.exists && fresh.data()?['status'] == 'approveRequested' &&
+            fresh.data()?['actorUid'] == user.uid) {
+          await requestRef.update({
+            'status': 'failed',
+            'failureReason': message.substring(0, message.length > 180 ? 180 : message.length),
+            'resolvedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      } catch (failureUpdateError) {
+        debugPrint('Unable to mark debit request failed: $failureUpdateError');
+      }
+    } finally {
+      processingDebitRequestIds.remove(requestId);
+    }
+  }
+
+  @override
   void dispose() {
+    debitRequestSubscription?.cancel();
     amountController.dispose();
     recipientPhoneController.dispose();
     super.dispose();
@@ -4750,6 +4941,8 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
         const SizedBox(height: 18),
         if (owner) ownerPicker() else agentPicker(),
         const SizedBox(height: 18),
+        const Text('အတည်ပြုပြီးသော Points နုတ်ယူမှုများကို Request ပို့သူ၏ App က ဆောင်ရွက်ပါသည်။ မပြီးသေးပါက Request ပို့သူသည် ဤစာမျက်နှာကို ပြန်ဖွင့်ပါ။', style: TextStyle(color: Colors.white60, fontSize: 11)),
+        const SizedBox(height: 8),
         const Text('Demo Points သီးသန့်ဖြစ်ပြီး ငွေသားတန်ဖိုး မရှိပါ။', style: TextStyle(color: Colors.white54, fontSize: 11)),
       ]),
     );
@@ -4779,8 +4972,8 @@ class PointsApprovalPage extends StatelessWidget {
         showMessage(
           context,
           approve
-              ? 'အတည်ပြုချက်ကို Server သို့ ပို့ပြီးပါပြီ။'
-              : 'ငြင်းပယ်ချက်ကို Server သို့ ပို့ပြီးပါပြီ။',
+              ? 'အတည်ပြုချက် ပို့ပြီးပါပြီ။ Request ပို့သူ၏ App က Balance ပြောင်းလဲမှုကို ဆောင်ရွက်ပါမည်။'
+              : 'ငြင်းပယ်ချက် ပို့ပြီးပါပြီ။',
         );
       }
     } catch (e) {
@@ -4845,7 +5038,7 @@ class PointsApprovalPage extends StatelessWidget {
                       )
                     else
                       const Text(
-                        'Server မှ အတည်ပြု/ငြင်းပယ်မှုကို လုပ်ဆောင်နေပါသည်။',
+                        'Request ပို့သူ၏ App က အတည်ပြုချက်ကို ဆောင်ရွက်ရန် စောင့်နေပါသည်။',
                         style: TextStyle(color: Colors.white60, fontSize: 12),
                       ),
                   ]),

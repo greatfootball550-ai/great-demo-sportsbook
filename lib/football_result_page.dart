@@ -53,19 +53,45 @@ class _FootballResultPageState extends State<FootballResultPage> {
 
   Map<String, dynamic> normalize(Map raw, String source) {
     final m = Map<String, dynamic>.from(raw);
-    final id = _pick(m, ['matchId', 'eventId', 'fixtureId', 'id']);
-    final home = _pick(m, ['home', 'homeTeam', 'home_team', 'teamHome', 'team1']);
-    final away = _pick(m, ['away', 'awayTeam', 'away_team', 'teamAway', 'team2']);
+    final openLigaHome = m['team1'] is Map
+        ? Map<String, dynamic>.from(m['team1'] as Map)
+        : <String, dynamic>{};
+    final openLigaAway = m['team2'] is Map
+        ? Map<String, dynamic>.from(m['team2'] as Map)
+        : <String, dynamic>{};
+    final id = _pick(m, ['matchId', 'matchID', 'eventId', 'fixtureId', 'id']);
+    final home = _pick(m, ['home', 'homeTeam', 'home_team', 'teamHome'],
+        fallback: (openLigaHome['teamName'] ?? '').toString());
+    final away = _pick(m, ['away', 'awayTeam', 'away_team', 'teamAway'],
+        fallback: (openLigaAway['teamName'] ?? '').toString());
     var hsText = _pick(m, ['homeScore', 'scoreHome', 'home_score', 'goalsHome']);
     var asText = _pick(m, ['awayScore', 'scoreAway', 'away_score', 'goalsAway']);
+    if (m['matchResults'] is List) {
+      for (final item in m['matchResults'] as List) {
+        if (item is! Map) continue;
+        final result = Map<String, dynamic>.from(item);
+        final kind = (result['resultTypeKind'] ?? '').toString().toLowerCase();
+        final name = _cleanHeader((result['resultName'] ?? '').toString());
+        if (kind == 'after90minutes' || name == 'endergebnis') {
+          hsText = (result['pointsTeam1'] ?? '').toString();
+          asText = (result['pointsTeam2'] ?? '').toString();
+          break;
+        }
+      }
+    }
     final score = _pick(m, ['score', 'ftScore', 'fullTimeScore', 'result']);
     if ((hsText.isEmpty || asText.isEmpty) && score.isNotEmpty) {
       final parts = RegExp(r'^\s*(\d+)\s*[-:–—]\s*(\d+)\s*$').firstMatch(score);
       if (parts != null) { hsText = parts.group(1)!; asText = parts.group(2)!; }
     }
     final hs = num.tryParse(hsText), as = num.tryParse(asText);
-    final status = _pick(m, ['status', 'matchStatus', 'state'], fallback: 'finished')
-        .toLowerCase().replaceAll(' ', '_');
+    final defaultStatus = m.containsKey('matchIsFinished')
+        ? (m['matchIsFinished'] == true ? 'finished' : 'scheduled')
+        : 'finished';
+    final status = _pick(m, ['status', 'matchStatus', 'state'],
+        fallback: defaultStatus).toLowerCase().replaceAll(' ', '_');
+    final kickoff = _pick(m, ['kickoff', 'matchDateTimeUTC', 'matchDateTime']);
+    final leagueName = _pick(m, ['leagueName', 'competition']);
     const finals = {'finished', 'ft', 'full_time', 'completed', 'final',
       'void', 'cancelled', 'canceled', 'abandoned', 'postponed'};
     if (id.contains('/') || home.isEmpty || away.isEmpty) {
@@ -82,6 +108,8 @@ class _FootballResultPageState extends State<FootballResultPage> {
       if (!isVoid) 'homeScore': hs!.toInt(),
       if (!isVoid) 'awayScore': as!.toInt(),
       'status': status, 'approved': false, 'source': source,
+      if (kickoff.isNotEmpty) 'kickoff': kickoff,
+      if (leagueName.isNotEmpty) 'leagueName': leagueName,
       'updatedAt': FieldValue.serverTimestamp(),
       'updatedBy': FirebaseAuth.instance.currentUser?.uid ?? '',
     };
@@ -118,7 +146,22 @@ class _FootballResultPageState extends State<FootballResultPage> {
             decoded['home'] != null || decoded['homeTeam'] != null)) rows = [decoded];
       }
       if (rows is! List) throw const FormatException('JSON results/data/fixtures List မတွေ့ပါ။');
-      return rows.map((e) {
+      final isOpenLiga = rows is List &&
+          rows.any((e) => e is Map && e.containsKey('matchIsFinished'));
+      final selectedRows = isOpenLiga
+          ? (rows as List).where((e) {
+              if (e is! Map || e['matchIsFinished'] != true) return false;
+              final results = e['matchResults'];
+              if (results is! List) return false;
+              return results.any((item) => item is Map &&
+                  ((item['resultTypeKind'] ?? '').toString().toLowerCase() == 'after90minutes' ||
+                   _cleanHeader((item['resultName'] ?? '').toString()) == 'endergebnis'));
+            }).toList()
+          : rows;
+      if (selectedRows is! List || selectedRows.isEmpty) {
+        throw const FormatException('ပွဲပြီး 90-minute Final Result မတွေ့ပါ။');
+      }
+      return selectedRows.map((e) {
         if (e is! Map) throw const FormatException('Result row သည် Object ဖြစ်ရပါမည်။');
         return normalize(e, source);
       }).toList();
@@ -146,7 +189,9 @@ class _FootballResultPageState extends State<FootballResultPage> {
   }
 
   String _teamKey(String value) => value.toLowerCase()
-      .replaceAll('&', 'and').replaceAll(RegExp(r'[^a-z0-9]'), '');
+      .replaceAll('&', 'and')
+      .replaceAll(RegExp(r'\\b(fc|afc|cf|sc|ac)\\b'), ' ')
+      .replaceAll(RegExp(r'[^a-z0-9]'), '');
 
   Future<List<Map<String, dynamic>>> _resolveFixtureIds(List<Map<String, dynamic>> rows) async {
     if (rows.every((row) => (row['matchId'] ?? '').toString().isNotEmpty)) return rows;
@@ -167,11 +212,20 @@ class _FootballResultPageState extends State<FootballResultPage> {
     for (final row in rows) {
       if ((row['matchId'] ?? '').toString().isNotEmpty) { resolved.add(row); continue; }
       final key = _teamKey(row['home'].toString()) + '::' + _teamKey(row['away'].toString());
-      final matches = byTeams[key] ?? const <String>[];
+      var matches = byTeams[key] ?? const <String>[];
+      final sourceKickoff = DateTime.tryParse((row['kickoff'] ?? '').toString());
+      if (matches.length > 1 && sourceKickoff != null) {
+        matches = matches.where((id) {
+          final fixtureKickoff = DateTime.tryParse(
+              (fixtureData[id]?['kickoff'] ?? '').toString());
+          if (fixtureKickoff == null) return false;
+          return fixtureKickoff.toUtc().difference(sourceKickoff.toUtc()).inMinutes.abs() <= 180;
+        }).toList();
+      }
       if (matches.length != 1) {
         final reason = matches.isEmpty ? 'Fixture မတွေ့ပါ' : 'တူညီသော Fixture ' + matches.length.toString() + ' ခုရှိနေပါသည်';
         throw FormatException(row['home'].toString() + ' vs ' + row['away'].toString() +
-            ' — ' + reason + '။ Match ID ပါသော JSON/API သို့မဟုတ် Fixture အမည်ကို စစ်ဆေးပါ။');
+            ' — ' + reason + '။ Match ID၊ အသင်းအမည်နှင့် ပွဲချိန်ကို စစ်ဆေးပါ။');
       }
       final fixtureId = matches.single, fixture = fixtureData[matches.single]!;
       resolved.add({...row, 'matchId': fixtureId,

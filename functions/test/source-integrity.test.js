@@ -58,6 +58,23 @@ test('football bets persist source market line and selected decimal odds for set
   assert.match(dart, /decimalOdds: decimalOdds\?\.toString\(\) \?\? ''/);
 });
 
+test('Myanmar Style shows unavailable markets and places each Handicap or O/U as a Single', () => {
+  const start = dart.indexOf('class _MyanmarStylePageState');
+  const end = dart.indexOf('class MyAgentPage', start);
+  const page = dart.slice(start, end);
+  assert.match(page, /final hasHandicap = fixture\['handicapAvailable'\] == true/);
+  assert.match(page, /final hasTotals = fixture\['totalsAvailable'\] == true/);
+  assert.match(page, /hasHandicap \? fixture\['handicap'\]\.toString\(\) : '----'/);
+  assert.match(page, /hasTotals \? fixture\['overUnder'\]\.toString\(\) : 'xxx'/);
+  assert.match(page, /\(Over\|Under\)/);
+  assert.match(page, /if \(isTotals && fixture\['totalsAvailable'\] != true\) return false/);
+  assert.match(page, /if \(!isTotals && fixture\['handicapAvailable'\] != true\) return false/);
+  assert.match(page, /store\.setSlipType\('Single'\)/);
+  assert.match(page, /marketKey: isTotals \? 'totals' : 'handicap'/);
+  assert.match(page, /sourceMode: 'Myanmar Style'/);
+  assert.doesNotMatch(page, /setSlipType\('Parley'\)/);
+});
+
 test('3D bet writes bet, counter, balance and ledger atomically', () => {
   const start = dart.indexOf('Future<void> placeBet(Map<String, dynamic> draw)');
   const end = dart.indexOf('\n  }', dart.indexOf("debugPrint('3D bet transaction:", start));

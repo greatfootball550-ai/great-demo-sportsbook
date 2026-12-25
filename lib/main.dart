@@ -1806,6 +1806,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
                                   password.clear();
                                   displayName.clear();
                                   agentCode.clear();
+                                  recoveryCode.clear();
                                 });
                               },
                         style: OutlinedButton.styleFrom(

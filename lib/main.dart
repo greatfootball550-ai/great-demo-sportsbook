@@ -4439,6 +4439,9 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
           'actorName': isOwnerRequest
               ? 'Owner'
               : (AppStore.instance.currentAgent?['name']?.toString() ?? 'Agent'),
+          'actorCode': isOwnerRequest
+              ? ''
+              : (AppStore.instance.currentAgent?['agentCode']?.toString() ?? ''),
           'receiverUid': targetUid,
           'receiverName': isOwnerRequest
               ? (recipient['name']?.toString() ?? 'Agent')
@@ -4905,6 +4908,8 @@ class PointsApprovalPage extends StatelessWidget {
                     Text('${amount} PTS', style: const TextStyle(color: green, fontSize: 22, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 5),
                     Text('တောင်းဆိုသူ: $requester', style: const TextStyle(color: pale)),
+                    if ((data['actorCode']?.toString() ?? '').isNotEmpty)
+                      Text('Agent Code: ${data['actorCode']}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
                     Text(data['requestType'] == 'ownerDebit' ? 'Owner မှ Agent Points နုတ်ယူရန် တောင်းဆိုထားသည်။' : 'Agent မှ User Points နုတ်ယူရန် တောင်းဆိုထားသည်။', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                     const SizedBox(height: 10),
                     Row(children: [

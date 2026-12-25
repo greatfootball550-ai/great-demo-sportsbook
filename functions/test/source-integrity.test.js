@@ -42,6 +42,18 @@ test('Myanmar Style bet is persisted with a distinct source label', () => {
   assert.match(dart, /transaction\.set\(betRef/);
 });
 
+test('football bets persist source market line and selected decimal odds for settlement', () => {
+  assert.match(dart, /'handicapLine': handicapLine/);
+  assert.match(dart, /'totalsLine': totalsLine/);
+  assert.match(dart, /'marketKey': totalsSelection \? 'totals' : 'handicap'/);
+  assert.match(dart, /'decimalOdds': selectedDecimalOdds\?\.toString\(\) \?\? ''/);
+  assert.match(dart, /'marketKey': p\['marketKey'\]\?\.toString\(\) \?\? ''/);
+  assert.match(dart, /'line': \(p\['line'\] as num\?\)\?\.toDouble\(\)/);
+  assert.match(dart, /'decimalOdds': \(p\['decimalOdds'\] as num\?\)\?\.toDouble\(\)/);
+  assert.match(dart, /marketKey: 'handicap',[\s\S]{0,120}line: fixture\['handicapLine'\]/);
+  assert.match(dart, /decimalOdds: fixture\['handicapDecimalOdds'\]/);
+});
+
 test('3D bet writes bet, counter, balance and ledger atomically', () => {
   const start = dart.indexOf('Future<void> placeBet(Map<String, dynamic> draw)');
   const end = dart.indexOf('\n  }', dart.indexOf("debugPrint('3D bet transaction:", start));

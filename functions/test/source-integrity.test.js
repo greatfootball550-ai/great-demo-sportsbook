@@ -155,6 +155,17 @@ test('3D settlement completion status is consistent between app and backend', ()
   assert.match(settlementBackend, /\? 'completed'\s*:\s*'processing'/);
 });
 
+test('Points deductions require receiver approval before any balance changes', () => {
+  assert.match(dart, /class PointsApprovalPage extends StatelessWidget/);
+  assert.match(dart, /collection\('pointsDebitRequests'\)/);
+  assert.match(dart, /'status': 'pending'/);
+  assert.match(dart, /'status': 'approved'/);
+  assert.match(dart, /'debitRequestId': requestRef\.id/);
+  assert.match(rules, /match \/pointsDebitRequests\/\{requestId\}/);
+  assert.match(rules, /resource\.data\.receiverUid == request\.auth\.uid/);
+  assert.match(rules, /getAfter\([\s\S]{0,220}pointsDebitRequests[\s\S]{0,220}\.data\.status == 'approved'/);
+});
+
 test('Firestore rules are structurally complete and have one default-deny catch-all', () => {
   assert.equal(rules.split('{').length - rules.split('}').length, 0);
   assert.equal(rules.split('match /{document=**}').length - 1, 1);

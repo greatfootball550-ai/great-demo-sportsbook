@@ -285,8 +285,8 @@ test('Football Result page supports source API, manual import, owner approval an
   assert.match(page, /'type': 'footballSettlement'/);
   assert.match(page, /'settlementTransactionId': transactionId/);
   assert.match(page, /if \(!betSnap\.exists \|\| betSnap\.data\(\)\?\['status'\] != 'pending' \|\| ledgerSnap\.exists\) return false/);
-  assert.match(rules, /match \/footballResults\/\{matchId\}/);
-  assert.match(rules, /request\.resource\.data\.approved == false/);
-  assert.match(rules, /request\.resource\.data\.type == 'footballSettlement'/);
-  assert.match(rules, /transactionId == 'football_' \+ request\.resource\.data\.betRecordId/);
+  assert.ok(rules.includes('match /footballResults/{matchId}'));
+  assert.ok(rules.includes('request.resource.data.approved == false'));
+  assert.ok(rules.includes("request.resource.data.type == 'footballSettlement'"));
+  assert.ok(rules.includes("transactionId == 'football_' + request.resource.data.betRecordId"));
 });

@@ -27,10 +27,11 @@ service cloud.firestore {
           && myProfile().role == 'user' && myProfile().isActive == true
           && myProfile().get('ownerBanned', false) == false
           && myProfile().get('bettingEnabled', true) == true
-          && (myProfile().agentId == null || myProfile().agentId == ''
-            || (exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
-              && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
-              && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.get('bettingEnabled', true) == true)))
+          && myProfile().agentId is string
+          && myProfile().agentId != ''
+          && exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
+          && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
+          && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.get('bettingEnabled', true) == true)
       );
     }
 

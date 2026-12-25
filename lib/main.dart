@@ -85,13 +85,6 @@ String _myanmarTodayKey() {
   return _fixtureDateKey(now);
 }
 
-String _displayDrawDate(dynamic value) {
-  final raw = value?.toString().trim() ?? '';
-  final parsed = DateTime.tryParse(raw);
-  if (parsed == null) return raw.isEmpty ? 'မရှိသေးပါ' : raw;
-  return '${parsed.day.toString().padLeft(2, '0')}-${parsed.month.toString().padLeft(2, '0')}-${parsed.year}';
-}
-
 Map<String, dynamic>? _apiFixtureToCard(
   String documentId,
   Map<String, dynamic> data,
@@ -288,6 +281,9 @@ class AppStore extends ChangeNotifier {
 
   bool get isOwner =>
       FirebaseAuth.instance.currentUser?.uid == adminUid;
+
+  // Public UI refresh hook; ChangeNotifier.notifyListeners stays inside AppStore.
+  void refresh() => notifyListeners();
 
   List<String> get leagueNames {
     final names = <String>{};
@@ -3422,7 +3418,7 @@ class _FixturePageState extends State<FixturePage> {
                       tooltip: 'Fixture Sorting',
                       onPressed: () {
                         store.sortByTime = !store.sortByTime;
-                        store.notifyListeners();
+                        store.refresh();
                       },
                       icon: Icon(
                         Icons.swap_vert,
@@ -5388,7 +5384,6 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
       final agents = AppStore.instance.agents.where((a) => a['active'] != false).toList();
       if (agents.isEmpty) return const Text('Active Agent မရှိသေးပါ။', style: TextStyle(color: pale));
       final value = agents.any((a) => a['uid']?.toString() == selectedUid) ? selectedUid : agents.first['uid']?.toString();
-      final selected = agents.firstWhere((a) => a['uid']?.toString() == value);
       final selectedAgent = agents.firstWhere((a) => a['uid']?.toString() == selectedUid, orElse: () => <String, dynamic>{});
       return Column(children: [
         TextField(
@@ -5426,7 +5421,6 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
         final users = snapshot.data!.docs.map((d) => d.data()).where((u) => u['isActive'] != false && u['ownerBanned'] != true).toList();
         if (users.isEmpty) return const Text('ကိုယ့်အောက်မှာ Active User မရှိသေးပါ။', style: TextStyle(color: pale));
         final value = users.any((u) => u['uid']?.toString() == selectedUid) ? selectedUid : users.first['uid']?.toString();
-        final selected = users.firstWhere((u) => u['uid']?.toString() == value);
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: FirebaseFirestore.instance.collection('pointsAccounts').doc(user.uid).snapshots(),
@@ -5813,8 +5807,6 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
 
                 final all = snapshot.data ?? [];
                 final filtered = all.where(matchesPeriod).where((item) => !AppStore.instance.isOwner || selectedAgentHistoryUid == null || selectedAgentHistoryUid!.isEmpty || item['receiverUid']?.toString() == selectedAgentHistoryUid).toList();
-                final chronological = [...filtered]
-                  ..sort((a, b) => transactionDate(a).compareTo(transactionDate(b)));
                 final now = DateTime.now().toUtc().add(const Duration(hours: 6, minutes: 30));
                 final periodStart = period == 'Today'
                     ? DateTime.utc(now.year, now.month, now.day)
@@ -7311,12 +7303,6 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
             _scheduleHistoryExpiry(historyKey, drawDate);
             WidgetsBinding.instance.addPostFrameCallback((_) => _restoreChatHistory(historyKey, drawDate));
           }
-          final chosen = numberController.text.trim();
-          final used = bets.where((b) =>
-            b['userId']?.toString() == user.uid &&
-            b['drawId']?.toString() == drawId &&
-            b['number']?.toString() == chosen
-          ).fold<int>(0, (sum, b) => sum + ((b['amount'] as num?)?.toInt() ?? 0));
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -8676,7 +8662,7 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
         SetOptions(merge: true),
       );
       await batch.commit();
-      AppStore.instance.notifyListeners();
+      AppStore.instance.refresh();
 
       if (mounted) {
         showMessage(

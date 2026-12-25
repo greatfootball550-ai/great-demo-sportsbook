@@ -259,6 +259,7 @@ test('football settlement calculator handles Asian quarter-lines, totals, voids 
   assert.match(calculator, /market == 'totals'/);
   assert.match(calculator, /market == 'handicap'/);
   assert.match(calculator, /'postponed'/);
+  assert.match(calculator, /'final'/);
   assert.match(calculator, /combinedMultiplier \*= multiplier/);
   assert.match(calculator, /status: status/);
   assert.match(calculator, /decimalOdds/);

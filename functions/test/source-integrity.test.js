@@ -155,7 +155,7 @@ test('User 3D permission is enforced in Firestore for every 3D write', () => {
     rules.indexOf("request.resource.data.type == '3dBet'") + 1800,
   );
   assert.match(threeDTransactionRules, /canPlaceBet\(\)/);
-  assert.match(threeDTransactionRules, /threeDBets/);
+  assert.match(rules, /request\.resource\.data\.type == '3dBet'[\s\S]{0,4000}threeDBets/);
 });
 
 test('Agent-managed per-user 3D limits are persisted, bounded and enforced at bet time', () => {

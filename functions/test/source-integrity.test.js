@@ -105,6 +105,16 @@ test('3D settlement is Owner-only and agent accounts can receive payouts', () =>
   assert.match(dart, /previousArchive\.data\(\)\?\['settlementStatus'\] != 'complete'/);
 });
 
+test('already-settled 3D bets acknowledge jobs without incrementing draw totals twice', () => {
+  const settledBranch = settlementBackend.match(
+    /if \(bet\.settled === true\) \{([\\s\\S]*?)\\n      \}/,
+  );
+  assert.ok(settledBranch, 'backend handles bets already settled by the app');
+  assert.match(settledBranch[1], /transaction\.update\(jobRef/);
+  assert.doesNotMatch(settledBranch[1], /transaction\.update\(drawRef/);
+  assert.doesNotMatch(settledBranch[1], /settledBetCount|settlementTotalPayout/);
+});
+
 test('3D settlement completion status is consistent between app and backend', () => {
   assert.match(dart, /draw\['settlementStatus'\] == 'completed'/);
   assert.match(dart, /'settlementStatus': 'completed'/);

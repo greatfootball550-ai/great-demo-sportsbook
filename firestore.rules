@@ -734,7 +734,7 @@ service cloud.firestore {
           && counterId.matches('^' + myProfile().agentId + '_.*'));
 
       allow create: if canPlaceBet()
-        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.lastUserId == request.auth.uid
         && request.resource.data.agentId is string
         && request.resource.data.agentId != ''
         && request.resource.data.agentId == (isAgent() ? request.auth.uid : myProfile().agentId)
@@ -807,8 +807,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/threeDBets/$(request.resource.data.lastBetId)).data.amount == request.resource.data.totalStake;
 
       allow update: if canPlaceBet()
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.lastUserId == request.auth.uid
         && request.resource.data.agentId == resource.data.agentId
         && request.resource.data.drawId == resource.data.drawId
         && request.resource.data.number == resource.data.number

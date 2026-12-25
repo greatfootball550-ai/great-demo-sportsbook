@@ -156,7 +156,7 @@ test('3D settlement completion status is consistent between app and backend', ()
   assert.match(settlementBackend, /\? 'completed'\s*:\s*'processing'/);
 });
 
-test('Points debit approval is server-settled and does not expose Agent balances to Users', () => {
+test('Points debit approval has a Spark client processor and keeps Agent balances private', () => {
   assert.match(dart, /class PointsApprovalPage extends StatelessWidget/);
   assert.match(dart, /'status': approve \? 'approveRequested' : 'rejectRequested'/);
   assert.match(rules, /match \/pointsDebitRequests\/\{requestId\}/);

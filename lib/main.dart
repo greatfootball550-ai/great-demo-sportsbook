@@ -6577,7 +6577,8 @@ Future<Map<String, int>> settleThreeDDrawAsOwner(String drawId) async {
       !RegExp(r'^\d{3}$').hasMatch(winner)) {
     throw StateError('ပိတ်ပြီးသား Draw Result မတွေ့ပါ။');
   }
-  if (draw['settlementStatus'] == 'complete') {
+  if (draw['settlementStatus'] == 'complete' ||
+      draw['settlementStatus'] == 'completed') {
     return {
       'settled': (draw['settledBetCount'] as num?)?.toInt() ?? 0,
       'payout': (draw['settlementTotalPayout'] as num?)?.toInt() ?? 0,
@@ -6695,7 +6696,7 @@ Future<Map<String, int>> settleThreeDDrawAsOwner(String drawId) async {
   }
 
   await drawRef.set({
-    'settlementStatus': 'complete',
+    'settlementStatus': 'completed',
     'settledAt': FieldValue.serverTimestamp(),
     'settlementCompletedAt': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
@@ -6801,7 +6802,8 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
         }
         var previousArchive = await FirebaseFirestore.instance
             .collection('threeDDraws').doc(previousId).get();
-        if (previousArchive.data()?['settlementStatus'] != 'complete') {
+        if (previousArchive.data()?['settlementStatus'] != 'complete' &&
+            previousArchive.data()?['settlementStatus'] != 'completed') {
           try {
             await settleThreeDDrawAsOwner(previousId);
             previousArchive = await FirebaseFirestore.instance

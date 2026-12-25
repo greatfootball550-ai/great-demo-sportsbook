@@ -266,6 +266,14 @@ test('football settlement calculator handles Asian quarter-lines, totals, voids 
 });
 
 
+test('External OpenLigaDB match IDs are resolved to sportsbook fixture IDs', () => {
+  const page = fs.readFileSync(path.join(root, 'lib/football_result_page.dart'), 'utf8');
+  assert.match(page, /fixtureData\.containsKey\(suppliedId\)/);
+  assert.match(page, /externalMatchId/);
+  assert.match(page, /final suppliedId = \(row\['matchId'\] \?\? ''\)\.toString\(\)/);
+  assert.match(page, /Fixture အမည်နှင့် ပွဲချိန်ကို စစ်ဆေးပါ/);
+});
+
 test('OpenLigaDB imports only completed matches and uses the official 90-minute result', () => {
   const page = fs.readFileSync(path.join(root, 'lib/football_result_page.dart'), 'utf8');
   assert.match(page, /matchIsFinished/);

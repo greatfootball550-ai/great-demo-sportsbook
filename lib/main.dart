@@ -5218,6 +5218,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
       case 'bet': return 'Bet Points';
       case '3dBet': return '3D Bet Points';
       case '3dPayout': return '3D Win Points';
+      case 'footballSettlement': return 'Football Win / Refund Points';
       case 'win': return 'Win Points';
       case 'loss': return 'Loss Points';
       case 'refund': return 'Refund';
@@ -5358,7 +5359,7 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                     ? periodAccountLedger
                     : filtered;
                 final recharge = totalFor(summaryItems, (type) =>
-                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == '3dPayout')
+                    type == 'credit' || type == 'transferIn' || type == 'refund' || type == 'win' || type == 'ownerCredit' || type == '3dPayout' || type == 'footballSettlement')
                     + summaryItems.where((item) =>
                         (item['type'] == 'transfer' && item['receiverUid']?.toString() == currentUid) ||
                         (item['type'] == 'agentDebit' && item['receiverUid']?.toString() == currentUid))

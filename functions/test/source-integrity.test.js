@@ -452,6 +452,15 @@ test('three APK roles use distinct flavors and the same Great Firebase project',
 });
 
 
+
+test('Owner can retry pending football settlements after an approved result', () => {
+  const page = fs.readFileSync(path.join(root, 'lib/football_result_page.dart'), 'utf8');
+  assert.match(page, /Future<void> retryPendingSettlement\(\)/);
+  assert.match(page, /final count = await settlePending\(\)/);
+  assert.match(page, /RETRY PENDING SETTLEMENT/);
+  assert.match(page, /onPressed: working \? null : retryPendingSettlement/);
+});
+
 test('manual APK workflow requires an explicit build approval', () => {
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8');
   assert.match(workflow, /build_apks:[\s\S]{0,260}default: false/);

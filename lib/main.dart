@@ -7166,7 +7166,8 @@ class _ThreeDDrawManagementPageState extends State<ThreeDDrawManagementPage> {
             return;
           }
         }
-        if (previousArchive.data()?['settlementStatus'] != 'complete') {
+        if (previousArchive.data()?['settlementStatus'] != 'completed' &&
+            previousArchive.data()?['settlementStatus'] != 'complete') {
           showMessage(context, 'ယခင် Draw Settlement မပြီးသေးပါ။ Draw အသစ် မဖွင့်နိုင်သေးပါ။');
           return;
         }

@@ -75,6 +75,18 @@ test('Myanmar Style shows unavailable markets and places each Handicap or O/U as
   assert.doesNotMatch(page, /setSlipType\('Parley'\)/);
 });
 
+test('Legacy Single and Parley cards disable unavailable Handicap markets', () => {
+  const start = dart.indexOf('Widget _buildLegacyLayout(BuildContext context)');
+  const end = dart.indexOf('Widget _legacyTeamButton(', start);
+  const legacy = dart.slice(start, end);
+  assert.ok(start >= 0 && end > start, 'legacy fixture card layout exists');
+  assert.match(legacy, /if \(totalsSelection && !hasTotals\) return/);
+  assert.match(legacy, /if \(!totalsSelection && !hasHandicap\) return/);
+  assert.match(legacy, /hasHandicap \? \(\) => choose/);
+  assert.match(legacy, /hasTotals \? \(\) => choose\('Over'/);
+  assert.match(dart, /VoidCallback\? tap/);
+});
+
 test('Spark password recovery uses hashed PIN, private storage and Owner verification', () => {
   assert.match(dart, /recoveryCodeHash/);
   assert.match(dart, /sha256\s*\.convert/);

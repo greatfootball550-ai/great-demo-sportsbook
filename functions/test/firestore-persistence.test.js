@@ -779,10 +779,41 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       await assertSucceeds(batch.commit());
     }
 
+    // Owner credit and Agent-to-User transfer preserve both sides of the ledger.
+    {
+      const batch = writeBatch(ownerDb);
+      batch.update(doc(ownerDb, 'pointsAccounts', 'agentA'), {
+        balance: 3095, updatedAt: serverTimestamp(), lastTransactionId: 'owner-credit-agent',
+      });
+      batch.set(doc(ownerDb, 'pointsTransactions', 'owner-credit-agent'), {
+        type: 'ownerCredit', actorUid: OWNER_UID, senderUid: OWNER_UID, senderName: 'Owner',
+        receiverUid: 'agentA', receiverName: 'Agent A', userId: 'agentA', agentId: 'agentA',
+        amount: 100, senderBefore: 0, senderAfter: 0, receiverBefore: 2995, receiverAfter: 3095,
+        balanceBefore: 2995, balanceAfter: 3095, createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+    {
+      const batch = writeBatch(agentDb);
+      batch.update(doc(agentDb, 'pointsAccounts', 'agentA'), {
+        balance: 3055, updatedAt: serverTimestamp(), lastTransactionId: 'agent-transfer-user',
+      });
+      batch.update(doc(agentDb, 'pointsAccounts', 'userA'), {
+        balance: 8240, updatedAt: serverTimestamp(), lastTransactionId: 'agent-transfer-user',
+      });
+      batch.set(doc(agentDb, 'pointsTransactions', 'agent-transfer-user'), {
+        type: 'transfer', actorUid: 'agentA', senderUid: 'agentA', senderName: 'Agent A',
+        receiverUid: 'userA', receiverName: 'User A', userId: 'userA', agentId: 'agentA',
+        amount: 40, senderBefore: 3095, senderAfter: 3055, receiverBefore: 8200, receiverAfter: 8240,
+        balanceBefore: 8200, balanceAfter: 8240, createdAt: serverTimestamp(),
+      });
+      await assertSucceeds(batch.commit());
+    }
+
     const finalUserAccount = await getDoc(doc(ownerDb, 'pointsAccounts', 'userA'));
     const finalAgentAccount = await getDoc(doc(ownerDb, 'pointsAccounts', 'agentA'));
-    assert.equal(finalUserAccount.data().balance, 8200);
-    assert.equal(finalAgentAccount.data().balance, 2995);
+    assert.equal(finalUserAccount.data().balance, 8240);
+    assert.equal(finalAgentAccount.data().balance, 3055);
   } finally {
     await env.cleanup();
   }

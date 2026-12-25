@@ -6462,6 +6462,9 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
       final assignedAgentId = isAgentAccount
           ? user.uid
           : (profile['agentId']?.toString() ?? '');
+      if (!isAgentAccount && assignedAgentId.isEmpty) {
+        throw StateError('3D ထိုးရန် Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်။');
+      }
       if (!isAgentAccount && assignedAgentId.isNotEmpty) {
         final agentCode = profile['agentCode']?.toString() ?? '';
         final linkedAgentSnapshot = agentCode.isEmpty

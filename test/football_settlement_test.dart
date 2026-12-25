@@ -175,4 +175,62 @@ void main() {
     expect(result.status, 'refunded');
     expect(result.payout, 7);
   });
+
+  group('Myanmar Style settlement compatibility', () {
+    test('Myanmar Style negative quarter handicap settles half-loss on a draw', () {
+      final result = calculateFootballBetSettlement(
+        bet: {
+          'sourceMode': 'Myanmar Style',
+          'stake': 20,
+          'selections': [
+            selection(
+              matchId: 'myanmar-1',
+              team: 'Home FC',
+              marketKey: 'handicap',
+              line: -0.25,
+              odds: 1.95,
+            ),
+          ],
+        },
+        resultsByMatchId: {
+          'myanmar-1': {
+            'status': 'finished',
+            'homeScore': 1,
+            'awayScore': 1,
+          },
+        },
+      );
+      expect(result.status, 'halfLost');
+      expect(result.payout, 10);
+      expect(result.selectionResults.single['status'], 'halfLose');
+    });
+
+    test('Myanmar Style negative handicap returns selected decimal odds on a win', () {
+      final result = calculateFootballBetSettlement(
+        bet: {
+          'sourceMode': 'Myanmar Style',
+          'stake': 20,
+          'selections': [
+            selection(
+              matchId: 'myanmar-2',
+              team: 'Home FC',
+              marketKey: 'handicap',
+              line: -0.25,
+              odds: 1.95,
+            ),
+          ],
+        },
+        resultsByMatchId: {
+          'myanmar-2': {
+            'status': 'ft',
+            'homeScore': 2,
+            'awayScore': 0,
+          },
+        },
+      );
+      expect(result.status, 'won');
+      expect(result.payout, 39);
+      expect(result.selectionResults.single['status'], 'win');
+    });
+  });
 }

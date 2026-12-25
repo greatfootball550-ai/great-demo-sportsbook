@@ -213,6 +213,9 @@ test('Points debit approval has a Spark client processor and keeps Agent balance
   assert.match(settlementBackend, /status: 'failed'/);
   assert.match(dart, /where\('actorUid', isEqualTo: uid\)[\s\S]{0,180}snapshots\(\)/);
   assert.match(dart, /_processDebitRequest\(request\.id\)/);
+  assert.match(dart, /final retryableNetworkFailure = error is FirebaseException/);
+  assert.match(dart, /'unavailable'[\s\S]{0,180}'unknown'/);
+  assert.match(dart, /if \(retryableNetworkFailure \|\|[\s\S]{0,100}error is! StateError/);
   assert.match(dart, /runTransaction<bool>\(\(transaction\) async/);
   assert.match(dart, /if \(didSettle\) \{/);
   assert.match(dart, /viewingAgentHistory[\s\S]{0,120}User မှ Agent ထံ ရရှိသော Points/);

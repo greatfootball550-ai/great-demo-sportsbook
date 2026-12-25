@@ -370,6 +370,74 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
 
     // Owner closes the draw and settles the winning User bet in one transaction.
     const ownerDb = env.authenticatedContext(OWNER_UID).firestore();
+    // Agent may lower their own limit, but cannot exceed the Owner ceiling.
+    await assertFails(updateDoc(doc(agentDb, 'threeDAgentControls', 'agentA'), {
+      threeDLimit: 100001, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(agentDb, 'threeDAgentControls', 'agentA'), {
+      threeDLimit: 50000, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(agentDb, 'threeDAgentControls', 'agentA'), {
+      threeDLimit: 100000, updatedAt: serverTimestamp(),
+    }));
+
+    const rejected3dBet = async (number, betId, txId, currentStake) => {
+      const batch = writeBatch(userDb);
+      const amount = 1;
+      const userCounterId = 'userA_drawUser_' + number;
+      const agentCounterId = 'agentA_drawUser_' + number;
+      const nextStake = currentStake + amount;
+      batch.update(doc(userDb, 'pointsAccounts', 'userA'), {
+        balance: 49, updatedAt: serverTimestamp(), lastTransactionId: txId,
+      });
+      if (currentStake > 0) {
+        batch.update(doc(userDb, 'threeDUserCounters', userCounterId), {
+          totalStake: nextStake, lastBetId: betId, updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(userDb, 'threeDAgentNumberCounters', agentCounterId), {
+          totalStake: nextStake, lastBetId: betId, lastUserId: 'userA', updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(doc(userDb, 'threeDUserCounters', userCounterId), {
+          uid: 'userA', userId: 'userA', drawId: 'drawUser', number,
+          agentId: 'agentA', totalStake: nextStake, lastBetId: betId, updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(userDb, 'threeDAgentNumberCounters', agentCounterId), {
+          agentId: 'agentA', drawId: 'drawUser', number, totalStake: nextStake,
+          lastBetId: betId, lastUserId: 'userA', updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(doc(userDb, 'threeDBets', betId), {
+        userId: 'userA', userName: 'User A', agentIdAtPlacement: 'agentA',
+        agentNameAtPlacement: 'Agent A', drawId: 'drawUser', drawDate: '2026-12-25',
+        number, amount, settled: false, won: false, payout: 0,
+        counterId: userCounterId, pointsTransactionId: txId, createdAt: serverTimestamp(),
+      });
+      batch.set(doc(userDb, 'pointsTransactions', txId), {
+        type: '3dBet', actorUid: 'userA', senderUid: 'userA', receiverUid: '',
+        senderName: 'User A', receiverName: '', userId: 'userA', agentId: 'agentA',
+        amount, senderBefore: 50, senderAfter: 49, receiverBefore: 0, receiverAfter: 0,
+        balanceBefore: 50, balanceAfter: 49, drawId: 'drawUser',
+        threeDBetId: betId, counterId: userCounterId, number, createdAt: serverTimestamp(),
+      });
+      await assertFails(batch.commit());
+    };
+
+    // A 16th point is rejected when the Agent's per-number cap is 15.
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { threeDLimit: 15 }));
+    await rejected3dBet('027', 'bet-over-agent-limit', 'tx-over-agent-limit', 15);
+
+    // Agent-blocked numbers and Agent-wide temporary sales hold reject new bets.
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
+      threeDLimit: 100000, blockedNumbers: ['111'],
+    }));
+    await rejected3dBet('111', 'bet-blocked-number', 'tx-blocked-number', 0);
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
+      blockedNumbers: [], salesPaused: true,
+    }));
+    await rejected3dBet('222', 'bet-agent-sales-paused', 'tx-agent-sales-paused', 0);
+    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), { salesPaused: false }));
+
     await assertSucceeds(updateDoc(doc(ownerDb, 'threeDDraws', 'drawUser'), {
       isOpen: false,
       winningNumber: '027',

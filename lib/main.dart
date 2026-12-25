@@ -5383,7 +5383,6 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
     builder: (context, _) {
       final agents = AppStore.instance.agents.where((a) => a['active'] != false).toList();
       if (agents.isEmpty) return const Text('Active Agent မရှိသေးပါ။', style: TextStyle(color: pale));
-      final value = agents.any((a) => a['uid']?.toString() == selectedUid) ? selectedUid : agents.first['uid']?.toString();
       final selectedAgent = agents.firstWhere((a) => a['uid']?.toString() == selectedUid, orElse: () => <String, dynamic>{});
       return Column(children: [
         TextField(
@@ -5420,7 +5419,6 @@ class _PointsManagementPageState extends State<PointsManagementPage> {
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: green));
         final users = snapshot.data!.docs.map((d) => d.data()).where((u) => u['isActive'] != false && u['ownerBanned'] != true).toList();
         if (users.isEmpty) return const Text('ကိုယ့်အောက်မှာ Active User မရှိသေးပါ။', style: TextStyle(color: pale));
-        final value = users.any((u) => u['uid']?.toString() == selectedUid) ? selectedUid : users.first['uid']?.toString();
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: FirebaseFirestore.instance.collection('pointsAccounts').doc(user.uid).snapshots(),

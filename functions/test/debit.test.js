@@ -69,6 +69,7 @@ test('Debit settlement rejects spoofed actor, wrong Agent, insufficient balance 
   }), /Agent debit request is invalid/);
   assert.throws(() => buildDebitSettlement({
     ...base,
+    sourceAccount: { uid: 'user1', role: 'user', balance: 100 },
     request: { ...base.request, actorUid: 'forged-agent', creditedUid: 'forged-agent' },
   }), /Agent debit request is invalid/);
   assert.throws(() => buildDebitSettlement({

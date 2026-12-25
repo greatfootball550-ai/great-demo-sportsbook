@@ -114,6 +114,13 @@ test('Agent 3D limits, number blocks and exposure pages are wired to Firestore c
   assert.doesNotMatch(userCounterRules, /isAgent\(\) && resource\.data\.agentId/);
 });
 
+test('Unassigned Users cannot bypass the Owner-to-Agent 3D limit chain', () => {
+  assert.match(dart, /if \(!isAgentAccount && assignedAgentId\.isEmpty\)/);
+  assert.match(dart, /3D ထိုးရန် Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်/);
+  assert.match(rules, /return agentId is string && agentId != ''\s+&& exists/);
+  assert.doesNotMatch(rules, /return agentId == ''\s*\|\|/);
+});
+
 test('Agent-managed per-user 3D limits are persisted, bounded and enforced at bet time', () => {
   assert.match(dart, /Future<void> editUserThreeDLimit\(/);
   assert.match(dart, /'threeDLimit': limit/);

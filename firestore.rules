@@ -470,17 +470,21 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.debitRequestId)).data.status == 'approved'
         && getAfter(/databases/$(database)/documents/pointsDebitRequests/$(getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.debitRequestId)).data.transactionId == request.resource.data.lastTransactionId
       ) || (
-        isAgent()
-        && accountUid == request.auth.uid
+        signedIn()
         && resource.data.role == 'agent'
         && request.resource.data.uid == accountUid
         && request.resource.data.role == 'agent'
+        && (
+          (isAgent() && accountUid == request.auth.uid)
+          || (exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+            && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.agentId == accountUid)
+        )
         && request.resource.data.balance is number
         && request.resource.data.balance > resource.data.balance
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance', 'updatedAt', 'lastTransactionId'])
         && existsAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId))
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.type == 'agentDebit'
-        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.actorUid is string
+        && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.actorUid == request.auth.uid
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverUid == accountUid
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverBefore == resource.data.balance
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.lastTransactionId)).data.receiverAfter == request.resource.data.balance

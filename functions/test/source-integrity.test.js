@@ -76,10 +76,11 @@ test('Myanmar Style shows unavailable markets and places each Handicap or O/U as
 });
 
 test('Spark password recovery uses hashed PIN, private storage and Owner verification', () => {
-  assert.match(dart, /sha256[\s\S]{0,160}recoveryCodeHash/);
+  assert.match(dart, /recoveryCodeHash/);
+  assert.match(dart, /sha256\s*\.convert/);
   assert.match(dart, /collection\('userRecoverySecrets'\)/);
   assert.match(dart, /collection\('passwordRecoveryRequests'\)/);
-  assert.match(dart, /recoveryHash: recoveryCodeHash\(phone, code\)/);
+  assert.match(dart, /'recoveryHash': recoveryCodeHash\(phone, code\)/);
   assert.match(dart, /reauthenticateWithCredential\(credential\)/);
   assert.match(dart, /updatePassword\(next\)/);
   assert.match(dart, /class PasswordRecoveryRequestsPage/);

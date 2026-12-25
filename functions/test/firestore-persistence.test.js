@@ -136,6 +136,27 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         balance: 100,
         lastTransactionId: 'seed-user-c',
       });
+      await setDoc(doc(db, 'userProfiles', 'userD'), {
+        uid: 'userD',
+        role: 'user',
+        displayName: '3D Disabled User',
+        isActive: true,
+        bettingEnabled: true,
+        is3DEnabled: false,
+        ownerBanned: false,
+        agentId: 'agentA',
+        agentName: 'Agent A',
+        agentCode: '123456',
+        minBetLimit: 5,
+        maxBetLimit: 50,
+      });
+      await setDoc(doc(db, 'pointsAccounts', 'userD'), {
+        uid: 'userD',
+        role: 'user',
+        agentId: 'agentA',
+        balance: 100,
+        lastTransactionId: 'seed-user-d',
+      });
       await setDoc(doc(db, 'pointsAccounts', 'agentA'), {
         uid: 'agentA',
         role: 'agent',
@@ -436,6 +457,20 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
         createdAt: serverTimestamp(),
       });
       await assertSucceeds(batch.commit());
+    }
+
+    // Agent-disabled 3D permission is enforced by Firestore, not only the UI.
+    {
+      const disabledDb = env.authenticatedContext('userD').firestore();
+      await assertFails(setDoc(doc(disabledDb, 'threeDUserCounters', 'userD_drawUser_444'), {
+        uid: 'userD',
+        userId: 'userD',
+        drawId: 'drawUser',
+        number: '444',
+        totalStake: 5,
+        lastBetId: 'bet-3d-disabled',
+        updatedAt: serverTimestamp(),
+      }));
     }
 
     // An unassigned User must not bypass the Owner -> Agent -> User 3D limit chain.

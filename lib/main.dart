@@ -2244,7 +2244,7 @@ class _MainShellState extends State<MainShell> {
   final pages = const [
     HomePage(),
     FootballPage(),
-    BetSlipPage(),
+    PublicChatPage(),
     AccountPage(),
   ];
 
@@ -2274,9 +2274,9 @@ class _MainShellState extends State<MainShell> {
             label: 'Football',
           ),
           NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Bet Slip',
+            icon: Icon(Icons.chat_bubble_outline),
+            selectedIcon: Icon(Icons.chat_bubble),
+            label: 'Chat',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
@@ -2454,18 +2454,41 @@ class HomePage extends StatelessWidget {
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
             childAspectRatio: 1.1,
-            children: [
-              _shortcut(context, 'Parley', Icons.link, 'Parley'),
-              _shortcut(context, 'Single', Icons.sports_soccer, 'Single'),
-              _shortcut(context, '3D Demo', Icons.confirmation_number, '3D Demo'),
-              _shortcut(context, 'Result', Icons.emoji_events, 'Result'),
-              _shortcut(context, 'Myanmar Style', Icons.chat, 'Myanmar Style'),
-              _shortcut(context, 'My Bet Slip', Icons.receipt_long, 'Bet Slip'),
-              _shortcut(context, 'Recharge', Icons.add_circle, 'Recharge'),
-              _shortcut(context, 'Withdraw', Icons.remove_circle, 'Withdraw'),
-              if (appRole == 'agent') _shortcut(context, 'My Users', Icons.people_alt, 'My Users'),
-              if (appRole == 'user') _shortcut(context, 'My Agent', Icons.support_agent, 'My Agent'),
-            ],
+            children: appRole == 'owner'
+                ? [
+                    _shortcut(context, 'Single', Icons.sports_soccer, 'Single'),
+                    _shortcut(context, 'Parley', Icons.link, 'Parley'),
+                    _shortcut(context, 'Myanmar Style', Icons.style, 'Myanmar Style'),
+                    _shortcut(context, 'Result', Icons.emoji_events, 'Result'),
+                    _shortcut(context, '3D Management', Icons.grid_view, '3D Management'),
+                    _shortcut(context, 'Point Approval', Icons.fact_check, 'Point Approval'),
+                    _shortcut(context, 'Distribute Points', Icons.swap_horiz, 'Distribute Points'),
+                    _shortcut(context, 'Owner Dashboard', Icons.dashboard, 'Owner Dashboard'),
+                    _shortcut(context, 'Limit Setting', Icons.tune, 'Limit Setting'),
+                  ]
+                : appRole == 'agent'
+                    ? [
+                        _shortcut(context, 'Parley', Icons.link, 'Parley'),
+                        _shortcut(context, 'Single', Icons.sports_soccer, 'Single'),
+                        _shortcut(context, 'Myanmar Style', Icons.style, 'Myanmar Style'),
+                        _shortcut(context, 'Result', Icons.emoji_events, 'Result'),
+                        _shortcut(context, '3D ဝိုင်းစာရင်း', Icons.grid_view, 'Agent 3D List'),
+                        _shortcut(context, 'Limit Setting', Icons.tune, 'Limit Setting'),
+                        _shortcut(context, 'Point Approval', Icons.fact_check, 'Point Approval'),
+                        _shortcut(context, 'Point History', Icons.history, 'Point History'),
+                        _shortcut(context, 'Distribute Points', Icons.swap_horiz, 'Distribute Points'),
+                      ]
+                    : [
+                        _shortcut(context, 'Single', Icons.sports_soccer, 'Single'),
+                        _shortcut(context, 'Parley', Icons.link, 'Parley'),
+                        _shortcut(context, 'Myanmar Style', Icons.style, 'Myanmar Style'),
+                        _shortcut(context, 'Result', Icons.emoji_events, 'Result'),
+                        _shortcut(context, '3D', Icons.confirmation_number, '3D Demo'),
+                        _shortcut(context, '3D စာရင်း', Icons.receipt_long, '3D History'),
+                        _shortcut(context, 'Point Approval', Icons.fact_check, 'Point Approval'),
+                        _shortcut(context, 'Point History', Icons.history, 'Point History'),
+                        _shortcut(context, 'My Agent', Icons.support_agent, 'My Agent'),
+                      ],
           ),
         ),
       ],
@@ -2501,6 +2524,20 @@ class HomePage extends StatelessWidget {
           Navigator.push(context, MaterialPageRoute(builder: (_) => const MyAgentPage()));
         } else if (action == 'My Users') {
           Navigator.push(context, MaterialPageRoute(builder: (_) => const UserManagementPage()));
+        } else if (action == '3D History') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const ThreeDBetHistoryPage()));
+        } else if (action == 'Point Approval') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const PointsApprovalPage()));
+        } else if (action == 'Point History') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const PointsHistoryPage()));
+        } else if (action == 'Distribute Points') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const PointsManagementPage()));
+        } else if (action == '3D Management' && appRole == 'owner') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const ThreeDRiskOverviewPage()));
+        } else if (action == 'Agent 3D List') {
+          showMessage(context, 'Agent 3D ဝိုင်းစာရင်းကို နောက်အဆင့်တွင် ချိတ်ဆက်ပါမည်။');
+        } else if (action == 'Owner Dashboard' || action == 'Limit Setting') {
+          showMessage(context, '$title စာမျက်နှာကို နောက်အဆင့်တွင် ချိတ်ဆက်ပါမည်။');
         } else if (action == '3D Demo') {
           Navigator.push(
             context,
@@ -2546,6 +2583,28 @@ class HomePage extends StatelessWidget {
   }
 }
 
+
+class PublicChatPage extends StatelessWidget {
+  const PublicChatPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: navy,
+      appBar: AppBar(title: const Text('PUBLIC CHAT')),
+      body: const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Public Chat ကို Firebase Security Rules နှင့် Spam ကာကွယ်မှု စစ်ဆေးပြီးမှ ဖွင့်ပေးပါမည်။',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: pale, fontSize: 14),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _ChatBubble extends StatelessWidget {
   final String text;

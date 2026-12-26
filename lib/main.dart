@@ -4105,6 +4105,73 @@ class AccountPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
+    final items = <Widget>[
+      _accountItem(
+        Icons.person,
+        'My Profile',
+        user?.email ?? 'Account profile',
+        () => Navigator.push(context, MaterialPageRoute(
+          builder: (_) => const MyProfilePage(),
+        )),
+      ),
+      _accountItem(
+        Icons.lock_outline,
+        'Change Password',
+        'Update your login password',
+        () => Navigator.push(context, MaterialPageRoute(
+          builder: (_) => const ChangePasswordPage(),
+        )),
+      ),
+      if (appRole == 'user' || appRole == 'agent')
+        _accountItem(
+          Icons.key,
+          'Recovery PIN',
+          'Set or update your password recovery PIN',
+          () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => const RecoveryCodeSetupPage(),
+          )),
+        ),
+      if (appRole == 'agent')
+        _accountItem(
+          Icons.groups_outlined,
+          'My Users',
+          'View users assigned to this Agent',
+          () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => const UserManagementPage(),
+          )),
+        ),
+      if (appRole == 'owner')
+        _accountItem(
+          Icons.groups_outlined,
+          'My Agents',
+          'Manage Agent accounts',
+          () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => const AgentManagementPage(),
+          )),
+        ),
+      if (appRole == 'owner')
+        _accountItem(
+          Icons.rule,
+          'Terms & Conditions',
+          'Edit the terms shown after sign in',
+          () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => const AdminPage(),
+          )),
+        ),
+      _accountItem(
+        Icons.language,
+        'Language',
+        AppStore.instance.english ? 'English' : 'မြန်မာ',
+        () => AppStore.instance.toggleLanguage(),
+      ),
+      if (user != null)
+        _accountItem(
+          Icons.logout,
+          'Logout',
+          user.email ?? '',
+          () async => FirebaseAuth.instance.signOut(),
+        ),
+    ];
 
     return ListView(
       children: [
@@ -4114,166 +4181,7 @@ class AccountPage extends StatelessWidget {
           child: balanceCard(),
         ),
         const SizedBox(height: 15),
-        _accountItem(
-          Icons.person,
-          'My Profile',
-          user?.email ?? 'User',
-          () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const MyProfilePage(),
-              ),
-            );
-          },
-        ),
-        _accountItem(
-          Icons.lock_outline,
-          'Change Password',
-          'Update your login password',
-          () => Navigator.push(context, MaterialPageRoute(
-            builder: (_) => const ChangePasswordPage(),
-          )),
-        ),
-        if (appRole == 'user') _accountItem(
-          Icons.key,
-          'Set Recovery PIN',
-          'Set or update your password recovery code',
-          () => Navigator.push(context, MaterialPageRoute(
-            builder: (_) => const RecoveryCodeSetupPage(),
-          )),
-        ),
-        if (appRole == 'owner') _accountItem(
-          Icons.lock_reset,
-          'Password Recovery Requests',
-          'Verify Users using their Recovery PIN',
-          () => Navigator.push(context, MaterialPageRoute(
-            builder: (_) => const PasswordRecoveryRequestsPage(),
-          )),
-        ),
-        _accountItem(
-          Icons.history,
-          appRole == 'owner' ? 'Users Bet History' : 'My Bet History',
-          'View prediction history',
-          () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const BetHistoryPage(),
-              ),
-            );
-          },
-        ),
-        _accountItem(
-          Icons.fact_check_outlined,
-          'Points Approval',
-          'Review pending Points deduction requests',
-          () {
-            Navigator.push(context, MaterialPageRoute(
-              builder: (_) => const PointsApprovalPage(),
-            ));
-          },
-        ),
-        _accountItem(
-          Icons.account_balance_wallet,
-          'Points History',
-          'Demo points transactions',
-          () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const PointsHistoryPage(),
-              ),
-            );
-          },
-        ),
-        if (appRole == 'user') _accountItem(
-          Icons.support_agent,
-          'My Agent',
-          'View assigned Agent',
-          () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const MyAgentPage(),
-              ),
-            );
-          },
-        ),
-        if (appRole == 'agent') AnimatedBuilder(
-          animation: AppStore.instance,
-          builder: (context, _) {
-            if (AppStore.instance.currentAgent == null) return const SizedBox.shrink();
-            return _accountItem(
-              Icons.account_balance_wallet,
-              'Distribute Demo Points',
-              'Transfer Points to your assigned Users',
-              () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => const PointsManagementPage(),
-              )),
-            );
-          },
-        ),
-        if (appRole == 'agent') AnimatedBuilder(
-          animation: AppStore.instance,
-          builder: (context, _) {
-            if (AppStore.instance.currentAgent == null) {
-              return const SizedBox.shrink();
-            }
-            return _accountItem(
-              Icons.groups_outlined,
-              'My Users',
-              'Manage users and their betting limits',
-              () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const UserManagementPage(),
-                  ),
-                );
-              },
-            );
-          },
-        ),
-        _accountItem(
-          Icons.language,
-          'Language',
-          AppStore.instance.english ? 'English' : 'မြန်မာ',
-          () => AppStore.instance.toggleLanguage(),
-        ),
-        if (appRole == 'owner') _accountItem(
-          Icons.admin_panel_settings,
-          'Owner Management',
-          'Owner သီးသန့် စီမံခန့်ခွဲမှုများ',
-          () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const AdminPage(),
-              ),
-            );
-          },
-        ),
-        if (user != null)
-          _accountItem(
-            Icons.logout,
-            'Logout',
-            user.email ?? '',
-            () async {
-              await FirebaseAuth.instance.signOut();
-            },
-          ),
-        const Padding(
-          padding: EdgeInsets.all(20),
-          child: Text(
-            'Great SPORTSBOOK • Demo Version\nPoints have no cash value.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white38,
-              fontSize: 11,
-            ),
-          ),
-        ),
+        ...items,
       ],
     );
   }
@@ -4288,15 +4196,9 @@ class AccountPage extends StatelessWidget {
     title: Text(title, style: const TextStyle(color: pale)),
     subtitle: Text(
       subtitle,
-      style: const TextStyle(
-        color: Colors.white54,
-        fontSize: 12,
-      ),
+      style: const TextStyle(color: Colors.white54, fontSize: 12),
     ),
-    trailing: const Icon(
-      Icons.chevron_right,
-      color: Colors.white38,
-    ),
+    trailing: const Icon(Icons.chevron_right, color: Colors.white38),
     onTap: tap,
   );
 }

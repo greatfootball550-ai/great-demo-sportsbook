@@ -6533,7 +6533,7 @@ class _AdminPageState extends State<AdminPage> {
     try {
       final ref = FirebaseFirestore.instance.collection('app_config').doc('main');
       final snapshot = await ref.get();
-      final current = int.tryParse(snapshot.data()?['termsVersion']?.toString() ?? '') ?? 0;
+      final current = int.tryParse(snapshot.data()?['termsVersion']?.toString() ?? '') ?? 1;
       await ref.set({
         'termsText': terms,
         'termsVersion': (current + 1).toString(),

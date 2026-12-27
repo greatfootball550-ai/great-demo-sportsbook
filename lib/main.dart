@@ -4613,7 +4613,7 @@ class AccountPage extends StatelessWidget {
   );
 }
 
-// USER MANAGEMENT / AGENT-ASSIGNED USER BET LIMITS
+// USER MANAGEMENT / AGENT-ASSIGNED USER DIRECTORY
 class UserManagementPage extends StatefulWidget {
   const UserManagementPage({super.key});
 

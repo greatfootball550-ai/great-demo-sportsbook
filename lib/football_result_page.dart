@@ -182,7 +182,8 @@ class _FootballResultPageState extends State<FootballResultPage> {
         asText = parts.group(2)!;
       }
     }
-    final hs = num.tryParse(hsText), as = num.tryParse(asText);
+    final homeScoreValue = num.tryParse(hsText);
+    final awayScoreValue = num.tryParse(asText);
     final defaultStatus = m.containsKey('matchIsFinished')
         ? (m['matchIsFinished'] == true ? 'finished' : 'scheduled')
         : (apiStatus['short'] ?? apiStatus['long'] ?? 'finished').toString();
@@ -208,15 +209,17 @@ class _FootballResultPageState extends State<FootballResultPage> {
       'void', 'cancelled', 'canceled', 'abandoned', 'postponed'
     }.contains(status);
     if (!isVoid &&
-        (hs == null || as == null || hs < 0 || as < 0 || hs % 1 != 0 || as % 1 != 0)) {
+        (homeScoreValue == null || awayScoreValue == null ||
+            homeScoreValue < 0 || awayScoreValue < 0 ||
+            homeScoreValue % 1 != 0 || awayScoreValue % 1 != 0)) {
       throw FormatException(home + ' vs ' + away + ' Score မမှန်ပါ။');
     }
     return {
       if (id.isNotEmpty) 'matchId': id,
       'home': home,
       'away': away,
-      if (!isVoid) 'homeScore': hs!.toInt(),
-      if (!isVoid) 'awayScore': as!.toInt(),
+      if (!isVoid) 'homeScore': homeScoreValue!.toInt(),
+      if (!isVoid) 'awayScore': awayScoreValue!.toInt(),
       'status': status,
       'approved': false,
       'source': source,

@@ -1846,9 +1846,7 @@ class PasswordRecoveryRequestPage extends StatefulWidget {
 }
 
 class _PasswordRecoveryRequestPageState extends State<PasswordRecoveryRequestPage> {
-  bool calling = false;
-
-  Future<void> callOwner(String rawPhone) async {
+    Future<void> callOwner(String rawPhone) async {
     final phone = normalizePhone(rawPhone);
     if (phone.length < 7 || phone.length > 15) {
       showMessage(context, 'Owner Team ဖုန်းနံပါတ် မှန်ကန်မှုမရှိပါ။');

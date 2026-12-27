@@ -1151,6 +1151,66 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
 
+    // Public room: signed-in members can read at most the latest 50 messages.
+    match /chatMessages/{messageId} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit != null
+        && request.query.limit <= 50;
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'role', 'message', 'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 40
+        && request.resource.data.role in ['owner', 'agent', 'user']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 300
+        && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(database)/documents/chatMutes/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/chatRateLimits/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/chatRateLimits/$(request.auth.uid)).data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/chatRateLimits/$(request.auth.uid)).data.lastSentAt == request.time;
+
+      allow update: if false;
+      allow delete: if isOwner();
+    }
+
+    // Per-account throttle state. Message and throttle writes must be atomic.
+    match /chatRateLimits/{userUid} {
+      allow read: if signedIn() && request.auth.uid == userUid;
+
+      allow create: if signedIn()
+        && request.auth.uid == userUid
+        && request.resource.data.keys().hasOnly(['uid', 'lastSentAt'])
+        && request.resource.data.uid == userUid
+        && request.resource.data.lastSentAt == request.time;
+
+      allow update: if signedIn()
+        && request.auth.uid == userUid
+        && resource.data.uid == userUid
+        && request.resource.data.keys().hasOnly(['uid', 'lastSentAt'])
+        && request.resource.data.uid == userUid
+        && request.resource.data.lastSentAt == request.time
+        && request.time >= resource.data.lastSentAt + duration.value(5, 's');
+
+      allow delete: if false;
+    }
+
+    // Owner-managed public-chat mute list.
+    match /chatMutes/{userUid} {
+      allow read: if isOwner() || (signedIn() && request.auth.uid == userUid);
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['uid', 'mutedBy', 'mutedAt'])
+        && request.resource.data.uid == userUid
+        && request.resource.data.mutedBy == request.auth.uid
+        && request.resource.data.mutedAt == request.time;
+      allow delete: if isOwner();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1128,7 +1128,32 @@ class _AuthGateState extends State<AuthGate> {
                         onReject: () => FirebaseAuth.instance.signOut(),
                       );
                     }
-                    return const MainShell();
+                    if (appRole != 'user') return const MainShell();
+                    // Agent-created User accounts must set a Recovery PIN after
+                    // accepting Terms. No app navigation or betting is available
+                    // until the private hashed Recovery PIN document exists.
+                    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                      stream: FirebaseFirestore.instance
+                          .collection('userRecoverySecrets').doc(user.uid).snapshots(),
+                      builder: (context, recoverySnapshot) {
+                        if (recoverySnapshot.connectionState == ConnectionState.waiting) {
+                          return const Scaffold(
+                            body: Center(child: CircularProgressIndicator(color: green)),
+                          );
+                        }
+                        if (recoverySnapshot.hasError) {
+                          return RoleCheckErrorPage(
+                            message: 'Recovery PIN အခြေအနေ စစ်ဆေးမရပါ။ Internet နှင့် Firestore Rules ကို စစ်ဆေးပါ။',
+                            onRetry: () => setState(() {}),
+                            onLogout: () => FirebaseAuth.instance.signOut(),
+                          );
+                        }
+                        if (!recoverySnapshot.data!.exists) {
+                          return const RecoveryCodeSetupPage(mandatory: true);
+                        }
+                        return const MainShell();
+                      },
+                    );
                   },
                 );
               },
@@ -1966,7 +1991,8 @@ class _PasswordRecoveryRequestPageState extends State<PasswordRecoveryRequestPag
 }
 
 class RecoveryCodeSetupPage extends StatefulWidget {
-  const RecoveryCodeSetupPage({super.key});
+  final bool mandatory;
+  const RecoveryCodeSetupPage({super.key, this.mandatory = false});
 
   @override
   State<RecoveryCodeSetupPage> createState() => _RecoveryCodeSetupPageState();
@@ -2006,7 +2032,7 @@ class _RecoveryCodeSetupPageState extends State<RecoveryCodeSetupPage> {
       }, SetOptions(merge: true));
       if (mounted) {
         showMessage(context, 'Recovery PIN သိမ်းဆည်းပြီးပါပြီ။ လုံခြုံသောနေရာတွင် မှတ်ထားပါ။');
-        Navigator.pop(context);
+        if (!widget.mandatory) Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) showMessage(context, 'Recovery PIN သိမ်းမရပါ: $e');
@@ -2017,12 +2043,22 @@ class _RecoveryCodeSetupPageState extends State<RecoveryCodeSetupPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Set Recovery PIN')),
+        appBar: AppBar(
+          title: const Text('Set Recovery PIN'),
+          automaticallyImplyLeading: !widget.mandatory,
+        ),
         body: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (widget.mandatory) ...[
+              const Text(
+                'သင့်အကောင့်ကို Agent က ဖန်တီးပေးထားပါသည်။ Terms ကို လက်ခံပြီးနောက် Recovery PIN သတ်မှတ်ရန် လိုအပ်ပါသည်။ Recovery PIN မသတ်မှတ်မချင်း App ကို ဆက်သုံးခြင်းနှင့် Bet လုပ်ခြင်း မပြုနိုင်ပါ။',
+                style: TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.bold, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+            ],
             const Text(
-              'Recovery PIN သည် ၁၀–၁၆ ဂဏန်း ဖြစ်ရပါမည်။ Password မေ့သွားပါက Owner က အကောင့်ပိုင်ရှင်ဖြစ်ကြောင်း စစ်ဆေးရန် အသုံးပြုမည်။',
+              'Recovery PIN သည် ၁၀–၁၆ ဂဏန်း ဖြစ်ရပါမည်။ Password မေ့သွားပါက Owner က အကောင့်ပိုင်ရှင်ဖြစ်ကြောင်း စစ်ဆေးရန် အသုံးပြုမည်။ PIN ကို မည်သူ့ကိုမျှ မမျှဝေပါနှင့်။',
               style: TextStyle(color: pale),
             ),
             const SizedBox(height: 16),

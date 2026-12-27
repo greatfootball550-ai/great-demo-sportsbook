@@ -797,6 +797,10 @@ class AppStore extends ChangeNotifier {
       lastBetError = 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။';
       return false;
     }
+    if (appRole == 'agent') {
+      lastBetError = 'Agent အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။';
+      return false;
+    }
     if (!pointsAccountLoaded) {
       try {
         await loadPointsAccount();
@@ -815,33 +819,6 @@ class AppStore extends ChangeNotifier {
       return false;
     }
 
-    Map<String, dynamic>? agent = currentAgent;
-    if (agent == null) {
-      try {
-        final ownAgent = await FirebaseFirestore.instance
-            .collection('agents').doc(signedInUser.uid).get();
-        if (ownAgent.exists) agent = ownAgent.data();
-      } catch (e) {
-        debugPrint('Own Agent profile lookup: $e');
-      }
-    }
-    if (agent != null) {
-      final freshAgent = await FirebaseFirestore.instance.collection('agents').doc(signedInUser.uid).get();
-      final agentData = freshAgent.data();
-      if (!freshAgent.exists || agentData == null || agentData['active'] != true) {
-        lastBetError = 'Agent အကောင့်သည် Active မဖြစ်ပါ။';
-        return false;
-      }
-      agent = agentData;
-      if (agentData['bettingEnabled'] == false) { lastBetError = 'Owner က Agent Betting ခွင့်ကို ပိတ်ထားပါသည်။'; return false; }
-      final minLimit = (agentData['minLimit'] as num?)?.toDouble() ?? 0;
-      final maxLimit = (agentData['maxLimit'] as num?)?.toDouble() ?? 0;
-      if (stake < minLimit || stake > maxLimit) {
-        lastBetError = 'Agent Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
-        return false;
-      }
-    }
-
     String agentIdAtPlacement = '';
     String agentNameAtPlacement = '';
     String accountDisplayName = 'Account';
@@ -849,45 +826,50 @@ class AppStore extends ChangeNotifier {
       final profileSnapshot = await FirebaseFirestore.instance
           .collection('userProfiles').doc(signedInUser.uid).get();
       final profile = profileSnapshot.data();
-      accountDisplayName = profile?['displayName']?.toString()
-          ?? agent?['name']?.toString() ?? 'Account';
-      if (agent == null && (profile == null || profile['role'] != 'user' || profile['isActive'] == false || profile['ownerBanned'] == true || profile['bettingEnabled'] == false)) {
-        lastBetError = 'User အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။'; return false;
+      if (!profileSnapshot.exists || profile == null ||
+          profile['role'] != 'user' || profile['isActive'] == false ||
+          profile['ownerBanned'] == true || profile['bettingEnabled'] == false) {
+        lastBetError = 'User အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။';
+        return false;
       }
-      final assignedAgentId = profile?['agentId']?.toString() ?? '';
-      if (agent == null && assignedAgentId.isEmpty) {
+      accountDisplayName = profile['displayName']?.toString() ?? 'User';
+      final assignedAgentId = profile['agentId']?.toString() ?? '';
+      if (assignedAgentId.isEmpty) {
         lastBetError = 'Betting မလုပ်မီ Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်။';
         return false;
       }
-      if (assignedAgentId.isNotEmpty) {
-        final code = profile?['agentCode']?.toString() ?? '';
-        final codeSnapshot = code.isEmpty ? null : await FirebaseFirestore.instance
-            .collection('agentCodes').doc(code).get();
-        final linked = codeSnapshot?.data();
-        if (codeSnapshot == null || !codeSnapshot.exists ||
-            linked?['uid'] != assignedAgentId || linked?['active'] != true || linked?['bettingEnabled'] == false) {
-          lastBetError = 'ချိတ်ဆက်ထားသော Agent သည် Active မဖြစ်တော့ပါ။';
-          return false;
-        }
-        final minLimit = (profile?['minBetLimit'] as num?)?.toDouble() ?? 0;
-        final maxLimit = (profile?['maxBetLimit'] as num?)?.toDouble() ?? 0;
-        final agentMin = (linked?['minLimit'] as num?)?.toDouble() ?? 0;
-        final agentMax = (linked?['maxLimit'] as num?)?.toDouble() ?? 0;
-        if (maxLimit <= 0 || stake < minLimit || stake > maxLimit ||
-            stake < agentMin || stake > agentMax) {
-          lastBetError = maxLimit <= 0
-              ? 'Agent မှ User Bet Limit မသတ်မှတ်ရသေးပါ။'
-              : 'User Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
-          return false;
-        }
-        agentIdAtPlacement = assignedAgentId;
-        agentNameAtPlacement = profile?['agentName']?.toString() ?? '';
-      } else if (agent != null) {
-        agentIdAtPlacement = signedInUser.uid;
-        agentNameAtPlacement = agent['name']?.toString() ?? '';
+
+      final code = profile['agentCode']?.toString() ?? '';
+      final db = FirebaseFirestore.instance;
+      final codeSnapshot = code.isEmpty
+          ? null
+          : await db.collection('agentCodes').doc(code).get();
+      final linked = codeSnapshot?.data();
+      if (codeSnapshot == null || !codeSnapshot.exists ||
+          linked?['uid'] != assignedAgentId || linked?['active'] != true ||
+          linked?['bettingEnabled'] == false) {
+        lastBetError = 'ချိတ်ဆက်ထားသော Agent သည် Active မဖြစ်တော့ပါ။';
+        return false;
       }
+
+      final limitSnapshot = await db
+          .collection('agentUserLimits').doc(assignedAgentId).get();
+      final limits = limitSnapshot.data();
+      if (!limitSnapshot.exists || limits == null) {
+        lastBetError = 'Agent မှ User အားလုံးအတွက် Single / Parley Limit မသတ်မှတ်ရသေးပါ။';
+        return false;
+      }
+      final isParley = slipType == 'Parley';
+      final minLimit = (limits[isParley ? 'parleyMin' : 'singleMin'] as num?)?.toDouble() ?? 0;
+      final maxLimit = (limits[isParley ? 'parleyMax' : 'singleMax'] as num?)?.toDouble() ?? 0;
+      if (maxLimit <= 0 || stake < minLimit || stake > maxLimit) {
+        lastBetError = '${isParley ? 'Parley' : 'Single / Myanmar Style'} Bet Limit သည် $minLimit မှ $maxLimit အတွင်း ဖြစ်ရပါမည်။';
+        return false;
+      }
+      agentIdAtPlacement = assignedAgentId;
+      agentNameAtPlacement = profile['agentName']?.toString() ?? '';
     } catch (e) {
-      debugPrint('Bet Agent attribution read: $e');
+      debugPrint('Bet Agent attribution / uniform limit read: $e');
       lastBetError = 'User / Agent Limit စစ်ဆေးမရပါ။ Internet / Firestore Rules စစ်ဆေးပါ။';
       return false;
     }

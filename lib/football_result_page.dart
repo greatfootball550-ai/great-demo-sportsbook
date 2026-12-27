@@ -542,7 +542,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
                 TextField(controller: sourceUrl, keyboardType: TextInputType.url,
                   decoration: const InputDecoration(labelText: 'HTTPS Source API URL')),
                 TextField(controller: apiKey, obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Optional Bearer API Key (local only)')),
+                  decoration: const InputDecoration(labelText: 'Optional Bearer API Key (not API-Football)')),
                 const Text(
                   'Production API Key ကို APK ထဲတွင် မထည့်ပါနှင့်။ Provider ခွင့်ပြုချက်ရပြီးမှ GitHub Actions Secret မှတစ်ဆင့် Result Sync လုပ်ပါမည်။',
                   style: TextStyle(color: Colors.orangeAccent, fontSize: 11),

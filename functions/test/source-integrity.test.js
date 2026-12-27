@@ -200,6 +200,17 @@ test('Owner Dashboard and uniform Owner 3D ceiling are connected', () => {
   assert.match(dart, /ThreeDAgentLimitManagementPage\(\)/);
 });
 
+test('3D User statement is grouped by draw and receives a seven-day expiry after result', () => {
+  assert.match(dart, /final grouped = <String, List<QueryDocumentSnapshot/);
+  assert.match(dart, /statementExpiresAt/);
+  assert.match(dart, /const Duration\(days: 7\)/);
+  assert.match(dart, /\.join\('\\n'\)/);
+  assert.match(dart, /Text\('\\*\\*\\*\\*\\*\\*\\*\\*\\*\\*\\*'/);
+  assert.match(dart, /Text\('\$total PTS'/);
+  assert.match(functions, /statementExpiresAt/);
+  assert.match(functions, /7 \* 24 \* 60 \* 60 \* 1000/);
+});
+
 test('Owner and Agent Single / Parley limits are uniform and enforced by Firestore', () => {
   assert.match(dart, /class AgentUserLimitManagementPage extends StatefulWidget/);
   assert.match(dart, /collection\('agentUserLimits'\)\.doc\(uid\)\.set/);

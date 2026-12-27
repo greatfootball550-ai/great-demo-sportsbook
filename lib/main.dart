@@ -7573,75 +7573,82 @@ class ThreeDBetHistoryPage extends StatelessWidget {
 class ThreeDAgentLimitManagementPage extends StatefulWidget {
   const ThreeDAgentLimitManagementPage({super.key});
   @override
-  State<ThreeDAgentLimitManagementPage> createState()=>_ThreeDAgentLimitManagementPageState();
+  State<ThreeDAgentLimitManagementPage> createState() => _ThreeDAgentLimitManagementPageState();
 }
-class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagementPage>{
-  Future<void> edit(Map<String,dynamic> agent)async{
-    final uid=agent['uid'].toString(),ref=FirebaseFirestore.instance.collection('threeDAgentControls').doc(agent['uid'].toString());
-    final snap=await ref.get(),old=snap.data()??<String,dynamic>{};
-    final c=TextEditingController(text:(old['ownerThreeDLimit']??50000).toString());
-    final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(
-      backgroundColor:panel,title:const Text('AGENT 3D LIMIT',style:TextStyle(color:green)),
-      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(agent['name']?.toString()??'Agent',style:const TextStyle(color:pale,fontWeight:FontWeight.bold)),
-        const SizedBox(height:8),const Text('ဂဏန်းတစ်ကွက်အတွက် Owner အများဆုံးခွင့်ပြုမည့် Amt',style:TextStyle(color:Colors.white70,fontSize:12)),
-        TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Owner 3D Limit',filled:true,fillColor:navy)),
-        Text('လက်ရှိ Agent Limit: ${old['threeDLimit']??'မသတ်မှတ်ရသေး'}',style:const TextStyle(color:Colors.white54,fontSize:11)),
-      ]),
-      actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('CANCEL')),ElevatedButton(onPressed:()=>Navigator.pop(d,true),child:const Text('SAVE'))],
-    ));
-    if(ok==true){
-      final ceiling=int.tryParse(c.text.trim());
-      if(ceiling==null||ceiling<0)showMessage(context,'Limit ကို သုည သို့မဟုတ် အပေါင်းကိန်း ထည့်ပါ။');
-      else{
-        final previous=(old['threeDLimit'] as num?)?.toInt()??ceiling;
-        await ref.set({'agentId':uid,'ownerThreeDLimit':ceiling,'threeDLimit':previous>ceiling?ceiling:previous,
-          'blockedNumbers':old['blockedNumbers'] is List?old['blockedNumbers']:<String>[],
-          'salesPaused':old['salesPaused']==true,'updatedAt':FieldValue.serverTimestamp()},SetOptions(merge:true));
-        if(mounted)showMessage(context,'Owner 3D Limit သိမ်းပြီးပါပြီ။');
-      }
-    }
-    c.dispose();
-  }
+
+class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagementPage> {
+  final limitController = TextEditingController(text: '5000');
+  bool loading = true, saving = false;
+
   @override
-  Widget build(BuildContext context){
-    if(!AppStore.instance.isOwner)return const Scaffold(body:Center(child:Text('Owner သာ အသုံးပြုနိုင်ပါသည်။')));
-    return Scaffold(appBar:AppBar(title:const Text('Agent 3D Limit Management')),
-      body:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('agents').snapshots(),builder:(context,s){
-        if(s.hasError)return const Center(child:Text('Agent စာရင်း ဖတ်မရပါ။'));
-        if(!s.hasData)return const Center(child:CircularProgressIndicator(color:green));
-        return ListView(padding:const EdgeInsets.all(12),children:[
-          const Card(color:panel,child:Padding(padding:EdgeInsets.all(12),child:Text('Owner က Agent တစ်ဦးချင်းစီအတွက် Ceiling သတ်မှတ်ပေးမည်။ Agent က ထို Ceiling အတွင်းမှသာ ကိုယ်ပိုင် Limit ထားနိုင်မည်။',style:TextStyle(color:pale)))),
-          for(final a in s.data!.docs)FutureBuilder<DocumentSnapshot<Map<String,dynamic>>>(future:FirebaseFirestore.instance.collection('threeDAgentControls').doc(a.id).get(),builder:(context,c){
-            final v=c.data?.data()??<String,dynamic>{};
-            return Card(color:panel,child:ListTile(title:Text(a.data()['name']?.toString()??'Agent',style:const TextStyle(color:pale)),
-              subtitle:Text('Owner: ${v['ownerThreeDLimit']??'မသတ်မှတ်ရသေး'} • Agent: ${v['threeDLimit']??'မသတ်မှတ်ရသေး'}',style:const TextStyle(color:Colors.white60,fontSize:11)),
-              trailing:IconButton(icon:const Icon(Icons.edit,color:green),onPressed:()=>edit({...a.data(),'uid':a.id}))));
-          }),
-        ]);
-      }),
-    );
+  void initState() {
+    super.initState();
+    loadLimit();
   }
-}
 
-
-class OwnerDashboardPage extends StatelessWidget {
-  const OwnerDashboardPage({super.key});
-
-  Future<Map<String, dynamic>> _load() async {
-    final db = FirebaseFirestore.instance;
-    final results = await Future.wait([
-      db.collection('agents').get(),
-      db.collection('userProfiles').get(),
-      db.collection('pointsAccounts').get(),
-    ]);
-    final agents = results[0].docs;
-    final users = results[1].docs;
-    final accounts = <String, double>{};
-    for (final doc in results[2].docs) {
-      accounts[doc.id] = (doc.data()['balance'] as num?)?.toDouble() ?? 0;
+  Future<void> loadLimit() async {
+    try {
+      final snap = await FirebaseFirestore.instance.collection('app_config').doc('main').get();
+      final config = snap.data() ?? <String, dynamic>{};
+      final limits = config['ownerLimits'] is Map
+          ? Map<String, dynamic>.from(config['ownerLimits'] as Map)
+          : <String, dynamic>{};
+      limitController.text = (limits['threeD'] ?? 5000).toString();
+    } catch (e) {
+      if (mounted) showMessage(context, 'Owner 3D Limit ဖတ်မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
     }
-    return {'agents': agents, 'users': users, 'accounts': accounts};
+  }
+
+  Future<void> saveUniformLimit() async {
+    if (!AppStore.instance.isOwner) return;
+    final ceiling = int.tryParse(limitController.text.trim());
+    if (ceiling == null || ceiling < 100 || ceiling > 5000) {
+      showMessage(context, '3D Limit ကို 100 မှ 5,000 အတွင်း ထည့်ပါ။');
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      final db = FirebaseFirestore.instance;
+      final agents = await db.collection('agents').get();
+      final configRef = db.collection('app_config').doc('main');
+      await configRef.set({
+        'ownerLimits': {'threeD': ceiling},
+      }, SetOptions(merge: true));
+
+      for (var offset = 0; offset < agents.docs.length; offset += 400) {
+        final batch = db.batch();
+        final end = offset + 400 < agents.docs.length ? offset + 400 : agents.docs.length;
+        for (var i = offset; i < end; i++) {
+          final agent = agents.docs[i];
+          final ref = db.collection('threeDAgentControls').doc(agent.id);
+          final current = await ref.get();
+          final data = current.data() ?? <String, dynamic>{};
+          final oldAgentLimit = (data['threeDLimit'] as num?)?.toInt() ?? ceiling;
+          batch.set(ref, {
+            'agentId': agent.id,
+            'ownerThreeDLimit': ceiling,
+            'threeDLimit': oldAgentLimit > ceiling ? ceiling : oldAgentLimit,
+            'blockedNumbers': data['blockedNumbers'] is List ? data['blockedNumbers'] : <String>[],
+            'salesPaused': data['salesPaused'] == true,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+        await batch.commit();
+      }
+      if (mounted) showMessage(context, 'Agent အားလုံးအတွက် တူညီသော Owner 3D Ceiling $ceiling PTS သတ်မှတ်ပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'Owner 3D Limit သိမ်းမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    limitController.dispose();
+    super.dispose();
   }
 
   @override
@@ -7650,76 +7657,31 @@ class OwnerDashboardPage extends StatelessWidget {
       return const Scaffold(body: Center(child: Text('Owner သာ အသုံးပြုနိုင်ပါသည်။')));
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Owner Dashboard')),
-      body: FutureBuilder<Map<String, dynamic>>(
-        future: _load(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return const Center(child: Text('Dashboard အချက်အလက် ဖတ်မရပါ။'));
-          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: green));
-          final data = snapshot.data!;
-          final agents = data['agents'] as List<QueryDocumentSnapshot<Map<String, dynamic>>>;
-          final users = data['users'] as List<QueryDocumentSnapshot<Map<String, dynamic>>>;
-          final accounts = data['accounts'] as Map<String, double>;
-          final totalAgentBalance = agents.fold<double>(0, (sum, a) => sum + (accounts[a.id] ?? 0));
-          final totalUserBalance = users.fold<double>(0, (sum, u) => sum + (accounts[u.id] ?? 0));
-          return RefreshIndicator(
-            onRefresh: () async { (context as Element).markNeedsBuild(); },
-            child: ListView(
-              padding: const EdgeInsets.all(12),
-              children: [
-                Row(children: [
-                  Expanded(child: _metric('Total Agents', agents.length.toString())),
-                  const SizedBox(width: 8),
-                  Expanded(child: _metric('Total Users', users.length.toString())),
-                ]),
-                const SizedBox(height: 8),
-                Row(children: [
-                  Expanded(child: _metric('Agent Balance', totalAgentBalance.toStringAsFixed(0))),
-                  const SizedBox(width: 8),
-                  Expanded(child: _metric('User Balance', totalUserBalance.toStringAsFixed(0))),
-                ]),
-                const SizedBox(height: 12),
-                const Text('AGENTS', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
-                for (final agent in agents)
-                  Builder(builder: (context) {
-                    final a = agent.data();
-                    final assigned = users.where((u) => u.data()['agentId']?.toString() == agent.id).toList();
-                    return Card(
-                      color: panel,
-                      child: ExpansionTile(
-                        iconColor: green,
-                        collapsedIconColor: Colors.white60,
-                        title: Text(a['name']?.toString() ?? 'Agent', style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
-                        subtitle: Text('Code: ${a['code'] ?? '-'} • Phone: ${a['phone'] ?? '-'}\nBalance: ${(accounts[agent.id] ?? 0).toStringAsFixed(0)} PTS • Users: ${assigned.length}',
-                          style: const TextStyle(color: Colors.white60, fontSize: 11)),
-                        children: [
-                          for (final user in assigned)
-                            ListTile(
-                              dense: true,
-                              title: Text(user.data()['displayName']?.toString() ?? 'User', style: const TextStyle(color: pale)),
-                              subtitle: Text(user.data()['phone']?.toString() ?? '-', style: const TextStyle(color: Colors.white54, fontSize: 11)),
-                              trailing: Text('${(accounts[user.id] ?? 0).toStringAsFixed(0)} PTS', style: const TextStyle(color: green, fontSize: 11)),
-                            ),
-                        ],
-                      ),
-                    );
-                  }),
-              ],
-            ),
-          );
-        },
-      ),
+      appBar: AppBar(title: const Text('Limit Setting')),
+      body: loading
+          ? const Center(child: CircularProgressIndicator(color: green))
+          : ListView(padding: const EdgeInsets.all(14), children: [
+              const Text('3D LIMIT', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text('Owner သတ်မှတ်သည့် 3D တစ်ကွက်အများဆုံး Ceiling ကို Agent အားလုံးအတွက် တူညီစွာ အသုံးပြုမည်။ Agent သည် ထို Ceiling ထက် မကျော်နိုင်ပါ။',
+                style: TextStyle(color: pale, fontSize: 12)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: limitController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Owner 3D Limit (100–5,000 PTS)', filled: true, fillColor: panel),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: ElevatedButton(
+                onPressed: saving ? null : saveUniformLimit,
+                child: Text(saving ? 'သိမ်းဆည်းနေသည်...' : 'Agent အားလုံးအတွက် သိမ်းမည်'),
+              )),
+              const SizedBox(height: 16),
+              const Text('Agent တစ်ဦးချင်းစီ၏ Agent Limit ကို 3D ဝိုင်းစာရင်းစာမျက်နှာတွင် Owner Ceiling အောက်၌သာ ချိန်ညှိနိုင်ပါသည်။',
+                style: TextStyle(color: Colors.white60, fontSize: 11)),
+            ]),
     );
   }
-
-  Widget _metric(String label, String value) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(10)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: const TextStyle(color: Colors.white60, fontSize: 11)),
-      Text(value, style: const TextStyle(color: pale, fontSize: 20, fontWeight: FontWeight.bold)),
-    ]),
-  );
 }
 
 class ThreeDRiskOverviewPage extends StatefulWidget {

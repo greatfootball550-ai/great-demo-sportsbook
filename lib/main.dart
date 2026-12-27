@@ -7230,8 +7230,10 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
   Future<void> placeBet(Map<String, dynamic> draw) async {
     if (saving) return;
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null || AppStore.instance.isOwner) {
-      showMessage(context, 'User သို့မဟုတ် Agent အကောင့်ဖြင့် Login ဝင်ပါ။');
+    if (user == null || AppStore.instance.isOwner || appRole == 'agent') {
+      showMessage(context, appRole == 'agent'
+          ? 'Agent အကောင့်တွင် 3D Bet လုပ်ခွင့်မရှိပါ။'
+          : 'User အကောင့်ဖြင့် Login ဝင်ပါ။');
       return;
     }
     final number = numberController.text.trim();

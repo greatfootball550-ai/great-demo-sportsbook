@@ -2811,6 +2811,16 @@ class _PublicChatPageState extends State<PublicChatPage> {
     }
   }
 
+  Future<void> _unmuteUser(String uid) async {
+    if (uid.isEmpty) return;
+    try {
+      await FirebaseFirestore.instance.collection('chatMutes').doc(uid).delete();
+      if (mounted) showMessage(context, 'Public Chat Mute ဖြုတ်ပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'Unmute မလုပ်နိုင်ပါ: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -2859,10 +2869,12 @@ class _PublicChatPageState extends State<PublicChatPage> {
                               onSelected: (value) {
                                 if (value == 'delete') _deleteMessage(doc);
                                 if (value == 'mute') _muteUser(data['uid']?.toString() ?? '');
+                                if (value == 'unmute') _unmuteUser(data['uid']?.toString() ?? '');
                               },
                               itemBuilder: (_) => const [
                                 PopupMenuItem(value: 'delete', child: Text('Delete message')),
                                 PopupMenuItem(value: 'mute', child: Text('Mute this user')),
+                                PopupMenuItem(value: 'unmute', child: Text('Unmute this user')),
                               ],
                             ),
                           ]),

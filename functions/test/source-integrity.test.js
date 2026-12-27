@@ -10,6 +10,7 @@ const dart = fs.readFileSync(path.join(root, 'lib/main.dart'), 'utf8');
 const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
 const settlementBackend = fs.readFileSync(path.join(root, 'functions/index.js'), 'utf8');
 const oddsUpdater = fs.readFileSync(path.join(root, 'scripts/update_odds.py'), 'utf8');
+const resultPage = fs.readFileSync(path.join(root, 'lib/football_result_page.dart'), 'utf8');
 const oddsWorkflow = fs.readFileSync(path.join(root, '.github/workflows/update-odds.yml'), 'utf8');
 
 test('Single and Parley share the legacy layout; Myanmar Style stays separate', () => {
@@ -209,6 +210,17 @@ test('3D User statement is grouped by draw and receives a seven-day expiry after
   assert.ok(dart.includes("Text('$total PTS'"));
   assert.match(settlementBackend, /statementExpiresAt/);
   assert.match(settlementBackend, /7 \* 24 \* 60 \* 60 \* 1000/);
+});
+
+test('FT Result page filters by Myanmar date and accepts nested FT result JSON', () => {
+  assert.match(resultPage, /Future<void> chooseDate\(\)/);
+  assert.match(resultPage, /where\('matchDate', isEqualTo: selectedDateKey\)/);
+  assert.match(resultPage, /'matchDate': _myanmarDate\(kickoff\)/);
+  assert.match(resultPage, /decoded\['response'\]/);
+  assert.match(resultPage, /apiHome\['name'\]/);
+  assert.match(resultPage, /fullTime\['home'\]/);
+  assert.match(resultPage, /'aet', 'pen'/);
+  assert.match(resultPage, /Production API Key ကို APK ထဲတွင် မထည့်ပါနှင့်/);
 });
 
 test('Owner and Agent Single / Parley limits are uniform and enforced by Firestore', () => {

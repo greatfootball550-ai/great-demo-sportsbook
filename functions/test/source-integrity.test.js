@@ -538,16 +538,16 @@ test('OddsGrid updater uses the Myanmar fixture window, selected leagues and Mya
 
 
 test('Forgot Password shows Owner Team phone contacts for User and Agent', () => {
-  assert.match(dart, /url_launcher\\/url_launcher\\.dart/);
-  assert.match(dart, /appRole == 'user' \|\| appRole == 'agent'[\\s\\S]{0,160}Forgot Password/);
-  assert.match(dart, /ownerSupportPhones/);
-  assert.match(dart, /launchUrl\\(uri, mode: LaunchMode\\.externalApplication\\)/);
-  assert.match(dart, /Future<void> saveSupportPhones\\(\\)/);
+  assert.ok(dart.includes("import 'package:url_launcher/url_launcher.dart';"));
+  assert.ok(dart.includes("if (!registerMode && (appRole == 'user' || appRole == 'agent'))"));
+  assert.ok(dart.includes('ownerSupportPhones'));
+  assert.ok(dart.includes('launchUrl(uri, mode: LaunchMode.externalApplication)'));
+  assert.ok(dart.includes('Future<void> saveSupportPhones()'));
   const configStart = rules.indexOf('match /app_config/{document}');
   const configEnd = rules.indexOf('match /odds_matches/{matchId}', configStart);
   const configRules = rules.slice(configStart, configEnd);
-  assert.match(configRules, /allow read: if true/);
-  assert.match(configRules, /allow create, update, delete: if isOwner\\(\\)/);
+  assert.ok(configRules.includes('allow read: if true'));
+  assert.ok(configRules.includes('allow create, update, delete: if isOwner()'));
 });
 
 test('manual APK workflow requires an explicit build approval', () => {

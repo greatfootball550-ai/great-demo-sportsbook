@@ -6388,7 +6388,7 @@ class _AdminPageState extends State<AdminPage> {
           .collection('app_config').doc('main').get();
       final raw = snapshot.data()?['ownerSupportPhones'];
       if (raw is List) {
-        supportPhonesController.text = raw.map((e) => e.toString()).join('\\n');
+        supportPhonesController.text = raw.map((e) => e.toString()).join('\n');
       }
     } catch (e) {
       debugPrint('Owner support phones load: $e');
@@ -6397,7 +6397,7 @@ class _AdminPageState extends State<AdminPage> {
 
   Future<void> saveSupportPhones() async {
     final entries = supportPhonesController.text
-        .split(RegExp(r'[\\n,;]+'))
+        .split(RegExp(r'[\n,;]+'))
         .map((value) => value.trim())
         .where((value) => value.isNotEmpty)
         .toList();
@@ -6601,7 +6601,7 @@ class _AdminPageState extends State<AdminPage> {
           maxLines: 4,
           decoration: const InputDecoration(
             labelText: 'Owner Team Phone Numbers',
-            hintText: '09xxxxxxxxx\\n09xxxxxxxxx',
+            hintText: '09xxxxxxxxx\n09xxxxxxxxx',
             filled: true,
             fillColor: panel,
           ),

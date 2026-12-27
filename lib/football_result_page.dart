@@ -505,6 +505,10 @@ class _FootballResultPageState extends State<FootballResultPage> {
                   decoration: const InputDecoration(labelText: 'HTTPS Source API URL')),
                 TextField(controller: apiKey, obscureText: true,
                   decoration: const InputDecoration(labelText: 'Optional Bearer API Key (local only)')),
+                const Text(
+                  'Production API Key ကို APK ထဲတွင် မထည့်ပါနှင့်။ Provider ခွင့်ပြုချက်ရပြီးမှ GitHub Actions Secret မှတစ်ဆင့် Result Sync လုပ်ပါမည်။',
+                  style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                ),
                 ElevatedButton(onPressed: working ? null : fetchSource, child: const Text('FETCH SOURCE RESULTS')),
                 const Divider(height: 28),
                 const Text('Manual Copy / Paste (JSON / CSV / Website Table)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),

@@ -8,6 +8,7 @@ import 'firebase_options.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'football_result_page.dart';
 
 const navy = Color(0xFF07152F);
@@ -1779,7 +1780,7 @@ class _UserLoginPageState extends State<UserLoginPage> {
                           ),
                         ),
                       ),
-                      if (!registerMode && appRole == 'user')
+                      if (!registerMode && (appRole == 'user' || appRole == 'agent'))
                         TextButton(
                           onPressed: loading
                               ? null
@@ -1845,95 +1846,89 @@ class PasswordRecoveryRequestPage extends StatefulWidget {
 }
 
 class _PasswordRecoveryRequestPageState extends State<PasswordRecoveryRequestPage> {
-  final phoneController = TextEditingController();
-  final codeController = TextEditingController();
-  bool sending = false;
+  bool calling = false;
 
-  @override
-  void dispose() {
-    phoneController.dispose();
-    codeController.dispose();
-    super.dispose();
-  }
-
-  Future<void> submitRequest() async {
-    final phone = normalizePhone(phoneController.text);
-    final code = codeController.text.trim();
+  Future<void> callOwner(String rawPhone) async {
+    final phone = normalizePhone(rawPhone);
     if (phone.length < 7 || phone.length > 15) {
-      showMessage(context, 'အကောင့်ဖွင့်ထားသော ဖုန်းနံပါတ်ကို မှန်ကန်စွာ ထည့်ပါ။');
+      showMessage(context, 'Owner Team ဖုန်းနံပါတ် မှန်ကန်မှုမရှိပါ။');
       return;
     }
-    if (!RegExp(r'^\d{10,16}$').hasMatch(code)) {
-      showMessage(context, 'Recovery PIN ကို ဂဏန်း ၁၀ လုံးမှ ၁၆ လုံးအတွင်း ထည့်ပါ။');
-      return;
-    }
-    setState(() => sending = true);
+    final uri = Uri(scheme: 'tel', path: phone);
     try {
-      await FirebaseFirestore.instance.collection('passwordRecoveryRequests').add({
-        'phone': phone,
-        'recoveryHash': recoveryCodeHash(phone, code),
-        'status': 'pending',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-      if (mounted) {
-        showDialog<void>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Request ပို့ပြီးပါပြီ'),
-            content: const Text(
-              'အကောင့်ပိုင်ရှင်စစ်ဆေးရန် Request ပို့ပြီးပါပြီ။ Owner ထံ ဆက်သွယ်ပါ။ '
-              'အတည်ပြုပြီးပါက ယာယီ Password ရယူပြီး Login ဝင်ကာ Password အသစ်ပြောင်းနိုင်ပါသည်။',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  Navigator.pop(context);
-                },
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        showMessage(context, 'ဖုန်းခေါ်ဆိုမှု ဖွင့်မရပါ။ ဖုန်းနံပါတ်ကို ကိုယ်တိုင်ခေါ်ဆိုပါ။');
       }
     } catch (e) {
-      if (mounted) showMessage(context, 'Request ပို့မရပါ: $e');
-    } finally {
-      if (mounted) setState(() => sending = false);
+      if (mounted) showMessage(context, 'ဖုန်းခေါ်ဆိုမှု ဖွင့်မရပါ: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Forgot Password')),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text(
-              'အကောင့်ဖွင့်စဉ် သတ်မှတ်ထားသော ဖုန်းနံပါတ်နှင့် Recovery PIN ကို ထည့်ပါ။ '
-              'SMS OTP မဟုတ်ပါ။ Owner က PIN ကို စစ်ဆေးအတည်ပြုပြီးမှ ယာယီ Password ပေးပါမည်။',
-              style: TextStyle(color: pale),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Registered Phone Number'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: codeController,
-              keyboardType: TextInputType.number,
-              maxLength: 16,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Recovery PIN'),
-            ),
-            const SizedBox(height: 18),
-            ElevatedButton(
-              onPressed: sending ? null : submitRequest,
-              child: Text(sending ? 'PLEASE WAIT...' : 'SEND RECOVERY REQUEST'),
-            ),
-          ],
+        body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance
+              .collection('app_config')
+              .doc('main')
+              .snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator(color: green));
+            }
+            final raw = snapshot.data?.data()?['ownerSupportPhones'];
+            final phones = raw is List
+                ? raw.map((value) => value.toString().trim())
+                    .where((value) => normalizePhone(value).length >= 7)
+                    .take(4).toList()
+                : <String>[];
+            return ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const Icon(Icons.support_agent, color: green, size: 48),
+                const SizedBox(height: 12),
+                const Text(
+                  'Password မေ့သွားပါက Owner Team ကို တိုက်ရိုက်ဖုန်းခေါ်ပြီး အကူအညီတောင်းပါ။ '
+                  'သင့်အကောင့်ပိုင်ရှင်ဖြစ်ကြောင်း စစ်ဆေးပြီးမှ Owner က ယာယီ Password အသစ် သတ်မှတ်ပေးပါမည်။',
+                  style: TextStyle(color: pale, height: 1.5),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'OWNER TEAM CONTACT',
+                  style: TextStyle(color: green, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 10),
+                if (snapshot.hasError)
+                  const Text('Owner Team ဖုန်းနံပါတ် ဖတ်မရပါ။ Internet ပြန်စစ်ပါ။',
+                      style: TextStyle(color: Colors.orangeAccent))
+                else if (phones.isEmpty)
+                  const Text(
+                    'Owner Team ဖုန်းနံပါတ် မသတ်မှတ်ရသေးပါ။ App ထဲမှ Owner ကို ဆက်သွယ်ရန် အချက်အလက် မရရှိသေးပါ။',
+                    style: TextStyle(color: Colors.orangeAccent),
+                  )
+                else
+                  ...phones.asMap().entries.map((entry) => Card(
+                        color: panel,
+                        child: ListTile(
+                          leading: const Icon(Icons.phone, color: green),
+                          title: Text('Owner Team ${entry.key + 1}',
+                              style: const TextStyle(color: pale)),
+                          subtitle: Text(entry.value,
+                              style: const TextStyle(color: Colors.white70)),
+                          trailing: const Icon(Icons.call, color: green),
+                          onTap: () => callOwner(entry.value),
+                        ),
+                      )),
+                const SizedBox(height: 12),
+                const Text(
+                  'ဖုန်းဆက်ရာတွင် သင့်အကောင့်ဖွင့်ထားသော ဖုန်းနံပါတ်နှင့် Account အမည်ကို ပြောပြပါ။ '
+                  'အတည်ပြုပြီးနောက် ယာယီ Password ရရှိပါက Login ဝင်ပြီး Password အသစ်ပြောင်းပါ။',
+                  style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+                ),
+              ],
+            );
+          },
         ),
       );
 }
@@ -6355,12 +6350,14 @@ class _AdminPageState extends State<AdminPage> {
   final titleController = TextEditingController();
   final messageController = TextEditingController();
   final imageUrlController = TextEditingController();
+  final supportPhonesController = TextEditingController();
   bool saving = false;
 
   @override
   void initState() {
     super.initState();
     loadAdminAgents();
+    loadSupportPhones();
   }
 
   Future<void> loadAdminAgents() async {
@@ -6384,6 +6381,44 @@ class _AdminPageState extends State<AdminPage> {
           'Agent Data ဖတ်/ပြောင်းမရပါ။ Firestore Rules ကို အရင် Deploy လုပ်ထားကြောင်း စစ်ဆေးပါ။',
         );
       }
+    }
+  }
+
+  Future<void> loadSupportPhones() async {
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('app_config').doc('main').get();
+      final raw = snapshot.data()?['ownerSupportPhones'];
+      if (raw is List) {
+        supportPhonesController.text = raw.map((e) => e.toString()).join('\\n');
+      }
+    } catch (e) {
+      debugPrint('Owner support phones load: $e');
+    }
+  }
+
+  Future<void> saveSupportPhones() async {
+    final entries = supportPhonesController.text
+        .split(RegExp(r'[\\n,;]+'))
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toList();
+    if (entries.length > 4 ||
+        entries.any((value) => normalizePhone(value).length < 7 ||
+            normalizePhone(value).length > 15)) {
+      showMessage(context, 'ဖုန်းနံပါတ် ၁ ခုမှ ၄ ခုအထိ မှန်ကန်စွာ ထည့်ပါ။');
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await FirebaseFirestore.instance.collection('app_config').doc('main').set({
+        'ownerSupportPhones': entries.map(normalizePhone).toList(),
+      }, SetOptions(merge: true));
+      if (mounted) showMessage(context, 'Owner Team ဖုန်းနံပါတ်များ သိမ်းပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'ဖုန်းနံပါတ် သိမ်းမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -6468,6 +6503,7 @@ class _AdminPageState extends State<AdminPage> {
     titleController.dispose();
     messageController.dispose();
     imageUrlController.dispose();
+    supportPhonesController.dispose();
     super.dispose();
   }
 
@@ -6550,6 +6586,34 @@ class _AdminPageState extends State<AdminPage> {
           ],
         ),
         const SizedBox(height: 25),
+        const Divider(color: Colors.white24),
+        const Text(
+          'Forgot Password Contact',
+          style: TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'User / Agent Forgot Password စာမျက်နှာတွင် ပြသမည့် Owner Team ဖုန်းနံပါတ်များကို တစ်ကြောင်းလျှင် တစ်ခု ထည့်ပါ (အများဆုံး ၄ ခု)။',
+          style: TextStyle(color: Colors.white60, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: supportPhonesController,
+          keyboardType: TextInputType.phone,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            labelText: 'Owner Team Phone Numbers',
+            hintText: '09xxxxxxxxx\\n09xxxxxxxxx',
+            filled: true,
+            fillColor: panel,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ElevatedButton.icon(
+          onPressed: saving ? null : saveSupportPhones,
+          icon: const Icon(Icons.save),
+          label: const Text('SAVE CONTACT NUMBERS'),
+        ),
         const Divider(color: Colors.white24),
         const Text(
           'Owner Management',

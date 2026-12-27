@@ -193,6 +193,19 @@ test('Owner Dashboard and uniform Owner 3D ceiling are connected', () => {
   assert.match(dart, /ThreeDAgentLimitManagementPage\(\)/);
 });
 
+test('Public Chat UI uses one shared room, last 50 messages, and secure rate-limit transactions', () => {
+  assert.match(dart, /class PublicChatPage extends StatefulWidget/);
+  assert.match(dart, /collection\('chatMessages'\)/);
+  assert.match(dart, /orderBy\('createdAt', descending: true\)\.limit\(50\)/);
+  assert.match(dart, /maxLength: 300/);
+  assert.match(dart, /db\.runTransaction\(\(transaction\) async/);
+  assert.match(dart, /collection\('chatRateLimits'\)/);
+  assert.match(dart, /collection\('chatMutes'\)/);
+  assert.match(rules, /duration\.value\(5, 's'\)/);
+  assert.match(rules, /request\.query\.limit <= 50/);
+  assert.match(rules, /allow delete: if isOwner\(\)/);
+});
+
 test('Unassigned Users cannot bypass Agent assignment for football betting', () => {
   assert.match(dart, /if \(agent == null && assignedAgentId\.isEmpty\)/);
   assert.match(dart, /Betting မလုပ်မီ Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်/);

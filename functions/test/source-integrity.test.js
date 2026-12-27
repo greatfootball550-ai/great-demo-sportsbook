@@ -216,6 +216,8 @@ test('FT Result page filters by Myanmar date and accepts nested FT result JSON',
   assert.match(resultPage, /Future<void> chooseDate\(\)/);
   assert.match(resultPage, /where\('matchDate', isEqualTo: selectedDateKey\)/);
   assert.match(resultPage, /'matchDate': _myanmarDate\(kickoff\)/);
+  assert.match(resultPage, /where\('matchDate', isNull: true\)/);
+  assert.match(resultPage, /_migrateLegacyResultDates\(\)/);
   assert.match(resultPage, /decoded\['response'\]/);
   assert.match(resultPage, /apiHome\['name'\]/);
   assert.match(resultPage, /fullTime\['home'\]/);

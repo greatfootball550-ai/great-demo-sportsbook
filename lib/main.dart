@@ -9039,76 +9039,42 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
       return;
     }
 
-    final min = TextEditingController(
-      text: (agent['minLimit'] ?? 0).toString(),
-    );
-    final max = TextEditingController(
-      text: (agent['maxLimit'] ?? 0).toString(),
-    );
     bool active = agent['active'] != false;
     bool bettingEnabled = agent['bettingEnabled'] != false;
-
     final result = await showDialog<bool>(
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, setDialog) => AlertDialog(
           backgroundColor: panel,
-          title: const Text(
-            'EDIT AGENT SETTINGS',
-            style: TextStyle(color: green),
-          ),
+          title: const Text('EDIT AGENT SETTINGS', style: TextStyle(color: green)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 agent['name']?.toString() ?? '',
-                style: const TextStyle(
-                  color: pale,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: const TextStyle(color: pale, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
-              TextField(
-                controller: min,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Minimum Limit',
-                  filled: true,
-                  fillColor: navy,
-                ),
+              SwitchListTile(
+                value: bettingEnabled,
+                activeColor: green,
+                title: const Text('Agent အောက်ရှိ User များ Betting ခွင့်ပြု', style: TextStyle(color: pale)),
+                subtitle: const Text('ပိတ်ပါက ထို Agent အောက်ရှိ User အားလုံး Bet မလုပ်နိုင်ပါ။ Agent ကိုယ်တိုင်လည်း Bet မလုပ်နိုင်ပါ။',
+                  style: TextStyle(color: Colors.white54, fontSize: 11)),
+                onChanged: (v) => setDialog(() => bettingEnabled = v),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: max,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Maximum Limit (Owner Ceiling)',
-                  filled: true,
-                  fillColor: navy,
-                ),
-              ),
-              SwitchListTile(value: bettingEnabled, activeColor: green, title: const Text('Agent Betting ခွင့်ပြု', style: TextStyle(color: pale)), subtitle: const Text('ပိတ်ပါက Agent ကိုယ်တိုင် Betting မလုပ်နိုင်ပါ', style: TextStyle(color: Colors.white54, fontSize: 11)), onChanged: (v) => setDialog(() => bettingEnabled = v)),
               SwitchListTile(
                 value: active,
                 activeColor: green,
-                title: const Text(
-                  'Active',
-                  style: TextStyle(color: pale),
-                ),
+                title: const Text('Agent Active', style: TextStyle(color: pale)),
                 onChanged: (v) => setDialog(() => active = v),
               ),
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(d, false),
-              child: const Text('CANCEL'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('CANCEL')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: green,
-                foregroundColor: navy,
-              ),
+              style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: navy),
               onPressed: () => Navigator.pop(d, true),
               child: const Text('SAVE'),
             ),
@@ -9118,43 +9084,23 @@ class _AgentManagementPageState extends State<AgentManagementPage> {
     );
 
     if (result == true) {
-      final minValue = double.tryParse(min.text.trim());
-      final maxValue = double.tryParse(max.text.trim());
-
-      if (minValue == null ||
-          maxValue == null ||
-          minValue < 0 ||
-          maxValue <= 0 ||
-          minValue > maxValue) {
-        showMessage(context, 'Limit တန်ဖိုးများ မှန်ကန်စွာ ထည့်ပါ။');
-      } else {
-        setState(() => saving = true);
-        try {
-          final index = AppStore.instance.agents.indexWhere(
-            (a) => a['uid'] == agent['uid'],
-          );
-
-          if (index >= 0) {
-            AppStore.instance.agents[index]['minLimit'] = minValue;
-            AppStore.instance.agents[index]['maxLimit'] = maxValue;
-            AppStore.instance.agents[index]['active'] = active;
-            AppStore.instance.agents[index]['bettingEnabled'] = bettingEnabled;
-            await AppStore.instance.saveAgents();
-          }
-
-          if (mounted) {
-            showMessage(context, 'Agent Limit ပြင်ဆင်ပြီးပါပြီ။');
-          }
-        } catch (e) {
-          if (mounted) showMessage(context, 'ပြင်ဆင်မရပါ: $e');
-        } finally {
-          if (mounted) setState(() => saving = false);
+      setState(() => saving = true);
+      try {
+        final index = AppStore.instance.agents.indexWhere(
+          (a) => a['uid'] == agent['uid'],
+        );
+        if (index >= 0) {
+          AppStore.instance.agents[index]['active'] = active;
+          AppStore.instance.agents[index]['bettingEnabled'] = bettingEnabled;
+          await AppStore.instance.saveAgents();
         }
+        if (mounted) showMessage(context, 'Agent Status / User Betting ခွင့် ပြင်ဆင်ပြီးပါပြီ။');
+      } catch (e) {
+        if (mounted) showMessage(context, 'ပြင်ဆင်မရပါ: $e');
+      } finally {
+        if (mounted) setState(() => saving = false);
       }
     }
-
-    min.dispose();
-    max.dispose();
   }
 
   Future<void> removeAgent(Map<String, dynamic> agent) async {

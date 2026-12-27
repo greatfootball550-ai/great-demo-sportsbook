@@ -24,10 +24,13 @@ test('one pick per match and six-pick Parley cap are preserved', () => {
   assert.match(dart, /slipType == 'Parley'[\s\S]{0,120}slip\.length >= 6/);
 });
 
-test('Agent bet placement and history fall back to the authoritative account role', () => {
-  assert.match(dart, /Own Agent profile lookup/);
-  assert.match(dart, /accountSnapshot\.data\(\)\?\['role'\] == 'agent'/);
-  assert.match(dart, /query = query\.where\('agentIdAtPlacement', isEqualTo: user\.uid\)/);
+test('Agent accounts are management-only and cannot place football bets', () => {
+  assert.match(dart, /if \(appRole == 'agent'\) \{[\s\S]{0,120}Agent အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ/);
+  const start = rules.indexOf('function canPlaceBet()');
+  const end = rules.indexOf('function canPlace3DBet()', start);
+  const betGate = rules.slice(start, end);
+  assert.match(betGate, /myProfile\(\)\.role == 'user'/);
+  assert.doesNotMatch(betGate, /isAgent\(\)/);
 });
 
 test('normal bet submission rejects rapid duplicate taps', () => {
@@ -187,7 +190,11 @@ test('Owner Dashboard and uniform Owner 3D ceiling are connected', () => {
   assert.match(dart, /class OwnerDashboardPage extends StatelessWidget/);
   assert.match(dart, /collection\('userProfiles'\)\.get\(\)/);
   assert.match(dart, /collection\('pointsAccounts'\)\.get\(\)/);
-  assert.match(dart, /'ownerLimits': \{[\s\S]{0,180}'singleMin': singleMin[\s\S]{0,180}'parleyMax': parleyMax[\s\S]{0,80}'threeD': threeD/);
+  assert.match(dart, /'singleMin': singleMin/);
+  assert.match(dart, /'singleMax': singleMax/);
+  assert.match(dart, /'parleyMin': parleyMin/);
+  assert.match(dart, /'parleyMax': parleyMax/);
+  assert.match(dart, /'threeD': threeD/);
   assert.match(dart, /final agent = agents\.docs\[i\]/);
   assert.match(dart, /'ownerThreeDLimit': threeD/);
   assert.match(dart, /ThreeDAgentLimitManagementPage\(\)/);
@@ -223,7 +230,7 @@ test('Public Chat UI uses one shared room, last 50 messages, and secure rate-lim
 });
 
 test('Unassigned Users cannot bypass Agent assignment for football betting', () => {
-  assert.match(dart, /if \(agent == null && assignedAgentId\.isEmpty\)/);
+  assert.match(dart, /if \(assignedAgentId\.isEmpty\)/);
   assert.match(dart, /Betting မလုပ်မီ Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်/);
   assert.match(rules, /myProfile\(\)\.agentId is string[\s\S]{0,180}myProfile\(\)\.agentId != ''/);
   assert.doesNotMatch(rules, /myProfile\(\)\.agentId == null \|\| myProfile\(\)\.agentId == ''/);

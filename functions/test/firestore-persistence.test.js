@@ -984,6 +984,20 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       createdAt: serverTimestamp(),
     }));
 
+    await assertFails(setDoc(doc(agentDb, 'betRecords', 'agent-single-must-not-bet'), {
+      userId: 'agentA',
+      userName: 'Agent A',
+      agentIdAtPlacement: 'agentA',
+      agentNameAtPlacement: 'Agent A',
+      betType: 'Single',
+      type: 'Single',
+      stake: 10,
+      selections: [],
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      pointsTransactionId: 'agent-single-not-allowed',
+    }));
+
     // Owner reductions apply immediately to already-saved Agent ranges.
     await assertSucceeds(updateDoc(doc(ownerDb, 'app_config', 'main'), {
       ownerLimits: {

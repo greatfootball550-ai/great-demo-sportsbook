@@ -80,6 +80,43 @@ service cloud.firestore {
         );
     }
 
+    function validAgentUserLimitData(data) {
+      let ownerPath = /databases/$(database)/documents/app_config/main;
+      let owner = get(ownerPath).data.ownerLimits;
+      return exists(ownerPath)
+        && owner.singleMin is number
+        && owner.singleMax is number
+        && owner.parleyMin is number
+        && owner.parleyMax is number
+        && data.singleMin is number
+        && data.singleMax is number
+        && data.parleyMin is number
+        && data.parleyMax is number
+        && data.singleMin >= owner.singleMin
+        && data.singleMax <= owner.singleMax
+        && data.singleMin <= data.singleMax
+        && data.parleyMin >= owner.parleyMin
+        && data.parleyMax <= owner.parleyMax
+        && data.parleyMin <= data.parleyMax;
+    }
+
+    function userBetLimitAllows(betType, stake) {
+      let limitPath = /databases/$(database)/documents/agentUserLimits/$(myProfile().agentId);
+      return exists(limitPath)
+        && (
+          (betType == 'Single'
+            && get(limitPath).data.singleMin is number
+            && get(limitPath).data.singleMax is number
+            && stake >= get(limitPath).data.singleMin
+            && stake <= get(limitPath).data.singleMax)
+          || (betType == 'Parley'
+            && get(limitPath).data.parleyMin is number
+            && get(limitPath).data.parleyMax is number
+            && stake >= get(limitPath).data.parleyMin
+            && stake <= get(limitPath).data.parleyMax)
+        );
+    }
+
     // Public app content only. Do not store private agent/user data here.
     match /app_config/{document} {
       allow read: if true;
@@ -143,6 +180,33 @@ service cloud.firestore {
           && request.resource.data.blockedNumbers is list
           && request.resource.data.blockedNumbers.size() <= 1000
           && request.resource.data.salesPaused is bool);
+    }
+
+    // One uniform Single / Parley limit document per Agent, shared by all assigned Users.
+    match /agentUserLimits/{agentUid} {
+      allow read: if isOwner()
+        || (isAgent() && request.auth.uid == agentUid)
+        || (signedIn()
+          && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+          && myProfile().agentId == agentUid);
+
+      allow create: if isAgent()
+        && request.auth.uid == agentUid
+        && request.resource.data.keys().hasOnly([
+          'agentUid', 'singleMin', 'singleMax', 'parleyMin', 'parleyMax', 'updatedAt'
+        ])
+        && request.resource.data.agentUid == agentUid
+        && validAgentUserLimitData(request.resource.data);
+
+      allow update: if isAgent()
+        && request.auth.uid == agentUid
+        && resource.data.agentUid == agentUid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['singleMin', 'singleMax', 'parleyMin', 'parleyMax', 'updatedAt'])
+        && request.resource.data.agentUid == agentUid
+        && validAgentUserLimitData(request.resource.data);
+
+      allow delete: if isOwner();
     }
 
     // Six-digit code lookup exposes Agent UID, display name, limit ceiling and active flag only.
@@ -245,22 +309,6 @@ service cloud.firestore {
           isAgent()
           && resource.data.agentId == request.auth.uid
           && resource.data.get('ownerBanned', false) == false
-          && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['minBetLimit', 'maxBetLimit', 'updatedAt'])
-          && request.resource.data.minBetLimit is number
-          && request.resource.data.maxBetLimit is number
-          && request.resource.data.minBetLimit >= 0
-          && request.resource.data.maxBetLimit > 0
-          && request.resource.data.minBetLimit <= request.resource.data.maxBetLimit
-          && request.resource.data.minBetLimit
-            >= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.minLimit
-          && request.resource.data.maxBetLimit
-            <= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.maxLimit
-        )
-        || (
-          isAgent()
-          && resource.data.agentId == request.auth.uid
-          && resource.data.get('ownerBanned', false) == false
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['threeDLimit', 'updatedAt'])
           && request.resource.data.threeDLimit is number
           && request.resource.data.threeDLimit > 0
@@ -307,40 +355,9 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.userId == request.auth.uid
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.amount == request.resource.data.stake
         && getAfter(/databases/$(database)/documents/pointsTransactions/$(request.resource.data.pointsTransactionId)).data.agentId == request.resource.data.agentIdAtPlacement
-        && (
-          (
-            isAgent()
-            && request.resource.data.agentIdAtPlacement == request.auth.uid
-            && exists(/databases/$(database)/documents/agents/$(request.auth.uid))
-            && request.resource.data.stake
-              >= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.minLimit
-            && request.resource.data.stake
-              <= get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.maxLimit
-          )
-          || (
-            !isAgent()
-            && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
-            && request.resource.data.agentIdAtPlacement
-              == (myProfile().agentId == null ? '' : myProfile().agentId)
-            && (
-              myProfile().agentId == null
-              || myProfile().agentId == ''
-              || (
-                myProfile().minBetLimit is number
-                && myProfile().maxBetLimit is number
-                && request.resource.data.stake >= myProfile().minBetLimit
-                && request.resource.data.stake <= myProfile().maxBetLimit
-                && exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
-                && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
-                && exists(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode))
-                && get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.uid == myProfile().agentId
-                && get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.active == true
-                && request.resource.data.stake >= get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.minLimit
-                && request.resource.data.stake <= get(/databases/$(database)/documents/agentCodes/$(myProfile().agentCode)).data.maxLimit
-              )
-            )
-          )
-        );
+        && request.resource.data.betType in ['Single', 'Parley']
+        && request.resource.data.agentIdAtPlacement == myProfile().agentId
+        && userBetLimitAllows(request.resource.data.betType, request.resource.data.stake);
 
       allow update, delete: if isOwner();
     }

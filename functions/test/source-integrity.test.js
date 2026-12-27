@@ -536,6 +536,20 @@ test('OddsGrid updater uses the Myanmar fixture window, selected leagues and Mya
   assert.match(oddsWorkflow, /cron: "\*\/15 \* \* \* \*"/);
 });
 
+
+test('Forgot Password shows Owner Team phone contacts for User and Agent', () => {
+  assert.match(dart, /url_launcher\\/url_launcher\\.dart/);
+  assert.match(dart, /appRole == 'user' \|\| appRole == 'agent'[\\s\\S]{0,160}Forgot Password/);
+  assert.match(dart, /ownerSupportPhones/);
+  assert.match(dart, /launchUrl\\(uri, mode: LaunchMode\\.externalApplication\\)/);
+  assert.match(dart, /Future<void> saveSupportPhones\\(\\)/);
+  const configStart = rules.indexOf('match /app_config/{document}');
+  const configEnd = rules.indexOf('match /odds_matches/{matchId}', configStart);
+  const configRules = rules.slice(configStart, configEnd);
+  assert.match(configRules, /allow read: if true/);
+  assert.match(configRules, /allow create, update, delete: if isOwner\\(\\)/);
+});
+
 test('manual APK workflow requires an explicit build approval', () => {
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/build.yml'), 'utf8');
   assert.match(workflow, /build_apks:[\s\S]{0,260}default: false/);

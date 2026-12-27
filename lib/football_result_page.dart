@@ -28,7 +28,23 @@ class _FootballResultPageState extends State<FootballResultPage> {
 
   String _myanmarDate(String value) {
     final raw = value.trim();
-    if (RegExp(r'^\\d{4}-\\d{2}-\\d{2}
+    final parts = raw.split('-');
+    if (parts.length == 3 && parts[0].length == 4 &&
+        parts[1].length == 2 && parts[2].length == 2) return raw;
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return _dateKey(DateTime.now());
+    return _dateKey(parsed.toUtc().add(const Duration(hours: 6, minutes: 30)));
+  }
+
+  Future<void> chooseDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+    );
+    if (picked != null && mounted) setState(() => selectedDate = picked);
+  }
   bool get isOwner => FirebaseAuth.instance.currentUser?.uid == _footballOwnerUid;
 
   @override

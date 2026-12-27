@@ -183,6 +183,16 @@ test('Agent 3D limits, number blocks and exposure pages are wired to Firestore c
   assert.doesNotMatch(userCounterRules, /isAgent\(\) && resource\.data\.agentId/);
 });
 
+test('Owner Dashboard and uniform Owner 3D ceiling are connected', () => {
+  assert.match(dart, /class OwnerDashboardPage extends StatelessWidget/);
+  assert.match(dart, /collection\('userProfiles'\)\.get\(\)/);
+  assert.match(dart, /collection\('pointsAccounts'\)\.get\(\)/);
+  assert.match(dart, /'ownerLimits': \{'threeD': ceiling\}/);
+  assert.match(dart, /for \(final agent in agents\.docs\)/);
+  assert.match(dart, /'ownerThreeDLimit': ceiling/);
+  assert.match(dart, /ThreeDAgentLimitManagementPage\(\)/);
+});
+
 test('Unassigned Users cannot bypass Agent assignment for football betting', () => {
   assert.match(dart, /if \(agent == null && assignedAgentId\.isEmpty\)/);
   assert.match(dart, /Betting မလုပ်မီ Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်/);

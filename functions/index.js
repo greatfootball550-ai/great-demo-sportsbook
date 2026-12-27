@@ -5,6 +5,7 @@ const {
   getFirestore,
   FieldPath,
   FieldValue,
+  Timestamp,
 } = require('firebase-admin/firestore');
 const { logger } = require('firebase-functions');
 const { isThreeDigitNumber, threeDPayoutMultiplier } = require('./payout');
@@ -393,6 +394,16 @@ exports.processThreeDSettlementJob = onDocumentCreated(
         settlementTransactionId = ledgerRef.id;
       }
 
+      const parsedResultDate = draw.resultConfirmedAt
+        ? new Date(draw.resultConfirmedAt)
+        : new Date();
+      const resultConfirmedAt = Number.isNaN(parsedResultDate.getTime())
+        ? new Date()
+        : parsedResultDate;
+      const statementExpiresAt = Timestamp.fromDate(
+        new Date(resultConfirmedAt.getTime() + 7 * 24 * 60 * 60 * 1000),
+      );
+
       transaction.update(betRef, {
         settled: true,
         won,
@@ -400,6 +411,8 @@ exports.processThreeDSettlementJob = onDocumentCreated(
         payout,
         payoutMultiplier: multiplier,
         settledAt: FieldValue.serverTimestamp(),
+        resultConfirmedAt: Timestamp.fromDate(resultConfirmedAt),
+        statementExpiresAt,
         ...(settlementTransactionId
           ? { settlementTransactionId }
           : {}),

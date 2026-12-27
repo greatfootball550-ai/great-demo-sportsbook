@@ -5836,6 +5836,14 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
 
     final result = collected.values.toList();
     result.sort((a, b) => transactionDate(b).compareTo(transactionDate(a)));
+    if (appRole == 'user') {
+      // Keep the User-facing history for 30 days. The canonical ledger remains
+      // available to Owner/Agent for accounting and audit.
+      final cutoff = DateTime.now().toUtc()
+          .add(const Duration(hours: 6, minutes: 30))
+          .subtract(const Duration(days: 30));
+      result.removeWhere((item) => transactionDate(item).isBefore(cutoff));
+    }
     return result;
   }
 

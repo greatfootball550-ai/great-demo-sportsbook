@@ -74,6 +74,27 @@ service cloud.firestore {
       allow create, update, delete: if isOwner();
     }
 
+    // A signed-in account may acknowledge only its own current Terms version.
+    match /termsAcceptances/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'acceptedVersion', 'acceptedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.acceptedVersion is string
+        && request.resource.data.acceptedVersion.size() <= 40
+        && request.resource.data.acceptedAt == request.time;
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['acceptedVersion', 'acceptedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.acceptedVersion is string
+        && request.resource.data.acceptedVersion.size() <= 40
+        && request.resource.data.acceptedAt == request.time;
+      allow delete: if false;
+    }
+
     // OddsGrid fixture feed is read-only for signed-in Owner, Agent and User apps.
     match /odds_matches/{matchId} {
       allow read: if signedIn();

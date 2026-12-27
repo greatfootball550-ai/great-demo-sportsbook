@@ -984,6 +984,42 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       createdAt: serverTimestamp(),
     }));
 
+    // Owner reductions apply immediately to already-saved Agent ranges.
+    await assertSucceeds(updateDoc(doc(ownerDb, 'app_config', 'main'), {
+      ownerLimits: {
+        singleMin: 5, singleMax: 25, parleyMin: 5, parleyMax: 50,
+      },
+    }));
+    await assertFails(setDoc(doc(userDb, 'betRecords', 'bet-over-new-owner-ceiling'), {
+      userId: 'userA',
+      agentIdAtPlacement: 'agentA',
+      agentNameAtPlacement: 'Agent A',
+      betType: 'Single',
+      type: 'Single',
+      stake: 30,
+      selections: [],
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      pointsTransactionId: 'tx-over-new-owner-ceiling',
+    }));
+
+    // Publishing a new Terms version immediately invalidates the old acceptance in Rules.
+    await assertSucceeds(updateDoc(doc(ownerDb, 'app_config', 'main'), {
+      termsVersion: '3',
+    }));
+    await assertFails(setDoc(doc(userDb, 'betRecords', 'bet-old-terms'), {
+      userId: 'userA',
+      agentIdAtPlacement: 'agentA',
+      agentNameAtPlacement: 'Agent A',
+      betType: 'Single',
+      type: 'Single',
+      stake: 20,
+      selections: [],
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      pointsTransactionId: 'tx-old-terms',
+    }));
+
     // A User cannot read the assigned Agent's private balance document.
     await assertFails(getDoc(doc(userDb, 'pointsAccounts', 'agentA')));
 

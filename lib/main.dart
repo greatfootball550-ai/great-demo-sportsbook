@@ -1019,20 +1019,6 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   String? _checkingUid;
   Future<bool>? _roleCheck;
-  String? _termsUid;
-  Future<bool>? _termsCheck;
-
-  Future<bool> _checkTermsAccepted(User user) async {
-    final config = await FirebaseFirestore.instance
-        .collection('app_config').doc('main').get()
-        .timeout(const Duration(seconds: 12));
-    final version = config.data()?['termsVersion']?.toString() ?? '1';
-    final accepted = await FirebaseFirestore.instance
-        .collection('termsAcceptances').doc(user.uid).get()
-        .timeout(const Duration(seconds: 12));
-    return accepted.exists &&
-        accepted.data()?['acceptedVersion']?.toString() == version;
-  }
 
   Future<bool> _checkRole(User user) {
     if (_checkingUid != user.uid || _roleCheck == null) {
@@ -1062,8 +1048,6 @@ class _AuthGateState extends State<AuthGate> {
         if (user == null) {
           _checkingUid = null;
           _roleCheck = null;
-          _termsUid = null;
-          _termsCheck = null;
           return const UserLoginPage();
         }
 
@@ -1114,33 +1098,54 @@ class _AuthGateState extends State<AuthGate> {
               }
               return RoleMismatchPage(user: user, onRetry: retryRoleCheck);
             }
-            if (_termsUid != user.uid || _termsCheck == null) {
-              _termsUid = user.uid;
-              _termsCheck = _checkTermsAccepted(user);
-            }
-            return FutureBuilder<bool>(
-              future: _termsCheck,
-              builder: (context, termsSnapshot) {
-                if (termsSnapshot.connectionState == ConnectionState.waiting) {
+            // Listen to the live Terms version. An Owner save immediately
+            // rebuilds this gate for every signed-in User and Agent session.
+            return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance
+                  .collection('app_config').doc('main').snapshots(),
+              builder: (context, configSnapshot) {
+                if (configSnapshot.connectionState == ConnectionState.waiting) {
                   return const Scaffold(
                     body: Center(child: CircularProgressIndicator(color: green)),
                   );
                 }
-                if (termsSnapshot.hasError) {
+                if (configSnapshot.hasError) {
                   return RoleCheckErrorPage(
-                    message: 'Terms အတည်ပြုမှု စစ်ဆေးမရပါ။ Internet နှင့် Firestore Rules ကို စစ်ဆေးပါ။',
-                    onRetry: () => setState(() => _termsCheck = _checkTermsAccepted(user)),
+                    message: 'Terms Version စစ်ဆေးမရပါ။ Internet နှင့် Firestore Rules ကို စစ်ဆေးပါ။',
+                    onRetry: () => setState(() {}),
                     onLogout: () => FirebaseAuth.instance.signOut(),
                   );
                 }
-                if (termsSnapshot.data != true) {
-                  return TermsAcceptancePage(
-                    user: user,
-                    onAccepted: () => setState(() => _termsCheck = Future.value(true)),
-                    onReject: () => FirebaseAuth.instance.signOut(),
-                  );
-                }
-                return const MainShell();
+                final currentVersion = configSnapshot.data?.data()?['termsVersion']
+                    ?.toString() ?? '1';
+                return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  stream: FirebaseFirestore.instance
+                      .collection('termsAcceptances').doc(user.uid).snapshots(),
+                  builder: (context, acceptanceSnapshot) {
+                    if (acceptanceSnapshot.connectionState == ConnectionState.waiting) {
+                      return const Scaffold(
+                        body: Center(child: CircularProgressIndicator(color: green)),
+                      );
+                    }
+                    if (acceptanceSnapshot.hasError) {
+                      return RoleCheckErrorPage(
+                        message: 'Terms လက်ခံမှု စစ်ဆေးမရပါ။ Internet နှင့် Firestore Rules ကို စစ်ဆေးပါ။',
+                        onRetry: () => setState(() {}),
+                        onLogout: () => FirebaseAuth.instance.signOut(),
+                      );
+                    }
+                    final acceptedVersion = acceptanceSnapshot.data?.data()
+                        ?['acceptedVersion']?.toString();
+                    if (acceptedVersion != currentVersion) {
+                      return TermsAcceptancePage(
+                        user: user,
+                        onAccepted: () {},
+                        onReject: () => FirebaseAuth.instance.signOut(),
+                      );
+                    }
+                    return const MainShell();
+                  },
+                );
               },
             );
           },

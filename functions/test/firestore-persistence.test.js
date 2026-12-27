@@ -967,7 +967,6 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     }
 
     // Agent accounts are management-only and cannot place 3D bets.
-    const agentDb = env.authenticatedContext('agentA').firestore();
     await assertFails(setDoc(doc(agentDb, 'threeDBets', 'agent-must-not-bet'), {
       userId: 'agentA',
       userName: 'Agent A',

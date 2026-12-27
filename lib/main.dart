@@ -2663,7 +2663,14 @@ class HomePage extends StatelessWidget {
         } else if (action == 'Owner Dashboard' && appRole == 'owner') {
           Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerDashboardPage()));
         } else if (action == 'Limit Setting') {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => const ThreeDAgentLimitManagementPage()));
+          if (appRole == 'owner') {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => const ThreeDAgentLimitManagementPage()));
+          } else if (appRole == 'agent') {
+            final uid = FirebaseAuth.instance.currentUser?.uid;
+            if (uid != null) {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => ThreeDAgentExposurePage(agentId: uid)));
+            }
+          }
         } else if (action == '3D Demo') {
           Navigator.push(
             context,

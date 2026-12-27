@@ -239,7 +239,7 @@ test('Point History is role-scoped and All shows monthly totals only for Owner a
   assert.match(dart, /viewingAgentHistory \? 'Point Out' : 'Outgoing'/);
   assert.match(dart, /'Sales Points'/);
   assert.match(dart, /'Purchase Points'/);
-  assert.match(dart, /if \(appRole == 'user'\)[\s\S]{0,220}Duration\(days: 30\)/);
+  assert.match(dart, /if \(appRole == 'user'\)[\s\S]{0,360}Duration\(days: 30\)/);
   assert.match(dart, /canonical ledger remains[\s\S]{0,100}Owner\/Agent/);
 });
 

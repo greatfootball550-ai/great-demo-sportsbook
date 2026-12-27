@@ -23,33 +23,30 @@ service cloud.firestore {
     function hasAcceptedCurrentTerms() {
       let configPath = /databases/$(database)/documents/app_config/main;
       let acceptancePath = /databases/$(database)/documents/termsAcceptances/$(request.auth.uid);
-      let configExists = exists(configPath);
-      let acceptanceExists = exists(acceptancePath);
-      let config = configExists ? get(configPath).data : {};
-      let acceptance = acceptanceExists ? get(acceptancePath).data : {};
+      let config = get(configPath).data;
+      let acceptance = get(acceptancePath).data;
       return signedIn()
-        && configExists
-        && acceptanceExists
+        && config != null
+        && acceptance != null
         && acceptance.get('acceptedVersion', '') == config.get('termsVersion', '1');
     }
 
     // Only active Users may place bets. Owner and Agent accounts are management-only.
     function canPlaceBet() {
       let profilePath = /databases/$(database)/documents/userProfiles/$(request.auth.uid);
-      let profileExists = exists(profilePath);
-      let profile = profileExists ? get(profilePath).data : {};
-      let agentId = profile.get('agentId', '');
+      let profile = get(profilePath).data;
+      let rawAgentId = profile == null ? '' : profile.get('agentId', '');
+      let agentId = rawAgentId is string ? rawAgentId : '';
       let agentPath = /databases/$(database)/documents/agents/$(agentId);
-      let agentExists = agentId is string && agentId != '' && exists(agentPath);
-      let agent = agentExists ? get(agentPath).data : {};
+      let agent = agentId != '' ? get(agentPath).data : null;
       return signedIn()
         && !isOwner()
-        && profileExists
+        && profile != null
         && profile.get('role', '') == 'user'
         && profile.get('isActive', false) == true
         && profile.get('ownerBanned', false) == false
         && profile.get('bettingEnabled', true) == true
-        && agentExists
+        && agent != null
         && agent.get('active', false) == true
         && agent.get('bettingEnabled', true) == true;
     }
@@ -61,9 +58,8 @@ service cloud.firestore {
 
     function threeDAgentControlAllows(agentId, betNumber, drawId) {
       let controlPath = /databases/$(database)/documents/threeDAgentControls/$(agentId);
-      let controlExists = agentId is string && agentId != '' && exists(controlPath);
-      let control = controlExists ? get(controlPath).data : {};
-      return controlExists
+      let control = agentId is string && agentId != '' ? get(controlPath).data : null;
+      return control != null
         && control.get('ownerThreeDLimit', null) is number
         && control.get('threeDLimit', null) is number
         && control.threeDLimit > 0
@@ -75,9 +71,8 @@ service cloud.firestore {
 
     function threeDDrawIsOpen(drawId) {
       let drawPath = /databases/$(database)/documents/threeDDraws/$(drawId);
-      let drawExists = exists(drawPath);
-      let draw = drawExists ? get(drawPath).data : {};
-      return drawExists
+      let draw = get(drawPath).data;
+      return draw != null
         && draw.get('isOpen', false) == true
         && draw.get('winningNumber', '') == '';
     }
@@ -120,13 +115,11 @@ service cloud.firestore {
     function userBetLimitAllows(betType, stake) {
       let limitPath = /databases/$(database)/documents/agentUserLimits/$(myProfile().agentId);
       let ownerPath = /databases/$(database)/documents/app_config/main;
-      let limitsExist = exists(limitPath);
-      let ownerExists = exists(ownerPath);
-      let limits = limitsExist ? get(limitPath).data : {};
-      let ownerConfig = ownerExists ? get(ownerPath).data : {};
-      let owner = ownerConfig.get('ownerLimits', {});
-      return limitsExist
-        && ownerExists
+      let limits = get(limitPath).data;
+      let ownerConfig = get(ownerPath).data;
+      let owner = ownerConfig == null ? {} : ownerConfig.get('ownerLimits', {});
+      return limits != null
+        && ownerConfig != null
         && (
           (betType == 'Single'
             && limits.get('singleMin', null) is number

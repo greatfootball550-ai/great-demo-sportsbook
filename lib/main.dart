@@ -2947,10 +2947,13 @@ class _MyanmarStylePageState extends State<MyanmarStylePage> {
   }
 
   Future<void> sendBets(List<Map<String, dynamic>> fixtures) async {
-    if (sending || AppStore.instance.isOwner) {
-      showMessage(context, 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။');
+    if (appRole == 'agent' || AppStore.instance.isOwner) {
+      showMessage(context, appRole == 'agent'
+          ? 'Agent အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။'
+          : 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။');
       return;
     }
+    if (sending) return;
     final raw = chatController.text.trim();
     if (raw.isEmpty) return;
     final lines = raw.split(RegExp(r'[\n,;]+'))
@@ -3567,6 +3570,12 @@ class _FixturePageState extends State<FixturePage> {
 
   Future<void> parleyConfirm() async {
     final store = AppStore.instance;
+    if (appRole == 'agent' || store.isOwner) {
+      showMessage(context, appRole == 'agent'
+          ? 'Agent အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။'
+          : 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။');
+      return;
+    }
 
     if (store.slip.length < 3 || store.slip.length > 6) {
       showMessage(context, 'Parley အတွက် ပွဲ ၃ ပွဲမှ ၆ ပွဲအထိ ရွေးပါ။');
@@ -3652,8 +3661,10 @@ class _FixturePageState extends State<FixturePage> {
 
   void onPick(Map<String, String> p) {
     final store = AppStore.instance;
-    if (store.isOwner) {
-      showMessage(context, 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။');
+    if (store.isOwner || appRole == 'agent') {
+      showMessage(context, appRole == 'agent'
+          ? 'Agent အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။'
+          : 'Owner အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ။');
       return;
     }
     final matchId = p['matchId'] ?? '';

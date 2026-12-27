@@ -23,27 +23,35 @@ service cloud.firestore {
     function hasAcceptedCurrentTerms() {
       let configPath = /databases/$(database)/documents/app_config/main;
       let acceptancePath = /databases/$(database)/documents/termsAcceptances/$(request.auth.uid);
+      let configExists = exists(configPath);
+      let acceptanceExists = exists(acceptancePath);
+      let config = configExists ? get(configPath).data : {};
+      let acceptance = acceptanceExists ? get(acceptancePath).data : {};
       return signedIn()
-        && exists(configPath)
-        && exists(acceptancePath)
-        && get(acceptancePath).data.acceptedVersion
-          == get(configPath).data.get('termsVersion', '1');
+        && configExists
+        && acceptanceExists
+        && acceptance.get('acceptedVersion', '') == config.get('termsVersion', '1');
     }
 
     // Only active Users may place bets. Owner and Agent accounts are management-only.
     function canPlaceBet() {
+      let profilePath = /databases/$(database)/documents/userProfiles/$(request.auth.uid);
+      let profileExists = exists(profilePath);
+      let profile = profileExists ? get(profilePath).data : {};
+      let agentId = profile.get('agentId', '');
+      let agentPath = /databases/$(database)/documents/agents/$(agentId);
+      let agentExists = agentId is string && agentId != '' && exists(agentPath);
+      let agent = agentExists ? get(agentPath).data : {};
       return signedIn()
         && !isOwner()
-        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
-        && myProfile().role == 'user'
-        && myProfile().isActive == true
-        && myProfile().get('ownerBanned', false) == false
-        && myProfile().get('bettingEnabled', true) == true
-        && myProfile().agentId is string
-        && myProfile().agentId != ''
-        && exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
-        && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
-        && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.get('bettingEnabled', true) == true;
+        && profileExists
+        && profile.get('role', '') == 'user'
+        && profile.get('isActive', false) == true
+        && profile.get('ownerBanned', false) == false
+        && profile.get('bettingEnabled', true) == true
+        && agentExists
+        && agent.get('active', false) == true
+        && agent.get('bettingEnabled', true) == true;
     }
 
     function canPlace3DBet() {
@@ -52,16 +60,17 @@ service cloud.firestore {
     }
 
     function threeDAgentControlAllows(agentId, betNumber, drawId) {
-      return agentId is string && agentId != ''
-        && exists(/databases/$(database)/documents/threeDAgentControls/$(agentId))
-          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.ownerThreeDLimit is number
-          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit is number
-          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit > 0
-          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.threeDLimit
-            <= get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.ownerThreeDLimit
-          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('initializedDrawId', '') == drawId
-          && get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('salesPaused', false) == false
-          && !get(/databases/$(database)/documents/threeDAgentControls/$(agentId)).data.get('blockedNumbers', []).hasAny([betNumber]);
+      let controlPath = /databases/$(database)/documents/threeDAgentControls/$(agentId);
+      let controlExists = agentId is string && agentId != '' && exists(controlPath);
+      let control = controlExists ? get(controlPath).data : {};
+      return controlExists
+        && control.get('ownerThreeDLimit', null) is number
+        && control.get('threeDLimit', null) is number
+        && control.threeDLimit > 0
+        && control.threeDLimit <= control.ownerThreeDLimit
+        && control.get('initializedDrawId', '') == drawId
+        && control.get('salesPaused', false) == false
+        && !control.get('blockedNumbers', []).hasAny([betNumber]);
     }
 
     // A User's optional per-number 3D cap defaults to 5,000 PTS.
@@ -102,24 +111,28 @@ service cloud.firestore {
     function userBetLimitAllows(betType, stake) {
       let limitPath = /databases/$(database)/documents/agentUserLimits/$(myProfile().agentId);
       let ownerPath = /databases/$(database)/documents/app_config/main;
-      let owner = get(ownerPath).data.ownerLimits;
-      return exists(limitPath)
-        && exists(ownerPath)
+      let limitsExist = exists(limitPath);
+      let ownerExists = exists(ownerPath);
+      let limits = limitsExist ? get(limitPath).data : {};
+      let ownerConfig = ownerExists ? get(ownerPath).data : {};
+      let owner = ownerConfig.get('ownerLimits', {});
+      return limitsExist
+        && ownerExists
         && (
           (betType == 'Single'
-            && get(limitPath).data.singleMin is number
-            && get(limitPath).data.singleMax is number
-            && get(limitPath).data.singleMin >= owner.singleMin
-            && get(limitPath).data.singleMax <= owner.singleMax
-            && stake >= get(limitPath).data.singleMin
-            && stake <= get(limitPath).data.singleMax)
+            && limits.get('singleMin', null) is number
+            && limits.get('singleMax', null) is number
+            && limits.singleMin >= owner.get('singleMin', 999999999)
+            && limits.singleMax <= owner.get('singleMax', 0)
+            && stake >= limits.singleMin
+            && stake <= limits.singleMax)
           || (betType == 'Parley'
-            && get(limitPath).data.parleyMin is number
-            && get(limitPath).data.parleyMax is number
-            && get(limitPath).data.parleyMin >= owner.parleyMin
-            && get(limitPath).data.parleyMax <= owner.parleyMax
-            && stake >= get(limitPath).data.parleyMin
-            && stake <= get(limitPath).data.parleyMax)
+            && limits.get('parleyMin', null) is number
+            && limits.get('parleyMax', null) is number
+            && limits.parleyMin >= owner.get('parleyMin', 999999999)
+            && limits.parleyMax <= owner.get('parleyMax', 0)
+            && stake >= limits.parleyMin
+            && stake <= limits.parleyMax)
         );
     }
 

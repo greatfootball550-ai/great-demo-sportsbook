@@ -73,6 +73,15 @@ service cloud.firestore {
         && !control.get('blockedNumbers', []).hasAny([betNumber]);
     }
 
+    function threeDDrawIsOpen(drawId) {
+      let drawPath = /databases/$(database)/documents/threeDDraws/$(drawId);
+      let drawExists = exists(drawPath);
+      let draw = drawExists ? get(drawPath).data : {};
+      return drawExists
+        && draw.get('isOpen', false) == true
+        && draw.get('winningNumber', '') == '';
+    }
+
     // A User's optional per-number 3D cap defaults to 5,000 PTS.
     // Agent accounts without a userProfiles document retain the same default.
     function threeDUserLimitAllows(userUid, totalStake) {
@@ -955,11 +964,7 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId))
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.lastBetId == betId
         && getAfter(/databases/$(database)/documents/threeDUserCounters/$(request.resource.data.counterId)).data.totalStake <= 5000
-        && exists(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId))
-        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
-        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
-        && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber == ''
-        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+        && threeDDrawIsOpen(request.resource.data.drawId)
         && request.resource.data.agentIdAtPlacement == myProfile().agentId;
 
       allow update: if isOwner();

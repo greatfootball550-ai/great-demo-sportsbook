@@ -48,6 +48,42 @@ class _FootballResultPageState extends State<FootballResultPage> {
   bool get isOwner => FirebaseAuth.instance.currentUser?.uid == _footballOwnerUid;
 
   @override
+  void initState() {
+    super.initState();
+    if (isOwner) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _migrateLegacyResultDates();
+      });
+    }
+  }
+
+  Future<void> _migrateLegacyResultDates() async {
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('footballResults')
+          .where('matchDate', isNull: true)
+          .limit(300)
+          .get();
+      if (snapshot.docs.isEmpty) return;
+      final batch = FirebaseFirestore.instance.batch();
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        final kickoff = data['kickoff']?.toString() ?? '';
+        final updatedAt = data['updatedAt'];
+        final fallback = updatedAt is Timestamp
+            ? updatedAt.toDate().toIso8601String()
+            : '';
+        batch.update(doc.reference, {
+          'matchDate': _myanmarDate(kickoff.isNotEmpty ? kickoff : fallback),
+        });
+      }
+      await batch.commit();
+    } catch (_) {
+      // Legacy backfill is best-effort; current-date imports continue to work.
+    }
+  }
+
+  @override
   void dispose() {
     paste.dispose();
     sourceUrl.dispose();

@@ -5823,16 +5823,12 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
         collected[doc.id] = {...doc.data(), '_documentId': doc.id};
       }
     } else {
-      final own = await db.collection('pointsTransactions')
-          .where('userId', isEqualTo: user.uid).get();
-      for (final doc in own.docs) {
-        collected[doc.id] = {...doc.data(), '_documentId': doc.id};
-      }
-
-      if (viewingAgentHistory) {
-        final forAgent = await db.collection('pointsTransactions')
-            .where('agentId', isEqualTo: user.uid).get();
-        for (final doc in forAgent.docs) {
+      // Only transactions where this account is the user, sender or receiver.
+      // Do not pull every assigned User's bets into the Agent's own history.
+      for (final field in ['userId', 'senderUid', 'receiverUid']) {
+        final own = await db.collection('pointsTransactions')
+            .where(field, isEqualTo: user.uid).get();
+        for (final doc in own.docs) {
           collected[doc.id] = {...doc.data(), '_documentId': doc.id};
         }
       }
@@ -5948,10 +5944,11 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
             child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'Today', label: Text('Today')),
-                ButtonSegment(value: 'Monthly', label: Text('Monthly')),
-                ButtonSegment(value: 'All', label: Text('All')),
+              segments: [
+                const ButtonSegment(value: 'Today', label: Text('Today')),
+                const ButtonSegment(value: 'Monthly', label: Text('Monthly')),
+                if (AppStore.instance.isOwner || appRole == 'agent')
+                  const ButtonSegment(value: 'All', label: Text('All')),
               ],
               selected: {period},
               onSelectionChanged: (value) =>
@@ -6070,7 +6067,21 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                         .fold<int>(0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
                 final betPoints = totalFor(summaryItems, (type) =>
                     type == 'bet' || type == '3dBet');
+                final outgoingTotal = withdraw +
+                    (!AppStore.instance.isOwner && !viewingAgentHistory ? betPoints : 0);
                 final closingBalance = firestoreClosingBalance?.round();
+                final showMonthlyTotals = period == 'All' &&
+                    (AppStore.instance.isOwner || viewingAgentHistory);
+                final monthlyGroups = <String, List<Map<String, dynamic>>>{};
+                if (showMonthlyTotals) {
+                  for (final item in filtered) {
+                    final date = transactionDate(item);
+                    final key = '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}';
+                    monthlyGroups.putIfAbsent(key, () => []).add(item);
+                  }
+                }
+                final monthKeys = monthlyGroups.keys.toList()
+                  ..sort((a, b) => b.compareTo(a));
 
                 return Column(
                   children: [
@@ -6078,45 +6089,37 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                       child: Column(
                         children: [
+                          if (!AppStore.instance.isOwner)
+                            Row(
+                              children: [
+                                Expanded(child: _summaryTile(
+                                  period == 'Today' ? 'ယခင်လက်ကျန်*' :
+                                      (period == 'Monthly' ? 'လအစ လက်ကျန်*' : 'အစလက်ကျန်*'),
+                                  openingBalance == null ? '—' : '$openingBalance Pts',
+                                  pale,
+                                )),
+                                const SizedBox(width: 8),
+                                Expanded(child: _summaryTile(
+                                  'လက်ရှိလက်ကျန်',
+                                  closingBalance == null ? 'Points Account မရှိသေးပါ' : '$closingBalance Pts',
+                                  green,
+                                )),
+                              ],
+                            ),
+                          if (!AppStore.instance.isOwner) const SizedBox(height: 8),
                           Row(
                             children: [
                               Expanded(child: _summaryTile(
-                                AppStore.instance.isOwner
-                                    ? 'Owner ကိုယ်ပိုင်လက်ကျန်'
-                                    : (period == 'Today' ? 'ယခင်လက်ကျန်*' :
-                                        (period == 'Monthly' ? 'လအစ လက်ကျန်*' : 'အစလက်ကျန်*')),
-                                openingBalance == null
-                                    ? (AppStore.instance.isOwner ? 'မသက်ဆိုင်ပါ' : '—')
-                                    : '$openingBalance Pts',
-                                pale,
-                              )),
+                                AppStore.instance.isOwner ? 'Sales Points' :
+                                    (viewingAgentHistory ? 'Point In' : 'Incoming'),
+                                '$recharge Pts', green)),
                               const SizedBox(width: 8),
                               Expanded(child: _summaryTile(
-                                'လက်ရှိလက်ကျန်',
-                                closingBalance == null
-                                    ? (AppStore.instance.isOwner ? 'Owner ကိုယ်ပိုင် Points Account မရှိပါ' : 'Points Account မရှိသေးပါ')
-                                    : '$closingBalance Pts',
-                                green,
-                              )),
+                                AppStore.instance.isOwner ? 'Purchase Points' :
+                                    (viewingAgentHistory ? 'Point Out' : 'Outgoing'),
+                                '$outgoingTotal Pts', Colors.orangeAccent)),
                             ],
                           ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(child: _summaryTile(viewingAgentHistory ? 'Owner မှ လက်ခံရရှိသော Points' : 'Recharge / ဝင်', '$recharge Pts', green)),
-                              const SizedBox(width: 8),
-                              Expanded(child: _summaryTile(viewingAgentHistory ? 'Users သို့ ဖြည့်ပေးသော Points' : 'Withdraw / ထုတ်', '$withdraw Pts', Colors.orangeAccent)),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          if (viewingAgentHistory)
-                            Row(children: [
-                              Expanded(child: _summaryTile('My Bets Points / မိမိလောင်းကြေး', '$betPoints Pts', pale)),
-                              const SizedBox(width: 8),
-                              Expanded(child: _summaryTile('User Withdraw', '${totalFor(summaryItems, (type) => type == 'agentDebit')} Pts', Colors.orangeAccent)),
-                            ])
-                          else
-                            _summaryTile('Bet Points / လောင်းကြေး', '$betPoints Pts', pale),
                           if (openingBalance == null && !AppStore.instance.isOwner)
                             const Padding(
                               padding: EdgeInsets.only(top: 5),
@@ -6142,7 +6145,52 @@ class _PointsHistoryPageState extends State<PointsHistoryPage> {
                                 style: const TextStyle(color: Colors.white60),
                               ),
                             )
-                          : ListView.builder(
+                          : showMonthlyTotals
+                              ? ListView.builder(
+                                  padding: const EdgeInsets.all(12),
+                                  itemCount: monthKeys.length,
+                                  itemBuilder: (context, index) {
+                                    final month = monthKeys[index];
+                                    final monthItems = monthlyGroups[month] ?? [];
+                                    final incoming = viewingAgentHistory
+                                        ? monthItems.where((item) =>
+                                            item['receiverUid']?.toString() == currentUid)
+                                            .fold<int>(0, (sum, item) =>
+                                              sum + ((item['amount'] as num?)?.toInt() ?? 0))
+                                        : totalFor(monthItems, (type) => type == 'ownerCredit');
+                                    final outgoing = viewingAgentHistory
+                                        ? monthItems.where((item) =>
+                                            item['senderUid']?.toString() == currentUid)
+                                            .fold<int>(0, (sum, item) =>
+                                              sum + ((item['amount'] as num?)?.toInt() ?? 0))
+                                        : totalFor(monthItems, (type) => type == 'ownerDebit');
+                                    return Card(
+                                      color: panel,
+                                      margin: const EdgeInsets.only(bottom: 9),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(14),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(month, style: const TextStyle(
+                                              color: pale, fontWeight: FontWeight.bold)),
+                                            const SizedBox(height: 10),
+                                            Row(children: [
+                                              Expanded(child: _summaryTile(
+                                                viewingAgentHistory ? 'Point In' : 'Sales Points',
+                                                '$incoming Pts', green)),
+                                              const SizedBox(width: 8),
+                                              Expanded(child: _summaryTile(
+                                                viewingAgentHistory ? 'Point Out' : 'Purchase Points',
+                                                '$outgoing Pts', Colors.orangeAccent)),
+                                            ]),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                )
+                              : ListView.builder(
                         padding: const EdgeInsets.all(12),
                         itemCount: filtered.length,
                         itemBuilder: (context, index) {

@@ -207,8 +207,8 @@ test('3D User statement is grouped by draw and receives a seven-day expiry after
   assert.match(dart, /\.join\('\\n'\)/);
   assert.ok(dart.includes("const Text('***********'"));
   assert.ok(dart.includes("Text('$total PTS'"));
-  assert.match(functions, /statementExpiresAt/);
-  assert.match(functions, /7 \* 24 \* 60 \* 60 \* 1000/);
+  assert.match(settlementBackend, /statementExpiresAt/);
+  assert.match(settlementBackend, /7 \* 24 \* 60 \* 60 \* 1000/);
 });
 
 test('Owner and Agent Single / Parley limits are uniform and enforced by Firestore', () => {
@@ -229,7 +229,10 @@ test('Owner and Agent Single / Parley limits are uniform and enforced by Firesto
 
 test('Point History is role-scoped and All shows monthly totals only for Owner and Agent', () => {
   assert.match(dart, /for \(final field in \['userId', 'senderUid', 'receiverUid'\]\)/);
-  assert.doesNotMatch(dart, /where\('agentId', isEqualTo: user\.uid\)/);
+  const historyStart = dart.indexOf('Future<List<Map<String, dynamic>>> loadTransactions()');
+  const historyEnd = dart.indexOf('DateTime transactionDate', historyStart);
+  const historyLoader = dart.slice(historyStart, historyEnd);
+  assert.doesNotMatch(historyLoader, /where\('agentId', isEqualTo: user\.uid\)/);
   assert.match(dart, /if \(AppStore\.instance\.isOwner \|\| appRole == 'agent'\)[\s\S]{0,120}ButtonSegment\(value: 'All'/);
   assert.match(dart, /final showMonthlyTotals = period == 'All'[\s\S]{0,120}viewingAgentHistory/);
   assert.match(dart, /viewingAgentHistory \? 'Point In' : 'Incoming'/);

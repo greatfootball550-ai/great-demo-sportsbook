@@ -162,6 +162,12 @@ test('Agent 3D limits, number blocks and exposure pages are wired to Firestore c
   assert.match(dart, /class ThreeDAgentLimitManagementPage/);
   assert.match(dart, /class ThreeDRiskOverviewPage/);
   assert.match(dart, /class ThreeDAgentExposurePage/);
+  assert.match(dart, /bool saving=false,gridMode=true;String sort='amt',filter='amt';int selectedHundred=0/);
+  assert.match(dart, /_filter\('Amt ရှိ','amt'\)/);
+  assert.match(dart, /GridView\.builder/);
+  assert.match(dart, /crossAxisCount:5/);
+  assert.match(dart, /ChoiceChip\(label:Text\('\$\{i\}xx'/);
+  assert.match(dart, /ThreeDAgentExposurePage\(agentId: uid\)/);
   assert.match(dart, /syncCurrentDraw/);
   assert.match(dart, /initializedDrawId/);
   assert.match(dart, /final amountOrder=\(b\['a'\] as int\)\.compareTo\(a\['a'\] as int\)/);

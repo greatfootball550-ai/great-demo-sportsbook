@@ -121,20 +121,16 @@ test('3D bet writes bet, counter, balance and ledger atomically', () => {
   ]) assert.ok(method.includes(value), '3D transaction missing ' + value);
 });
 
-test('3D chat history is stored in Firestore per user and draw, migrates legacy data, and expires at Myanmar 10 PM', () => {
+test('3D chat history stays in SharedPreferences per user and draw, and expires at Myanmar 10 PM', () => {
   assert.match(dart, /threeDChatHistory_\$\{user\.uid\}_\$drawId/);
-  assert.match(dart, /collection\('threeDChatHistories'\)/);
-  assert.match(dart, /where\('uid', isEqualTo: user\.uid\)/);
-  assert.match(dart, /updatedAt': FieldValue\.serverTimestamp\(\)/);
+  assert.match(dart, /prefs\.setString\(key, jsonEncode\(/);
+  assert.match(dart, /prefs\.getString\(key\)/);
+  assert.match(dart, /prefs\.remove\(key\)/);
   assert.match(dart, /DateTime\.utc\(year, month, day, 15, 30\)/);
-  assert.match(dart, /document\.reference\.delete\(\)/);
   assert.match(dart, /Map<String, Timer> _historyExpiryTimers/);
   assert.match(dart, /_historyExpiryTimers\[key\] = Timer/);
-  assert.match(dart, /prefs\.remove\(key\)/);
-  assert.doesNotMatch(dart, /prefs\.setString\(key, jsonEncode/);
-  assert.match(rules, /match \/threeDChatHistories\/\{historyId\}/);
-  assert.match(rules, /historyId == request\.auth\.uid \+ '_' \+ request\.resource\.data\.drawId/);
-  assert.match(rules, /resource\.data\.uid == request\.auth\.uid/);
+  assert.doesNotMatch(dart, /collection\('threeDChatHistories'\)/);
+  assert.doesNotMatch(rules, /match \/threeDChatHistories\//);
 });
 test('3D Draw Sync and blocked-number input validate exactly three digits', () => {
   const syncStart = dart.indexOf('Future<void> syncCurrentDraw(String drawId)');

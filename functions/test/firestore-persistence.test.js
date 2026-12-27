@@ -1402,3 +1402,74 @@ test('Terms acceptance is private per account and only the Owner can publish Ter
   }
 });
 
+
+test('Public chat enforces message length, per-user five-second throttle, Owner moderation and mute', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-great-public-chat',
+    firestore: { rules, host: '127.0.0.1', port: 8080 },
+  });
+  try {
+    await env.clearFirestore();
+    const userDb = env.authenticatedContext('chatUserA').firestore();
+    const otherDb = env.authenticatedContext('chatUserB').firestore();
+    const ownerDb = env.authenticatedContext(OWNER_UID).firestore();
+
+    const rate = doc(userDb, 'chatRateLimits', 'chatUserA');
+    const message = doc(userDb, 'chatMessages', 'message-1');
+    const first = writeBatch(userDb);
+    first.set(rate, { uid: 'chatUserA', lastSentAt: serverTimestamp() });
+    first.set(message, {
+      uid: 'chatUserA',
+      displayName: 'Chat User',
+      role: 'user',
+      message: 'မင်္ဂလာပါ',
+      createdAt: serverTimestamp(),
+    });
+    await assertSucceeds(first.commit());
+
+    await assertSucceeds(getDoc(doc(otherDb, 'chatMessages', 'message-1')));
+    await assertFails(getDoc(doc(otherDb, 'chatRateLimits', 'chatUserA')));
+    await assertFails(deleteDoc(doc(otherDb, 'chatMessages', 'message-1')));
+
+    const tooSoon = writeBatch(userDb);
+    tooSoon.set(rate, { uid: 'chatUserA', lastSentAt: serverTimestamp() });
+    tooSoon.set(doc(userDb, 'chatMessages', 'message-2'), {
+      uid: 'chatUserA',
+      displayName: 'Chat User',
+      role: 'user',
+      message: 'ထပ်ပို့မည်',
+      createdAt: serverTimestamp(),
+    });
+    await assertFails(tooSoon.commit());
+
+    await assertFails(setDoc(doc(userDb, 'chatMessages', 'oversized'), {
+      uid: 'chatUserA',
+      displayName: 'Chat User',
+      role: 'user',
+      message: 'x'.repeat(301),
+      createdAt: serverTimestamp(),
+    }));
+
+    await assertSucceeds(setDoc(doc(ownerDb, 'chatMutes', 'chatUserA'), {
+      uid: 'chatUserA',
+      mutedBy: OWNER_UID,
+      mutedAt: serverTimestamp(),
+    }));
+    const mutedSend = writeBatch(userDb);
+    mutedSend.set(rate, { uid: 'chatUserA', lastSentAt: serverTimestamp() });
+    mutedSend.set(doc(userDb, 'chatMessages', 'message-muted'), {
+      uid: 'chatUserA',
+      displayName: 'Chat User',
+      role: 'user',
+      message: 'Muted message',
+      createdAt: serverTimestamp(),
+    });
+    await assertFails(mutedSend.commit());
+
+    await assertSucceeds(deleteDoc(doc(ownerDb, 'chatMessages', 'message-1')));
+    await assertFails(deleteDoc(doc(userDb, 'chatMutes', 'chatUserA')));
+  } finally {
+    await env.cleanup();
+  }
+});
+

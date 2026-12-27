@@ -7755,7 +7755,11 @@ class ThreeDAgentLimitManagementPage extends StatefulWidget {
 }
 
 class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagementPage> {
-  final limitController = TextEditingController(text: '5000');
+  final threeDController = TextEditingController(text: '5000');
+  final singleMinController = TextEditingController(text: '5000');
+  final singleMaxController = TextEditingController(text: '500000');
+  final parleyMinController = TextEditingController(text: '500');
+  final parleyMaxController = TextEditingController(text: '20000');
   bool loading = true, saving = false;
 
   @override
@@ -7771,9 +7775,13 @@ class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagem
       final limits = config['ownerLimits'] is Map
           ? Map<String, dynamic>.from(config['ownerLimits'] as Map)
           : <String, dynamic>{};
-      limitController.text = (limits['threeD'] ?? 5000).toString();
+      threeDController.text = (limits['threeD'] ?? 5000).toString();
+      singleMinController.text = (limits['singleMin'] ?? 5000).toString();
+      singleMaxController.text = (limits['singleMax'] ?? 500000).toString();
+      parleyMinController.text = (limits['parleyMin'] ?? 500).toString();
+      parleyMaxController.text = (limits['parleyMax'] ?? 20000).toString();
     } catch (e) {
-      if (mounted) showMessage(context, 'Owner 3D Limit ဖတ်မရပါ: $e');
+      if (mounted) showMessage(context, 'Owner Limit ဖတ်မရပါ: $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -7781,18 +7789,31 @@ class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagem
 
   Future<void> saveUniformLimit() async {
     if (!AppStore.instance.isOwner) return;
-    final ceiling = int.tryParse(limitController.text.trim());
-    if (ceiling == null || ceiling < 100 || ceiling > 5000) {
-      showMessage(context, '3D Limit ကို 100 မှ 5,000 အတွင်း ထည့်ပါ။');
+    final threeD = int.tryParse(threeDController.text.trim());
+    final singleMin = int.tryParse(singleMinController.text.trim());
+    final singleMax = int.tryParse(singleMaxController.text.trim());
+    final parleyMin = int.tryParse(parleyMinController.text.trim());
+    final parleyMax = int.tryParse(parleyMaxController.text.trim());
+    if (threeD == null || threeD < 100 || threeD > 5000 ||
+        singleMin == null || singleMax == null ||
+        singleMin < 5000 || singleMax > 500000 || singleMin > singleMax ||
+        parleyMin == null || parleyMax == null ||
+        parleyMin < 500 || parleyMax > 20000 || parleyMin > parleyMax) {
+      showMessage(context, 'Limit များကို သတ်မှတ်ထားသော အနိမ့်/အမြင့် Range အတွင်း မှန်ကန်စွာ ထည့်ပါ။');
       return;
     }
     setState(() => saving = true);
     try {
       final db = FirebaseFirestore.instance;
       final agents = await db.collection('agents').get();
-      final configRef = db.collection('app_config').doc('main');
-      await configRef.set({
-        'ownerLimits': {'threeD': ceiling},
+      await db.collection('app_config').doc('main').set({
+        'ownerLimits': {
+          'threeD': threeD,
+          'singleMin': singleMin,
+          'singleMax': singleMax,
+          'parleyMin': parleyMin,
+          'parleyMax': parleyMax,
+        },
       }, SetOptions(merge: true));
 
       for (var offset = 0; offset < agents.docs.length; offset += 400) {
@@ -7803,11 +7824,11 @@ class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagem
           final ref = db.collection('threeDAgentControls').doc(agent.id);
           final current = await ref.get();
           final data = current.data() ?? <String, dynamic>{};
-          final oldAgentLimit = (data['threeDLimit'] as num?)?.toInt() ?? ceiling;
+          final oldAgentLimit = (data['threeDLimit'] as num?)?.toInt() ?? threeD;
           batch.set(ref, {
             'agentId': agent.id,
-            'ownerThreeDLimit': ceiling,
-            'threeDLimit': oldAgentLimit > ceiling ? ceiling : oldAgentLimit,
+            'ownerThreeDLimit': threeD,
+            'threeDLimit': oldAgentLimit > threeD ? threeD : oldAgentLimit,
             'blockedNumbers': data['blockedNumbers'] is List ? data['blockedNumbers'] : <String>[],
             'salesPaused': data['salesPaused'] == true,
             'updatedAt': FieldValue.serverTimestamp(),
@@ -7815,9 +7836,9 @@ class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagem
         }
         await batch.commit();
       }
-      if (mounted) showMessage(context, 'Agent အားလုံးအတွက် တူညီသော Owner 3D Ceiling $ceiling PTS သတ်မှတ်ပြီးပါပြီ။');
+      if (mounted) showMessage(context, 'Owner Single / Parley / 3D Limits ကို Agent အားလုံးအတွက် သိမ်းပြီးပါပြီ။');
     } catch (e) {
-      if (mounted) showMessage(context, 'Owner 3D Limit သိမ်းမရပါ: $e');
+      if (mounted) showMessage(context, 'Owner Limit သိမ်းမရပါ: $e');
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -7825,9 +7846,28 @@ class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagem
 
   @override
   void dispose() {
-    limitController.dispose();
+    threeDController.dispose();
+    singleMinController.dispose();
+    singleMaxController.dispose();
+    parleyMinController.dispose();
+    parleyMaxController.dispose();
     super.dispose();
   }
+
+  Widget limitField(String label, TextEditingController controller, String range) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: label,
+            helperText: range,
+            filled: true,
+            fillColor: panel,
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -7839,24 +7879,158 @@ class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagem
       body: loading
           ? const Center(child: CircularProgressIndicator(color: green))
           : ListView(padding: const EdgeInsets.all(14), children: [
+              const Text('SINGLE LIMIT', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              limitField('Owner Single Minimum', singleMinController, '5,000 – 500,000 PTS'),
+              limitField('Owner Single Maximum', singleMaxController, '5,000 – 500,000 PTS'),
+              const SizedBox(height: 8),
+              const Text('PARLEY LIMIT', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              limitField('Owner Parley Minimum', parleyMinController, '500 – 20,000 PTS'),
+              limitField('Owner Parley Maximum', parleyMaxController, '500 – 20,000 PTS'),
+              const SizedBox(height: 8),
               const Text('3D LIMIT', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
-              const Text('Owner သတ်မှတ်သည့် 3D တစ်ကွက်အများဆုံး Ceiling ကို Agent အားလုံးအတွက် တူညီစွာ အသုံးပြုမည်။ Agent သည် ထို Ceiling ထက် မကျော်နိုင်ပါ။',
-                style: TextStyle(color: pale, fontSize: 12)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: limitController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Owner 3D Limit (100–5,000 PTS)', filled: true, fillColor: panel),
-              ),
-              const SizedBox(height: 10),
+              limitField('Owner 3D Limit', threeDController, '100 – 5,000 PTS'),
+              const SizedBox(height: 8),
               SizedBox(width: double.infinity, child: ElevatedButton(
                 onPressed: saving ? null : saveUniformLimit,
                 child: Text(saving ? 'သိမ်းဆည်းနေသည်...' : 'Agent အားလုံးအတွက် သိမ်းမည်'),
               )),
-              const SizedBox(height: 16),
-              const Text('Agent တစ်ဦးချင်းစီ၏ Agent Limit ကို 3D ဝိုင်းစာရင်းစာမျက်နှာတွင် Owner Ceiling အောက်၌သာ ချိန်ညှိနိုင်ပါသည်။',
+              const SizedBox(height: 12),
+              const Text('Owner သတ်မှတ်သော Single / Parley Range သည် Agent အားလုံးအတွက် တူညီသည်။ Agent များသည် ထို Range အတွင်း မိမိ User အားလုံးအတွက် တစ်ပြေးညီ Limit သတ်မှတ်နိုင်သည်။ 3D Ceiling ကိုလည်း Agent အားလုံး မကျော်နိုင်ပါ။',
                 style: TextStyle(color: Colors.white60, fontSize: 11)),
+            ]),
+    );
+  }
+}
+
+class AgentUserLimitManagementPage extends StatefulWidget {
+  const AgentUserLimitManagementPage({super.key});
+  @override
+  State<AgentUserLimitManagementPage> createState() => _AgentUserLimitManagementPageState();
+}
+
+class _AgentUserLimitManagementPageState extends State<AgentUserLimitManagementPage> {
+  final singleMinController = TextEditingController();
+  final singleMaxController = TextEditingController();
+  final parleyMinController = TextEditingController();
+  final parleyMaxController = TextEditingController();
+  bool loading = true, saving = false;
+  int ownerSingleMin = 5000, ownerSingleMax = 500000;
+  int ownerParleyMin = 500, ownerParleyMax = 20000;
+
+  @override
+  void initState() {
+    super.initState();
+    loadLimits();
+  }
+
+  Future<void> loadLimits() async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) throw StateError('Agent အကောင့် မတွေ့ပါ။');
+      final db = FirebaseFirestore.instance;
+      final configSnapshot = await db.collection('app_config').doc('main').get();
+      final config = configSnapshot.data() ?? <String, dynamic>{};
+      final owner = config['ownerLimits'] is Map
+          ? Map<String, dynamic>.from(config['ownerLimits'] as Map)
+          : <String, dynamic>{};
+      ownerSingleMin = (owner['singleMin'] as num?)?.toInt() ?? 5000;
+      ownerSingleMax = (owner['singleMax'] as num?)?.toInt() ?? 500000;
+      ownerParleyMin = (owner['parleyMin'] as num?)?.toInt() ?? 500;
+      ownerParleyMax = (owner['parleyMax'] as num?)?.toInt() ?? 20000;
+      final saved = await db.collection('agentUserLimits').doc(uid).get();
+      final data = saved.data() ?? <String, dynamic>{};
+      singleMinController.text = (data['singleMin'] ?? ownerSingleMin).toString();
+      singleMaxController.text = (data['singleMax'] ?? ownerSingleMax).toString();
+      parleyMinController.text = (data['parleyMin'] ?? ownerParleyMin).toString();
+      parleyMaxController.text = (data['parleyMax'] ?? ownerParleyMax).toString();
+    } catch (e) {
+      if (mounted) showMessage(context, 'Limit ဖတ်မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> saveLimits() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || appRole != 'agent') return;
+    final singleMin = int.tryParse(singleMinController.text.trim());
+    final singleMax = int.tryParse(singleMaxController.text.trim());
+    final parleyMin = int.tryParse(parleyMinController.text.trim());
+    final parleyMax = int.tryParse(parleyMaxController.text.trim());
+    if (singleMin == null || singleMax == null ||
+        singleMin < ownerSingleMin || singleMax > ownerSingleMax ||
+        singleMin > singleMax ||
+        parleyMin == null || parleyMax == null ||
+        parleyMin < ownerParleyMin || parleyMax > ownerParleyMax ||
+        parleyMin > parleyMax) {
+      showMessage(context, 'Owner သတ်မှတ်ထားသော Range အတွင်း မှန်ကန်စွာ ထည့်ပါ။');
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await FirebaseFirestore.instance.collection('agentUserLimits').doc(uid).set({
+        'agentUid': uid,
+        'singleMin': singleMin,
+        'singleMax': singleMax,
+        'parleyMin': parleyMin,
+        'parleyMax': parleyMax,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) showMessage(context, 'မိမိ Agent အောက်ရှိ User အားလုံးအတွက် Limit သိမ်းပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'Agent Limit သိမ်းမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    singleMinController.dispose();
+    singleMaxController.dispose();
+    parleyMinController.dispose();
+    parleyMaxController.dispose();
+    super.dispose();
+  }
+
+  Widget limitField(String label, TextEditingController controller, String range) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: label, helperText: range, filled: true, fillColor: panel),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (appRole != 'agent') {
+      return const Scaffold(body: Center(child: Text('Agent သာ အသုံးပြုနိုင်ပါသည်။')));
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Limit Setting')),
+      body: loading
+          ? const Center(child: CircularProgressIndicator(color: green))
+          : ListView(padding: const EdgeInsets.all(14), children: [
+              const Text('မိမိ Agent အောက်ရှိ User အားလုံးအတွက် တစ်ပြေးညီ Limit သတ်မှတ်ပါ။ User တစ်ဦးချင်းစီ သီးခြားပြင်၍မရပါ။',
+                style: TextStyle(color: pale)),
+              const SizedBox(height: 16),
+              const Text('SINGLE / MYANMAR STYLE', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+              limitField('Single Minimum', singleMinController, '$ownerSingleMin – $ownerSingleMax PTS'),
+              limitField('Single Maximum', singleMaxController, '$ownerSingleMin – $ownerSingleMax PTS'),
+              const SizedBox(height: 8),
+              const Text('PARLEY', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+              limitField('Parley Minimum', parleyMinController, '$ownerParleyMin – $ownerParleyMax PTS'),
+              limitField('Parley Maximum', parleyMaxController, '$ownerParleyMin – $ownerParleyMax PTS'),
+              const SizedBox(height: 8),
+              SizedBox(width: double.infinity, child: ElevatedButton(
+                onPressed: saving ? null : saveLimits,
+                child: Text(saving ? 'သိမ်းဆည်းနေသည်...' : 'User အားလုံးအတွက် သိမ်းမည်'),
+              )),
             ]),
     );
   }

@@ -259,8 +259,9 @@ test('Public Chat UI uses one shared room, last 50 messages, and secure rate-lim
 test('Unassigned Users cannot bypass Agent assignment for football betting', () => {
   assert.match(dart, /if \(assignedAgentId\.isEmpty\)/);
   assert.match(dart, /Betting မလုပ်မီ Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်/);
-  assert.match(rules, /let agentId = profile\.get\('agentId', ''\)/);
-  assert.match(rules, /let agentExists = agentId is string && agentId != '' && exists\(agentPath\)/);
+  assert.match(rules, /let rawAgentId = profile == null \? '' : profile\.get\('agentId', ''\)/);
+  assert.match(rules, /let agentId = rawAgentId is string \? rawAgentId : ''/);
+  assert.match(rules, /let agent = agentId != '' \? get\(agentPath\)\.data : null/);
   assert.doesNotMatch(rules, /myProfile\(\)\.agentId == null \|\| myProfile\(\)\.agentId == ''/);
 });
 

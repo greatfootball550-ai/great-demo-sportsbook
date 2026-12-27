@@ -97,6 +97,11 @@ class _FootballResultPageState extends State<FootballResultPage> {
     final fullTime = scoreMap['fulltime'] is Map
         ? Map<String, dynamic>.from(scoreMap['fulltime'] as Map)
         : <String, dynamic>{};
+    final apiStatus = fixture['status'] is Map
+        ? Map<String, dynamic>.from(fixture['status'] as Map)
+        : <String, dynamic>{};
+    final apiStatusShort = (apiStatus['short'] ?? '').toString().toLowerCase();
+    final isExtraTimeOrPenalties = {'aet', 'pen'}.contains(apiStatusShort);
     final goals = m['goals'] is Map
         ? Map<String, dynamic>.from(m['goals'] as Map)
         : <String, dynamic>{};
@@ -114,9 +119,9 @@ class _FootballResultPageState extends State<FootballResultPage> {
     final away = _pick(m, ['away', 'awayTeam', 'away_team', 'teamAway'],
         fallback: (apiAway['name'] ?? openLigaAway['teamName'] ?? '').toString());
     var hsText = _pick(m, ['homeScore', 'scoreHome', 'home_score', 'goalsHome'],
-        fallback: (fullTime['home'] ?? goals['home'] ?? '').toString());
+        fallback: (fullTime['home'] ?? (isExtraTimeOrPenalties ? '' : goals['home'] ?? '')).toString());
     var asText = _pick(m, ['awayScore', 'scoreAway', 'away_score', 'goalsAway'],
-        fallback: (fullTime['away'] ?? goals['away'] ?? '').toString());
+        fallback: (fullTime['away'] ?? (isExtraTimeOrPenalties ? '' : goals['away'] ?? '')).toString());
 
     if (m['matchResults'] is List) {
       for (final item in m['matchResults'] as List) {
@@ -141,9 +146,6 @@ class _FootballResultPageState extends State<FootballResultPage> {
       }
     }
     final hs = num.tryParse(hsText), as = num.tryParse(asText);
-    final apiStatus = fixture['status'] is Map
-        ? Map<String, dynamic>.from(fixture['status'] as Map)
-        : <String, dynamic>{};
     final defaultStatus = m.containsKey('matchIsFinished')
         ? (m['matchIsFinished'] == true ? 'finished' : 'scheduled')
         : (apiStatus['short'] ?? apiStatus['long'] ?? 'finished').toString();

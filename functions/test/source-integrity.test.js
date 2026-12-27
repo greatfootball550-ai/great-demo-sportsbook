@@ -603,6 +603,15 @@ test('Owner Terms updates immediately gate every signed-in session until the cur
   assert.ok(termsRules.includes('allow delete: if false'));
 });
 
+test('Agent-created Users must set Recovery PIN after Terms before entering the app', () => {
+  assert.match(dart, /collection\('userRecoverySecrets'\)\.doc\(user\.uid\)\.snapshots\(\)/);
+  assert.match(dart, /RecoveryCodeSetupPage\(mandatory: true\)/);
+  assert.match(dart, /if \(!recoverySnapshot\.data!\.exists\)/);
+  assert.match(dart, /Recovery PIN မသတ်မှတ်မချင်း App ကို ဆက်သုံးခြင်းနှင့် Bet လုပ်ခြင်း မပြုနိုင်ပါ/);
+  assert.match(dart, /if \(!widget\.mandatory\) Navigator\.pop\(context\)/);
+  assert.match(rules, /match \/userRecoverySecrets\/\{userUid\}/);
+});
+
 test('Forgot Password shows Owner Team phone contacts for User and Agent', () => {
   assert.ok(dart.includes("import 'package:url_launcher/url_launcher.dart';"));
   assert.ok(dart.includes("if (!registerMode && (appRole == 'user' || appRole == 'agent'))"));

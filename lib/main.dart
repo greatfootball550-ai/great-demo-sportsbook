@@ -1084,7 +1084,10 @@ class _AuthGateState extends State<AuthGate> {
             // rebuilds this gate for every signed-in User and Agent session.
             return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: FirebaseFirestore.instance
-                  .collection('app_config').doc('main').snapshots(),
+                  .collection('app_config').doc('main').snapshots().distinct(
+                    (previous, current) =>
+                        previous.data()?['termsVersion'] == current.data()?['termsVersion'],
+                  ),
               builder: (context, configSnapshot) {
                 if (configSnapshot.connectionState == ConnectionState.waiting) {
                   return const Scaffold(
@@ -4773,123 +4776,6 @@ class _UserManagementPageState extends State<UserManagementPage> {
       } catch (_) {}
       if (mounted) setState(() => saving = false);
     }
-  }
-
-  Future<void> editUserLimits(
-    Map<String, dynamic> user,
-    Map<String, dynamic> agent,
-  ) async {
-    final minController = TextEditingController(
-      text: (user['minBetLimit'] ?? agent['minLimit'] ?? 0).toString(),
-    );
-    final maxController = TextEditingController(
-      text: (user['maxBetLimit'] ?? agent['maxLimit'] ?? 0).toString(),
-    );
-    final agentMin = (agent['minLimit'] as num?)?.toDouble() ?? 0;
-    final agentMax = (agent['maxLimit'] as num?)?.toDouble() ?? 0;
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: panel,
-        title: const Text(
-          'USER BET LIMIT',
-          style: TextStyle(color: green),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                user['displayName']?.toString() ?? 'User',
-                style: const TextStyle(
-                  color: pale,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Agent ခွင့်ပြုထားသော Range: $agentMin - $agentMax',
-                style: const TextStyle(color: Colors.white60, fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: minController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'User Minimum Bet',
-                  filled: true,
-                  fillColor: navy,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: maxController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'User Maximum Bet',
-                  filled: true,
-                  fillColor: navy,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('CANCEL'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: green,
-              foregroundColor: navy,
-            ),
-            child: const Text('SAVE LIMIT'),
-          ),
-        ],
-      ),
-    );
-
-    if (result == true) {
-      final minimum = double.tryParse(minController.text.trim());
-      final maximum = double.tryParse(maxController.text.trim());
-      if (minimum == null ||
-          maximum == null ||
-          minimum < agentMin ||
-          maximum > agentMax ||
-          minimum > maximum ||
-          maximum <= 0) {
-        showMessage(
-          context,
-          'User Limit သည် Agent ခွင့်ပြုထားသော $agentMin မှ $agentMax အတွင်း ဖြစ်ရပါမည်။',
-        );
-      } else {
-        setState(() => saving = true);
-        try {
-          await FirebaseFirestore.instance
-              .collection('userProfiles')
-              .doc(user['uid'].toString())
-              .update({
-            'minBetLimit': minimum,
-            'maxBetLimit': maximum,
-            'updatedAt': DateTime.now().toUtc().toIso8601String(),
-          });
-          if (mounted) {
-            showMessage(context, 'User Bet Limit သိမ်းပြီးပါပြီ။');
-          }
-        } catch (e) {
-          if (mounted) showMessage(context, 'Limit သိမ်းမရပါ: $e');
-        } finally {
-          if (mounted) setState(() => saving = false);
-        }
-      }
-    }
-
-    minController.dispose();
-    maxController.dispose();
   }
 
   Future<void> editUserThreeDLimit(

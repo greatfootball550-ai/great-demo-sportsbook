@@ -187,10 +187,26 @@ test('Owner Dashboard and uniform Owner 3D ceiling are connected', () => {
   assert.match(dart, /class OwnerDashboardPage extends StatelessWidget/);
   assert.match(dart, /collection\('userProfiles'\)\.get\(\)/);
   assert.match(dart, /collection\('pointsAccounts'\)\.get\(\)/);
-  assert.match(dart, /'ownerLimits': \{'threeD': ceiling\}/);
+  assert.match(dart, /'ownerLimits': \{[\s\S]{0,180}'singleMin': singleMin[\s\S]{0,180}'parleyMax': parleyMax[\s\S]{0,80}'threeD': threeD/);
   assert.match(dart, /final agent = agents\.docs\[i\]/);
   assert.match(dart, /'ownerThreeDLimit': ceiling/);
   assert.match(dart, /ThreeDAgentLimitManagementPage\(\)/);
+});
+
+test('Owner and Agent Single / Parley limits are uniform and enforced by Firestore', () => {
+  assert.match(dart, /class AgentUserLimitManagementPage extends StatefulWidget/);
+  assert.match(dart, /collection\('agentUserLimits'\)\.doc\(uid\)\.set/);
+  assert.match(dart, /'singleMin': singleMin/);
+  assert.match(dart, /'singleMax': singleMax/);
+  assert.match(dart, /'parleyMin': parleyMin/);
+  assert.match(dart, /'parleyMax': parleyMax/);
+  assert.match(dart, /collection\('agentUserLimits'\)\.doc\(assignedAgentId\)\.get/);
+  assert.match(dart, /if \(appRole == 'agent'\) \{[\s\S]{0,120}Agent အကောင့်တွင် Betting လုပ်ခွင့်မရှိပါ/);
+  assert.match(rules, /match \/agentUserLimits\/\{agentUid\}/);
+  assert.match(rules, /function validAgentUserLimitData/);
+  assert.match(rules, /function userBetLimitAllows/);
+  assert.match(rules, /request\.resource\.data\.betType in \['Single', 'Parley'\]/);
+  assert.doesNotMatch(rules, /request\.resource\.data\.minBetLimit\s*>=\s*get\([^\n]+agents/);
 });
 
 test('Public Chat UI uses one shared room, last 50 messages, and secure rate-limit transactions', () => {
@@ -562,12 +578,16 @@ test('OddsGrid updater uses the Myanmar fixture window, selected leagues and Mya
 });
 
 
-test('Sign-in requires current Terms acceptance and Owner can publish a new version', () => {
-  assert.ok(dart.includes('Future<bool> _checkTermsAccepted(User user)'));
+test('Owner Terms updates immediately gate every signed-in session until the current version is accepted', () => {
   assert.ok(dart.includes('class TermsAcceptancePage extends StatelessWidget'));
   assert.ok(dart.includes("'acceptedVersion': version"));
+  assert.ok(dart.includes("collection('app_config').doc('main').snapshots()"));
+  assert.ok(dart.includes("collection('termsAcceptances').doc(user.uid).snapshots()"));
+  assert.ok(dart.includes("acceptedVersion != currentVersion"));
   assert.ok(dart.includes('Future<void> saveTerms() async'));
   assert.ok(dart.includes("'termsVersion': (current + 1).toString()"));
+  assert.ok(rules.includes('function hasAcceptedCurrentTerms()'));
+  assert.ok(rules.includes('&& hasAcceptedCurrentTerms()'));
   const start = rules.indexOf('match /termsAcceptances/{uid}');
   const end = rules.indexOf('match /odds_matches/{matchId}', start);
   const termsRules = rules.slice(start, end);

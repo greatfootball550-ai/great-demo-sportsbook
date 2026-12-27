@@ -7785,7 +7785,7 @@ class ThreeDAgentExposurePage extends StatefulWidget {
 }
 class _ThreeDAgentExposurePageState extends State<ThreeDAgentExposurePage>{
   final limit=TextEditingController(),blockedInput=TextEditingController();
-  bool saving=false;String sort='amt',filter='all';int? loadedLimit;
+  bool saving=false,gridMode=true;String sort='amt',filter='amt';int selectedHundred=0;int? loadedLimit;
   @override
   void dispose(){limit.dispose();blockedInput.dispose();super.dispose();}
   Future<void> saveLimit(Map<String,dynamic> c)async{
@@ -7848,7 +7848,7 @@ class _ThreeDAgentExposurePageState extends State<ThreeDAgentExposurePage>{
             final a=amounts[n]??0,r=cap<=0?0.0:a/cap;
             final st=blocked.contains(n)?'blocked':a>cap?'over':a>=cap&&cap>0?'full':r>=.9?'critical':r>=.7?'risk':a==0?'empty':'normal';
             return {'n':n,'a':a,'s':st};
-          }).where((x){final st=x['s'];if(filter=='empty')return x['a']==0&&st!='blocked';if(filter=='risk')return ['risk','critical','over'].contains(st);if(filter=='full')return ['full','over'].contains(st);if(filter=='blocked')return st=='blocked';return true;}).toList();
+          }).where((x){final st=x['s'];if(filter=='amt'&&(x['a']==0||st=='blocked'))return false;if(filter=='empty')return x['a']==0&&st!='blocked';if(filter=='risk')return ['risk','critical','over'].contains(st);if(filter=='full')return ['full','over'].contains(st);if(filter=='blocked')return st=='blocked';return true;}).where((x)=>(int.parse(x['n'] as String)~/100)==selectedHundred).toList();
           if(sort=='number') {
             rows.sort((a,b)=>(a['n'] as String).compareTo(b['n'] as String));
           } else {
@@ -7887,16 +7887,39 @@ class _ThreeDAgentExposurePageState extends State<ThreeDAgentExposurePage>{
                 Row(children:[Expanded(child:TextField(controller:blockedInput,maxLength:3,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'ပိတ်မည့်ဂဏန်း',counterText:'',filled:true,fillColor:panel,isDense:true))),IconButton.filled(onPressed:saving?null:addBlocked,icon:const Icon(Icons.block))]),
                 if(blocked.isNotEmpty)Align(alignment:Alignment.centerLeft,child:Wrap(spacing:5,children:blocked.map((n)=>Chip(label:Text(n),backgroundColor:Colors.red.withOpacity(.2),onDeleted:saving?null:()=>block(n,true))).toList())),
               ]else Align(alignment:Alignment.centerLeft,child:Text('အရောင်း: ${control['salesPaused']==true?'ခဏပိတ်ထားသည်':'ဖွင့်ထားသည်'}',style:TextStyle(color:control['salesPaused']==true?Colors.orangeAccent:green))),
-              Row(children:[Expanded(child:Text('Risk $risk • Limit ပြည့် $full • Amt မရှိ ${1000-amounts.length}',style:const TextStyle(color:Colors.white70,fontSize:10))),DropdownButton<String>(value:sort,dropdownColor:panel,underline:const SizedBox.shrink(),items:const [DropdownMenuItem(value:'amt',child:Text('Amt ↓')),DropdownMenuItem(value:'number',child:Text('000 → 999'))],onChanged:(v)=>setState(()=>sort=v??'amt'))]),
-              SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[_filter('အားလုံး','all'),_filter('Amt မရှိ','empty'),_filter('Risk','risk'),_filter('Limit ပြည့်','full'),_filter('ပိတ်ဂဏန်း','blocked')])),
+              Row(children:[
+                Expanded(child:Text('Risk $risk • Limit ပြည့် $full • Amt မရှိ ${1000-amounts.length}',style:const TextStyle(color:Colors.white70,fontSize:10))),
+                DropdownButton<String>(value:sort,dropdownColor:panel,underline:const SizedBox.shrink(),items:const [DropdownMenuItem(value:'amt',child:Text('Amt ↓')),DropdownMenuItem(value:'number',child:Text('000 → 999'))],onChanged:(v)=>setState(()=>sort=v??'amt')),
+                IconButton(tooltip:gridMode?'List View':'Grid View',onPressed:()=>setState(()=>gridMode=!gridMode),icon:Icon(gridMode?Icons.view_list:Icons.grid_view,color:green)),
+              ]),
+              SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[_filter('Amt ရှိ','amt'),_filter('အားလုံး','all'),_filter('Amt မရှိ','empty'),_filter('Risk','risk'),_filter('Limit ပြည့်','full'),_filter('ပိတ်ဂဏန်း','blocked')])),
+              SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:List.generate(10,(i)=>Padding(padding:const EdgeInsets.only(right:5),child:ChoiceChip(label:Text('${i}xx'),selected:selectedHundred==i,onSelected:(_)=>setState(()=>selectedHundred=i))))))),
             ])),
-            Expanded(child:rows.isEmpty?const Center(child:Text('စာရင်း မရှိသေးပါ။',style:TextStyle(color:pale))):ListView.builder(itemCount:rows.length,itemBuilder:(context,i){
-              final x=rows[i],n=x['n'] as String,a=x['a'] as int,st=x['s'] as String;
-              final color=['blocked','over','full'].contains(st)?Colors.redAccent:['risk','critical'].contains(st)?Colors.orangeAccent:green;
-              final label=st=='blocked'?'ပိတ်ထားသည်':st=='over'?'Over Limit':st=='full'?'Limit ပြည့်':st=='critical'?'90% ကျော်':st=='risk'?'Risk မြင့်':st=='empty'?'Amt မရှိ':'ပုံမှန်';
-              return Card(color:panel,margin:const EdgeInsets.symmetric(horizontal:10,vertical:2),child:ListTile(dense:true,onTap:()=>showUsers(drawId,n),title:Text(n,style:TextStyle(color:color,fontWeight:FontWeight.bold,fontSize:16)),subtitle:Text('$a / $cap PTS • $label',style:TextStyle(color:color,fontSize:11)),
-                trailing:editable?IconButton(icon:Icon(blocked.contains(n)?Icons.lock_open:Icons.lock_outline,color:blocked.contains(n)?green:Colors.redAccent),onPressed:saving?null:()=>block(n,blocked.contains(n))):Text('${cap<=0?0:(a/cap*100).round()}%',style:TextStyle(color:color))));
-            })),
+            Expanded(child:rows.isEmpty?const Center(child:Text('စာရင်း မရှိသေးပါ။',style:TextStyle(color:pale))):gridMode
+              ? GridView.builder(
+                  padding:const EdgeInsets.fromLTRB(8,4,8,10),
+                  gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:5,mainAxisSpacing:5,crossAxisSpacing:5,childAspectRatio:.92),
+                  itemCount:rows.length,
+                  itemBuilder:(context,i){
+                    final x=rows[i],n=x['n'] as String,a=x['a'] as int,st=x['s'] as String;
+                    final color=st=='blocked'?Colors.grey:st=='over'||st=='full'?Colors.redAccent:st=='risk'||st=='critical'?Colors.orangeAccent:a==0?Colors.white30:green;
+                    final pct=cap<=0?0.0:(a/cap).clamp(0,1).toDouble();
+                    return InkWell(onTap:()=>showUsers(drawId,n),onLongPress:editable&&!saving?()=>block(n,blocked.contains(n)):null,
+                      child:Container(decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(7),border:Border.all(color:color.withOpacity(.55))),padding:const EdgeInsets.symmetric(horizontal:2,vertical:5),
+                        child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+                          Row(mainAxisAlignment:MainAxisAlignment.center,children:[Text(n,style:TextStyle(color:color,fontWeight:FontWeight.bold,fontSize:14)),if(st=='blocked')const Icon(Icons.lock,size:10,color:Colors.grey)]),
+                          FittedBox(fit:BoxFit.scaleDown,child:Text(a==0?'-':a>=1000?'${(a/1000).toStringAsFixed(a%1000==0?0:1)}K':'$a',style:TextStyle(color:color,fontSize:10,fontWeight:FontWeight.w600))),
+                          const SizedBox(height:3),
+                          ClipRRect(borderRadius:BorderRadius.circular(4),child:LinearProgressIndicator(value:pct,minHeight:3,backgroundColor:Colors.white12,valueColor:AlwaysStoppedAnimation<Color>(color))),
+                        ])));
+                  },
+                )
+              :ListView.builder(itemCount:rows.length,itemBuilder:(context,i){
+                  final x=rows[i],n=x['n'] as String,a=x['a'] as int,st=x['s'] as String;
+                  final color=['blocked','over','full'].contains(st)?Colors.redAccent:['risk','critical'].contains(st)?Colors.orangeAccent:green;
+                  final label=st=='blocked'?'ပိတ်ထားသည်':st=='over'?'Over Limit':st=='full'?'Limit ပြည့်':st=='critical'?'90% ကျော်':st=='risk'?'Risk မြင့်':st=='empty'?'Amt မရှိ':'ပုံမှန်';
+                  return Card(color:panel,margin:const EdgeInsets.symmetric(horizontal:10,vertical:2),child:ListTile(dense:true,onTap:()=>showUsers(drawId,n),title:Text(n,style:TextStyle(color:color,fontWeight:FontWeight.bold,fontSize:16)),subtitle:Text('$a / $cap PTS • $label',style:TextStyle(color:color,fontSize:11)),trailing:editable?IconButton(icon:Icon(blocked.contains(n)?Icons.lock_open:Icons.lock_outline,color:blocked.contains(n)?green:Colors.redAccent),onPressed:saving?null:()=>block(n,blocked.contains(n))):Text('${cap<=0?0:(a/cap*100).round()}%',style:TextStyle(color:color))));
+                })),
           ]);
         });
       });

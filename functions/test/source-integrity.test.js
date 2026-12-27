@@ -29,7 +29,7 @@ test('Agent accounts are management-only and cannot place football bets', () => 
   const start = rules.indexOf('function canPlaceBet()');
   const end = rules.indexOf('function canPlace3DBet()', start);
   const betGate = rules.slice(start, end);
-  assert.match(betGate, /myProfile\(\)\.role == 'user'/);
+  assert.match(betGate, /profile\.get\('role', ''\) == 'user'/);
   assert.doesNotMatch(betGate, /isAgent\(\)/);
 });
 
@@ -232,14 +232,16 @@ test('Public Chat UI uses one shared room, last 50 messages, and secure rate-lim
 test('Unassigned Users cannot bypass Agent assignment for football betting', () => {
   assert.match(dart, /if \(assignedAgentId\.isEmpty\)/);
   assert.match(dart, /Betting မလုပ်မီ Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်/);
-  assert.match(rules, /myProfile\(\)\.agentId is string[\s\S]{0,180}myProfile\(\)\.agentId != ''/);
+  assert.match(rules, /let agentId = profile\.get\('agentId', ''\)/);
+  assert.match(rules, /let agentExists = agentId is string && agentId != '' && exists\(agentPath\)/);
   assert.doesNotMatch(rules, /myProfile\(\)\.agentId == null \|\| myProfile\(\)\.agentId == ''/);
 });
 
 test('Unassigned Users cannot bypass the Owner-to-Agent 3D limit chain', () => {
   assert.match(dart, /if \(!isAgentAccount && assignedAgentId\.isEmpty\)/);
   assert.match(dart, /3D ထိုးရန် Agent တစ်ဦးနှင့် အရင်ချိတ်ဆက်ရန် လိုအပ်ပါသည်/);
-  assert.match(rules, /return agentId is string && agentId != ''\s+&& exists/);
+  assert.match(rules, /function canPlace3DBet\(\)[\s\S]{0,120}canPlaceBet\(\)/);
+  assert.match(rules, /request\.resource\.data\.agentIdAtPlacement == myProfile\(\)\.agentId/);
   assert.doesNotMatch(rules, /return agentId == ''\s*\|\|/);
 });
 

@@ -445,15 +445,25 @@ test('role menus, Agent/User betting toggles and Firestore enforcement stay alig
   const accountStart = dart.indexOf('class AccountPage');
   const accountEnd = dart.indexOf('// USER MANAGEMENT', accountStart);
   const account = dart.slice(accountStart, accountEnd);
-  assert.match(account, /if \(appRole == 'user'\)[\s\S]{0,500}My Agent/);
-  assert.match(account, /if \(appRole == 'agent'\)[\s\S]{0,1600}Distribute Demo Points[\s\S]{0,1200}My Users/);
-  assert.match(account, /if \(appRole == 'owner'\)[\s\S]{0,500}Owner Management/);
+  assert.match(account, /'My Profile'/);
+  assert.match(account, /'Change Password'/);
+  assert.match(account, /if \(appRole == 'user' \|\| appRole == 'agent'\)[\s\S]{0,350}'Recovery PIN'/);
+  assert.match(account, /if \(appRole == 'agent'\)[\s\S]{0,500}'My Users'/);
+  assert.match(account, /if \(appRole == 'owner'\)[\s\S]{0,500}'My Agents'/);
 
   const homeStart = dart.indexOf('class HomePage');
   const homeEnd = dart.indexOf('// ACCOUNT', homeStart);
   const home = dart.slice(homeStart, homeEnd);
-  assert.match(home, /if \(appRole == 'agent'\) _shortcut\(context, 'My Users'/);
-  assert.match(home, /if \(appRole == 'user'\) _shortcut\(context, 'My Agent'/);
+  for (const label of ['Single', 'Parley', 'Myanmar Style', 'Result', 'Point Approval', 'Point History']) {
+    assert.ok(home.includes("_shortcut(context, '" + label + "'"), 'Missing Home shortcut: ' + label);
+  }
+  assert.match(home, /_shortcut\(context, '3D Management'/);
+  assert.match(home, /_shortcut\(context, 'Owner Dashboard'/);
+  assert.match(home, /_shortcut\(context, 'Limit Setting'/);
+  assert.match(home, /_shortcut\(context, '3D ဝိုင်းစာရင်း'/);
+  assert.match(home, /_shortcut\(context, 'Distribute Points'/);
+  assert.match(home, /_shortcut\(context, '3D စာရင်း'/);
+  assert.match(home, /_shortcut\(context, 'My Agent'/);
 
   const userManagementStart = dart.indexOf('class _UserManagementPageState');
   const userManagementEnd = dart.indexOf('// DEMO POINTS MANAGEMENT', userManagementStart);

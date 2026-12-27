@@ -33,7 +33,6 @@ service cloud.firestore {
     // Only active Users may place bets. Owner and Agent accounts are management-only.
     function canPlaceBet() {
       return signedIn()
-        && hasAcceptedCurrentTerms()
         && !isOwner()
         && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
         && myProfile().role == 'user'
@@ -346,6 +345,7 @@ service cloud.firestore {
         || (isAgent() && resource.data.agentIdAtPlacement == request.auth.uid);
 
       allow create: if canPlaceBet()
+        && hasAcceptedCurrentTerms()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.keys().hasAll([
           'userId', 'agentIdAtPlacement', 'agentNameAtPlacement',
@@ -907,6 +907,7 @@ service cloud.firestore {
         || (isAgent() && resource.data.agentIdAtPlacement == request.auth.uid);
 
       allow create: if canPlace3DBet()
+        && hasAcceptedCurrentTerms()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.number is string
         && request.resource.data.number.matches('^[0-9]{3}$')

@@ -2660,8 +2660,10 @@ class HomePage extends StatelessWidget {
             Navigator.push(context, MaterialPageRoute(builder: (_) =>
               ThreeDAgentExposurePage(agentId: uid)));
           }
-        } else if (action == 'Owner Dashboard' || action == 'Limit Setting') {
-          showMessage(context, '$title စာမျက်နှာကို နောက်အဆင့်တွင် ချိတ်ဆက်ပါမည်။');
+        } else if (action == 'Owner Dashboard' && appRole == 'owner') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerDashboardPage()));
+        } else if (action == 'Limit Setting') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const ThreeDAgentLimitManagementPage()));
         } else if (action == '3D Demo') {
           Navigator.push(
             context,
@@ -7622,6 +7624,103 @@ class _ThreeDAgentLimitManagementPageState extends State<ThreeDAgentLimitManagem
   }
 }
 
+
+class OwnerDashboardPage extends StatelessWidget {
+  const OwnerDashboardPage({super.key});
+
+  Future<Map<String, dynamic>> _load() async {
+    final db = FirebaseFirestore.instance;
+    final results = await Future.wait([
+      db.collection('agents').get(),
+      db.collection('userProfiles').get(),
+      db.collection('pointsAccounts').get(),
+    ]);
+    final agents = results[0].docs;
+    final users = results[1].docs;
+    final accounts = <String, double>{};
+    for (final doc in results[2].docs) {
+      accounts[doc.id] = (doc.data()['balance'] as num?)?.toDouble() ?? 0;
+    }
+    return {'agents': agents, 'users': users, 'accounts': accounts};
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppStore.instance.isOwner) {
+      return const Scaffold(body: Center(child: Text('Owner သာ အသုံးပြုနိုင်ပါသည်။')));
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Owner Dashboard')),
+      body: FutureBuilder<Map<String, dynamic>>(
+        future: _load(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Center(child: Text('Dashboard အချက်အလက် ဖတ်မရပါ။'));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: green));
+          final data = snapshot.data!;
+          final agents = data['agents'] as List<QueryDocumentSnapshot<Map<String, dynamic>>>;
+          final users = data['users'] as List<QueryDocumentSnapshot<Map<String, dynamic>>>;
+          final accounts = data['accounts'] as Map<String, double>;
+          final totalAgentBalance = agents.fold<double>(0, (sum, a) => sum + (accounts[a.id] ?? 0));
+          final totalUserBalance = users.fold<double>(0, (sum, u) => sum + (accounts[u.id] ?? 0));
+          return RefreshIndicator(
+            onRefresh: () async { (context as Element).markNeedsBuild(); },
+            child: ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                Row(children: [
+                  Expanded(child: _metric('Total Agents', agents.length.toString())),
+                  const SizedBox(width: 8),
+                  Expanded(child: _metric('Total Users', users.length.toString())),
+                ]),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: _metric('Agent Balance', totalAgentBalance.toStringAsFixed(0))),
+                  const SizedBox(width: 8),
+                  Expanded(child: _metric('User Balance', totalUserBalance.toStringAsFixed(0))),
+                ]),
+                const SizedBox(height: 12),
+                const Text('AGENTS', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+                for (final agent in agents)
+                  Builder(builder: (context) {
+                    final a = agent.data();
+                    final assigned = users.where((u) => u.data()['agentId']?.toString() == agent.id).toList();
+                    return Card(
+                      color: panel,
+                      child: ExpansionTile(
+                        iconColor: green,
+                        collapsedIconColor: Colors.white60,
+                        title: Text(a['name']?.toString() ?? 'Agent', style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
+                        subtitle: Text('Code: ${a['code'] ?? '-'} • Phone: ${a['phone'] ?? '-'}\nBalance: ${(accounts[agent.id] ?? 0).toStringAsFixed(0)} PTS • Users: ${assigned.length}',
+                          style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                        children: [
+                          for (final user in assigned)
+                            ListTile(
+                              dense: true,
+                              title: Text(user.data()['displayName']?.toString() ?? 'User', style: const TextStyle(color: pale)),
+                              subtitle: Text(user.data()['phone']?.toString() ?? '-', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                              trailing: Text('${(accounts[user.id] ?? 0).toStringAsFixed(0)} PTS', style: const TextStyle(color: green, fontSize: 11)),
+                            ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _metric(String label, String value) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(10)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+      Text(value, style: const TextStyle(color: pale, fontSize: 20, fontWeight: FontWeight.bold)),
+    ]),
+  );
+}
 
 class ThreeDRiskOverviewPage extends StatefulWidget {
   const ThreeDRiskOverviewPage({super.key});

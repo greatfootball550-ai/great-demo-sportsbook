@@ -1450,24 +1450,32 @@ test('Public chat enforces message length, per-user five-second throttle, Owner 
       createdAt: serverTimestamp(),
     }));
 
-    await assertSucceeds(setDoc(doc(ownerDb, 'chatMutes', 'chatUserA'), {
-      uid: 'chatUserA',
+    await assertSucceeds(setDoc(doc(ownerDb, 'chatMutes', 'chatUserB'), {
+      uid: 'chatUserB',
       mutedBy: OWNER_UID,
       mutedAt: serverTimestamp(),
     }));
-    const mutedSend = writeBatch(userDb);
-    mutedSend.set(rate, { uid: 'chatUserA', lastSentAt: serverTimestamp() });
-    mutedSend.set(doc(userDb, 'chatMessages', 'message-muted'), {
-      uid: 'chatUserA',
-      displayName: 'Chat User',
+    const mutedSend = writeBatch(otherDb);
+    mutedSend.set(doc(otherDb, 'chatRateLimits', 'chatUserB'), {
+      uid: 'chatUserB',
+      lastSentAt: serverTimestamp(),
+    });
+    mutedSend.set(doc(otherDb, 'chatMessages', 'message-muted'), {
+      uid: 'chatUserB',
+      displayName: 'Other User',
       role: 'user',
       message: 'Muted message',
       createdAt: serverTimestamp(),
     });
     await assertFails(mutedSend.commit());
+    await assertFails(setDoc(doc(userDb, 'chatMutes', 'chatUserB'), {
+      uid: 'chatUserB',
+      mutedBy: 'chatUserA',
+      mutedAt: serverTimestamp(),
+    }));
 
     await assertSucceeds(deleteDoc(doc(ownerDb, 'chatMessages', 'message-1')));
-    await assertFails(deleteDoc(doc(userDb, 'chatMutes', 'chatUserA')));
+    await assertFails(deleteDoc(doc(otherDb, 'chatMutes', 'chatUserB')));
   } finally {
     await env.cleanup();
   }

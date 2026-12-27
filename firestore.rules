@@ -102,16 +102,23 @@ service cloud.firestore {
 
     function userBetLimitAllows(betType, stake) {
       let limitPath = /databases/$(database)/documents/agentUserLimits/$(myProfile().agentId);
+      let ownerPath = /databases/$(database)/documents/app_config/main;
+      let owner = get(ownerPath).data.ownerLimits;
       return exists(limitPath)
+        && exists(ownerPath)
         && (
           (betType == 'Single'
             && get(limitPath).data.singleMin is number
             && get(limitPath).data.singleMax is number
+            && get(limitPath).data.singleMin >= owner.singleMin
+            && get(limitPath).data.singleMax <= owner.singleMax
             && stake >= get(limitPath).data.singleMin
             && stake <= get(limitPath).data.singleMax)
           || (betType == 'Parley'
             && get(limitPath).data.parleyMin is number
             && get(limitPath).data.parleyMax is number
+            && get(limitPath).data.parleyMin >= owner.parleyMin
+            && get(limitPath).data.parleyMax <= owner.parleyMax
             && stake >= get(limitPath).data.parleyMin
             && stake <= get(limitPath).data.parleyMax)
         );

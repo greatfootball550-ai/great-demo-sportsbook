@@ -5022,8 +5022,6 @@ class _UserManagementPageState extends State<UserManagementPage> {
               ),
               ...docs.map((doc) {
                 final data = doc.data();
-                final minimum = data['minBetLimit'] ?? 0;
-                final maximum = data['maxBetLimit'] ?? 0;
                 final active = data['isActive'] != false && data['ownerBanned'] != true;
                 return Card(
                   color: panel,
@@ -5050,7 +5048,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                           Text('User Name: ${data['displayName'] ?? ''}', style: const TextStyle(color: pale)),
                           Text('Phone: ${data['phone'] ?? ''}', style: const TextStyle(color: pale)),
                           Text('Balance: ${(account.data()?['balance'] as num?)?.toInt() ?? 0} Points', style: const TextStyle(color: green)),
-                          Text('Limit: $minimum - $maximum', style: const TextStyle(color: pale)),
+                          const Text('Single / Parley Limit: မိမိ Agent အောက်ရှိ User အားလုံးအတွက် တစ်ပြေးညီ သတ်မှတ်ထားသည်။', style: TextStyle(color: pale)),
                           Text('3D Limit: ${data['threeDLimit'] ?? 5000} PTS / Number (Agent Limit also applies)', style: const TextStyle(color: pale)),
                           Text('Status: ${banned ? 'OWNER BANNED' : (active ? 'ACTIVE' : 'INACTIVE')}', style: const TextStyle(color: pale)),
                           if (owner)

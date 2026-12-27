@@ -33,6 +33,29 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     await env.clearFirestore();
     await env.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
+      await setDoc(doc(db, 'app_config', 'main'), {
+        termsVersion: '2',
+        ownerLimits: {
+          singleMin: 5,
+          singleMax: 50,
+          parleyMin: 5,
+          parleyMax: 50,
+        },
+      });
+      for (const uid of ['userA', 'userB', 'userD']) {
+        await setDoc(doc(db, 'termsAcceptances', uid), {
+          uid,
+          acceptedVersion: '2',
+          acceptedAt: new Date(),
+        });
+      }
+      await setDoc(doc(db, 'agentUserLimits', 'agentA'), {
+        agentUid: 'agentA',
+        singleMin: 5,
+        singleMax: 50,
+        parleyMin: 5,
+        parleyMax: 50,
+      });
       await setDoc(doc(db, 'agents', 'agentA'), {
         uid: 'agentA',
         name: 'Agent A',
@@ -183,6 +206,28 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
     });
 
     const userDb = env.authenticatedContext('userA').firestore();
+
+    // Agent limits are shared by all assigned Users and bounded by Owner ceilings.
+    const agentLimitDb = env.authenticatedContext('agentA').firestore();
+    await assertSucceeds(getDoc(doc(userDb, 'agentUserLimits', 'agentA')));
+    await assertSucceeds(updateDoc(doc(agentLimitDb, 'agentUserLimits', 'agentA'), {
+      singleMin: 10, singleMax: 40, parleyMin: 10, parleyMax: 40,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(agentLimitDb, 'agentUserLimits', 'agentA'), {
+      singleMin: 4, updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(agentLimitDb, 'agentUserLimits', 'agentA'), {
+      singleMax: 51, updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(agentLimitDb, 'userProfiles', 'userA'), {
+      minBetLimit: 4, maxBetLimit: 40, updatedAt: serverTimestamp(),
+    }));
+    // Restore a shared range for the Single / Parley persistence cases below.
+    await assertSucceeds(updateDoc(doc(agentLimitDb, 'agentUserLimits', 'agentA'), {
+      singleMin: 5, singleMax: 50, parleyMin: 5, parleyMax: 50,
+      updatedAt: serverTimestamp(),
+    }));
 
     // Users may read their assigned Agent's public code/control data, but not the private Agent profile.
     await assertFails(getDoc(doc(userDb, 'agents', 'agentA')));
@@ -921,128 +966,24 @@ test('Firestore atomically stores 3D and Myanmar bets and restricts payout to Ow
       await assertSucceeds(batch.commit());
     }
 
-    // Owner initializes the new Draw before Agent bets can be accepted.
-    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
-      initializedDrawId: 'drawAgent',
+    // Agent accounts are management-only and cannot place 3D bets.
+    const agentDb = env.authenticatedContext('agentA').firestore();
+    await assertFails(setDoc(doc(agentDb, 'threeDBets', 'agent-must-not-bet'), {
+      userId: 'agentA',
+      userName: 'Agent A',
+      agentIdAtPlacement: 'agentA',
+      agentNameAtPlacement: 'Agent A',
+      drawId: 'drawAgent',
+      drawDate: '2026-12-25',
+      number: '999',
+      amount: 5,
+      settled: false,
+      won: false,
+      payout: 0,
+      counterId: 'agentA_drawAgent_999',
+      pointsTransactionId: 'agent-not-allowed',
+      createdAt: serverTimestamp(),
     }));
-    // Agent can also place a 3D bet, and Owner settlement can credit Agent accounts.
-    {
-      const batch = writeBatch(agentDb);
-      batch.update(doc(agentDb, 'pointsAccounts', 'agentA'), {
-        balance: 195,
-        updatedAt: serverTimestamp(),
-        lastTransactionId: 'tx-3d-agent',
-      });
-      batch.set(doc(agentDb, 'threeDUserCounters', 'agentA_drawAgent_999'), {
-        uid: 'agentA',
-        userId: 'agentA',
-        drawId: 'drawAgent',
-        number: '999',
-        agentId: 'agentA',
-        totalStake: 5,
-        lastBetId: 'bet-3d-agent',
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(agentDb, 'threeDAgentNumberCounters', 'agentA_drawAgent_999'), {
-        agentId: 'agentA',
-        drawId: 'drawAgent',
-        number: '999',
-        totalStake: 5,
-        lastBetId: 'bet-3d-agent',
-        lastUserId: 'agentA',
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(agentDb, 'threeDBets', 'bet-3d-agent'), {
-        userId: 'agentA',
-        userName: 'Agent A',
-        agentIdAtPlacement: 'agentA',
-        agentNameAtPlacement: 'Agent A',
-        drawId: 'drawAgent',
-        drawDate: '2026-12-25',
-        number: '999',
-        amount: 5,
-        settled: false,
-        won: false,
-        payout: 0,
-        counterId: 'agentA_drawAgent_999',
-        pointsTransactionId: 'tx-3d-agent',
-        createdAt: serverTimestamp(),
-      });
-      batch.set(doc(agentDb, 'pointsTransactions', 'tx-3d-agent'), {
-        type: '3dBet',
-        actorUid: 'agentA',
-        senderUid: 'agentA',
-        receiverUid: '',
-        senderName: 'Agent A',
-        receiverName: '',
-        userId: 'agentA',
-        agentId: 'agentA',
-        amount: 5,
-        senderBefore: 200,
-        senderAfter: 195,
-        receiverBefore: 0,
-        receiverAfter: 0,
-        balanceBefore: 200,
-        balanceAfter: 195,
-        drawId: 'drawAgent',
-        threeDBetId: 'bet-3d-agent',
-        counterId: 'agentA_drawAgent_999',
-        number: '999',
-        createdAt: serverTimestamp(),
-      });
-      await assertSucceeds(batch.commit());
-    }
-    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDAgentControls', 'agentA'), {
-      initializedDrawId: 'drawUser',
-    }));
-
-    await assertSucceeds(updateDoc(doc(ownerDb, 'threeDDraws', 'drawAgent'), {
-      isOpen: false,
-      winningNumber: '999',
-      permutationNumbers: [],
-      adjacentNumbers: [],
-    }));
-    {
-      const batch = writeBatch(ownerDb);
-      batch.update(doc(ownerDb, 'pointsAccounts', 'agentA'), {
-        balance: 2945,
-        updatedAt: serverTimestamp(),
-        lastTransactionId: 'payout-agent',
-      });
-      batch.update(doc(ownerDb, 'threeDBets', 'bet-3d-agent'), {
-        settled: true,
-        won: true,
-        winningNumber: '999',
-        payout: 2750,
-        payoutMultiplier: 550,
-        settledAt: serverTimestamp(),
-        settlementTransactionId: 'payout-agent',
-      });
-      batch.set(doc(ownerDb, 'pointsTransactions', 'payout-agent'), {
-        type: '3dPayout',
-        actorUid: OWNER_UID,
-        senderUid: '',
-        receiverUid: 'agentA',
-        senderName: '3D Demo',
-        receiverName: 'Account',
-        userName: 'Agent A',
-        userId: 'agentA',
-        agentId: 'agentA',
-        amount: 2750,
-        senderBefore: 0,
-        senderAfter: 0,
-        receiverBefore: 195,
-        receiverAfter: 2945,
-        balanceBefore: 195,
-        balanceAfter: 2945,
-        drawId: 'drawAgent',
-        threeDBetId: 'bet-3d-agent',
-        number: '999',
-        payoutMultiplier: 550,
-        createdAt: serverTimestamp(),
-      });
-      await assertSucceeds(batch.commit());
-    }
 
     // A User cannot read the assigned Agent's private balance document.
     await assertFails(getDoc(doc(userDb, 'pointsAccounts', 'agentA')));

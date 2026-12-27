@@ -2717,24 +2717,196 @@ class HomePage extends StatelessWidget {
 }
 
 
-class PublicChatPage extends StatelessWidget {
+class PublicChatPage extends StatefulWidget {
   const PublicChatPage({super.key});
+  @override
+  State<PublicChatPage> createState() => _PublicChatPageState();
+}
+
+class _PublicChatPageState extends State<PublicChatPage> {
+  final controller = TextEditingController();
+  bool sending = false;
+  final messagesRef = FirebaseFirestore.instance.collection('chatMessages');
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<Map<String, String>> _sender(User user) async {
+    final role = AppStore.instance.isOwner ? 'owner' : appRole == 'agent' ? 'agent' : 'user';
+    if (role == 'owner') return {'role': role, 'name': 'Owner'};
+    if (role == 'agent') {
+      final snap = await FirebaseFirestore.instance.collection('agents').doc(user.uid).get();
+      return {'role': role, 'name': snap.data()?['name']?.toString() ?? 'Agent'};
+    }
+    final snap = await FirebaseFirestore.instance.collection('userProfiles').doc(user.uid).get();
+    return {'role': role, 'name': snap.data()?['displayName']?.toString() ?? 'User'};
+  }
+
+  Future<void> sendMessage() async {
+    final text = controller.text.trim();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || text.isEmpty || sending) return;
+    if (text.length > 300) {
+      showMessage(context, 'စာလုံး 300 ထက် မကျော်ရပါ။');
+      return;
+    }
+    setState(() => sending = true);
+    try {
+      final sender = await _sender(user);
+      final db = FirebaseFirestore.instance;
+      final rateRef = db.collection('chatRateLimits').doc(user.uid);
+      final muteRef = db.collection('chatMutes').doc(user.uid);
+      final messageRef = messagesRef.doc();
+      await db.runTransaction((transaction) async {
+        final rate = await transaction.get(rateRef);
+        final mute = await transaction.get(muteRef);
+        if (mute.exists) throw StateError('Chat အသုံးပြုခွင့်ကို Owner က ခဏပိတ်ထားပါသည်။');
+        final last = rate.data()?['lastSentAt'];
+        if (last is Timestamp &&
+            DateTime.now().difference(last.toDate()) < const Duration(seconds: 5)) {
+          throw StateError('စာတစ်စောင်ပို့ပြီးနောက် 5 စက္ကန့် စောင့်ပါ။');
+        }
+        transaction.set(rateRef, {
+          'uid': user.uid,
+          'lastSentAt': FieldValue.serverTimestamp(),
+        });
+        transaction.set(messageRef, {
+          'uid': user.uid,
+          'displayName': sender['name'],
+          'role': sender['role'],
+          'message': text,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      });
+      controller.clear();
+    } catch (e) {
+      if (mounted) showMessage(context, 'စာပို့မရပါ: $e');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> _deleteMessage(DocumentSnapshot<Map<String, dynamic>> message) async {
+    try {
+      await message.reference.delete();
+    } catch (e) {
+      if (mounted) showMessage(context, 'စာဖျက်မရပါ: $e');
+    }
+  }
+
+  Future<void> _muteUser(String uid) async {
+    if (uid.isEmpty) return;
+    try {
+      await FirebaseFirestore.instance.collection('chatMutes').doc(uid).set({
+        'uid': uid,
+        'mutedBy': FirebaseAuth.instance.currentUser?.uid,
+        'mutedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) showMessage(context, 'ဒီအကောင့်ကို Public Chat မှ Mute လုပ်ပြီးပါပြီ။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'Mute မလုပ်နိုင်ပါ: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Scaffold(body: Center(child: Text('Login ဝင်ရန် လိုအပ်ပါသည်။', style: TextStyle(color: pale))));
+    }
+    final owner = AppStore.instance.isOwner;
     return Scaffold(
       backgroundColor: navy,
       appBar: AppBar(title: const Text('PUBLIC CHAT')),
-      body: const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Public Chat ကို Firebase Security Rules၊ Spam ကာကွယ်မှုနှင့် Message ထိန်းသိမ်းကာလ စစ်ဆေးပြီးမှ ဖွင့်ပေးပါမည်။',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: pale, fontSize: 14),
+      body: Column(children: [
+        Expanded(
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: messagesRef.orderBy('createdAt', descending: true).limit(50).snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return const Center(child: Text('Chat စာများ ဖတ်မရပါ။', style: TextStyle(color: pale)));
+              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: green));
+              final docs = snapshot.data!.docs.reversed.toList();
+              if (docs.isEmpty) return const Center(child: Text('Public Chat မှာ စာမရှိသေးပါ။', style: TextStyle(color: Colors.white60)));
+              return ListView.builder(
+                padding: const EdgeInsets.all(12),
+                itemCount: docs.length,
+                itemBuilder: (context, index) {
+                  final doc = docs[index];
+                  final data = doc.data();
+                  final mine = data['uid'] == user.uid;
+                  final role = data['role']?.toString() ?? 'user';
+                  final name = data['displayName']?.toString() ?? role;
+                  final created = data['createdAt'];
+                  final time = created is Timestamp
+                      ? TimeOfDay.fromDateTime(created.toDate().toLocal()).format(context)
+                      : '';
+                  return Align(
+                    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Column(
+                        crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                        children: [
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text('$name • ${role.toUpperCase()}  $time',
+                              style: const TextStyle(color: Colors.white54, fontSize: 9)),
+                            if (owner) PopupMenuButton<String>(
+                              padding: EdgeInsets.zero,
+                              icon: const Icon(Icons.more_horiz, size: 16, color: Colors.white54),
+                              onSelected: (value) {
+                                if (value == 'delete') _deleteMessage(doc);
+                                if (value == 'mute') _muteUser(data['uid']?.toString() ?? '');
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'delete', child: Text('Delete message')),
+                                PopupMenuItem(value: 'mute', child: Text('Mute this user')),
+                              ],
+                            ),
+                          ]),
+                          _ChatBubble(text: data['message']?.toString() ?? '', mine: mine),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
           ),
         ),
-      ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+            child: Row(children: [
+              Expanded(child: TextField(
+                controller: controller,
+                maxLength: 300,
+                minLines: 1,
+                maxLines: 3,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => sendMessage(),
+                decoration: const InputDecoration(
+                  hintText: 'စာတို 300 လုံးအထိ ရေးပါ...',
+                  counterText: '',
+                  filled: true,
+                  fillColor: panel,
+                  isDense: true,
+                ),
+              )),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                onPressed: sending ? null : sendMessage,
+                icon: sending
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.send),
+              ),
+            ]),
+          ),
+        ),
+      ]),
     );
   }
 }

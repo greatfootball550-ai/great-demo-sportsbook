@@ -537,6 +537,20 @@ test('OddsGrid updater uses the Myanmar fixture window, selected leagues and Mya
 });
 
 
+test('Sign-in requires current Terms acceptance and Owner can publish a new version', () => {
+  assert.ok(dart.includes('Future<bool> _checkTermsAccepted(User user)'));
+  assert.ok(dart.includes('class TermsAcceptancePage extends StatelessWidget'));
+  assert.ok(dart.includes("'acceptedVersion': version"));
+  assert.ok(dart.includes('Future<void> saveTerms() async'));
+  assert.ok(dart.includes("'termsVersion': (current + 1).toString()"));
+  const start = rules.indexOf('match /termsAcceptances/{uid}');
+  const end = rules.indexOf('match /odds_matches/{matchId}', start);
+  const termsRules = rules.slice(start, end);
+  assert.ok(termsRules.includes('request.auth.uid == uid'));
+  assert.ok(termsRules.includes("request.resource.data.acceptedAt == request.time"));
+  assert.ok(termsRules.includes('allow delete: if false'));
+});
+
 test('Forgot Password shows Owner Team phone contacts for User and Agent', () => {
   assert.ok(dart.includes("import 'package:url_launcher/url_launcher.dart';"));
   assert.ok(dart.includes("if (!registerMode && (appRole == 'user' || appRole == 'agent'))"));

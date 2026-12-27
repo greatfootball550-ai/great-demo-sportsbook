@@ -225,6 +225,8 @@ test('Owner and Agent Single / Parley limits are uniform and enforced by Firesto
   assert.match(rules, /function userBetLimitAllows/);
   assert.match(rules, /request\.resource\.data\.betType in \['Single', 'Parley'\]/);
   assert.doesNotMatch(rules, /request\.resource\.data\.minBetLimit\s*>=\s*get\([^\n]+agents/);
+  assert.doesNotMatch(dart, /editUserLimits|BET LIMIT/);
+  assert.match(dart, /Single \/ Parley Limit: မိမိ Agent အောက်ရှိ User အားလုံးအတွက် တစ်ပြေးညီ သတ်မှတ်ထားသည်/);
 });
 
 test('Point History is role-scoped and All shows monthly totals only for Owner and Agent', () => {

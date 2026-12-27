@@ -7702,28 +7702,146 @@ class _ThreeDDemoPageState extends State<ThreeDDemoPage> {
 
 class ThreeDBetHistoryPage extends StatelessWidget {
   const ThreeDBetHistoryPage({super.key});
+
+  DateTime? _date(dynamic value) {
+    if (value is Timestamp) return value.toDate().toUtc();
+    if (value is DateTime) return value.toUtc();
+    return DateTime.tryParse(value?.toString() ?? '')?.toUtc();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final uid=FirebaseAuth.instance.currentUser?.uid??'';
-    Query<Map<String,dynamic>> q=FirebaseFirestore.instance.collection('threeDBets');
-    if(appRole=='agent')q=q.where('agentIdAtPlacement',isEqualTo:uid);
-    if(appRole=='user')q=q.where('userId',isEqualTo:uid);
-    return Scaffold(appBar:AppBar(title:const Text('3D မှတ်တမ်း')),body:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
-      stream:q.snapshots(),builder:(context,s){
-        if(s.hasError)return const Center(child:Text('3D မှတ်တမ်း ဖတ်မရပါ။'));
-        if(!s.hasData)return const Center(child:CircularProgressIndicator(color:green));
-        final docs=s.data!.docs.toList()..sort((a,b){final x=a.data()['createdAt'],y=b.data()['createdAt'];return x is Timestamp&&y is Timestamp?y.compareTo(x):0;});
-        if(docs.isEmpty)return const Center(child:Text('မှတ်တမ်း မရှိသေးပါ။',style:TextStyle(color:pale)));
-        return ListView.builder(padding:const EdgeInsets.all(12),itemCount:docs.length,itemBuilder:(context,i){
-          final b=docs[i].data();final won=b['won']==true;
-          return Card(color:panel,child:ListTile(
-            title:Text('${b['number']} • ${b['amount']} PTS',style:const TextStyle(color:pale,fontWeight:FontWeight.bold)),
-            subtitle:Text('${b['drawDate']??''} • ${b['userName']??'User'} • ${b['settled']==true?(won?'အနိုင်':'ရှုံး'):'စောင့်ဆိုင်းဆဲ'}',style:const TextStyle(color:Colors.white70,fontSize:11)),
-            trailing:Text(won?'+${b['payout']??0}':'—',style:TextStyle(color:won?green:pale)),
-          ));
-        });
-      },
-    ));
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    Query<Map<String, dynamic>> query =
+        FirebaseFirestore.instance.collection('threeDBets');
+    if (appRole == 'agent') {
+      query = query.where('agentIdAtPlacement', isEqualTo: uid);
+    } else if (appRole == 'user') {
+      query = query.where('userId', isEqualTo: uid);
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('3D မှတ်တမ်း')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: query.snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(child: Text('3D မှတ်တမ်း ဖတ်မရပါ။'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator(color: green));
+          }
+
+          final now = DateTime.now().toUtc();
+          final grouped = <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{};
+          for (final doc in snapshot.data!.docs) {
+            final bet = doc.data();
+            final expiresAt = _date(bet['statementExpiresAt']) ??
+                _date(bet['settledAt'])?.add(const Duration(days: 7));
+            if (expiresAt != null && !now.isBefore(expiresAt)) continue;
+            final drawId = bet['drawId']?.toString() ?? '';
+            final key = drawId.isNotEmpty ? drawId : (bet['drawDate']?.toString() ?? doc.id);
+            grouped.putIfAbsent(key, () => []).add(doc);
+          }
+
+          final draws = grouped.entries.toList()
+            ..sort((a, b) {
+              final aDate = _date(a.value.first.data()['createdAt']) ?? DateTime.utc(2000);
+              final bDate = _date(b.value.first.data()['createdAt']) ?? DateTime.utc(2000);
+              return bDate.compareTo(aDate);
+            });
+
+          if (draws.isEmpty) {
+            return const Center(
+              child: Text('ပြသရန် 3D မှတ်တမ်း မရှိသေးပါ။', style: TextStyle(color: pale)),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: draws.length,
+            itemBuilder: (context, index) {
+              final items = draws[index].value
+                ..sort((a, b) {
+                  final aDate = _date(a.data()['createdAt']) ?? DateTime.utc(2000);
+                  final bDate = _date(b.data()['createdAt']) ?? DateTime.utc(2000);
+                  return aDate.compareTo(bDate);
+                });
+              final first = items.first.data();
+              final drawDate = first['drawDate']?.toString() ?? '';
+              final total = items.fold<int>(0, (sum, doc) =>
+                  sum + ((doc.data()['amount'] as num?)?.toInt() ?? 0));
+              final payout = items.fold<int>(0, (sum, doc) =>
+                  sum + ((doc.data()['payout'] as num?)?.toInt() ?? 0));
+              final allSettled = items.every((doc) => doc.data()['settled'] == true);
+              final winner = first['winningNumber']?.toString() ?? '';
+              final lines = items.map((doc) {
+                final bet = doc.data();
+                final number = bet['number']?.toString() ?? '---';
+                final amount = (bet['amount'] as num?)?.toInt() ?? 0;
+                return '$number  $amount';
+              }).join('\n');
+
+              return Card(
+                color: panel,
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text('Draw: $drawDate',
+                              style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
+                          ),
+                          Text(allSettled ? 'ရလဒ်ထွက်ပြီး' : 'စောင့်ဆိုင်းဆဲ',
+                            style: TextStyle(color: allSettled ? green : Colors.orangeAccent, fontSize: 11)),
+                        ],
+                      ),
+                      if (appRole == 'owner' || appRole == 'agent')
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(first['userName']?.toString() ?? '',
+                            style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                        ),
+                      const SizedBox(height: 10),
+                      Text(lines, style: const TextStyle(
+                        color: pale, fontSize: 14, height: 1.55, fontFamily: 'monospace')),
+                      const SizedBox(height: 4),
+                      const Text('***********', style: TextStyle(color: Colors.white54)),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Total', style: TextStyle(color: pale, fontWeight: FontWeight.bold)),
+                          Text('$total PTS', style: const TextStyle(color: pale, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      if (allSettled && winner.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text('Result: $winner', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                      ],
+                      if (payout > 0) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Win Points', style: TextStyle(color: green)),
+                            Text('+$payout PTS', style: const TextStyle(color: green, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
   }
 }
 
@@ -8445,6 +8563,12 @@ Future<Map<String, int>> settleThreeDDrawAsOwner(String drawId) async {
 
   final exact = (draw['exactMultiplier'] as num?)?.toInt() ?? 550;
   final related = (draw['relatedMultiplier'] as num?)?.toInt() ?? 10;
+  final resultConfirmedAt = DateTime.tryParse(
+        draw['resultConfirmedAt']?.toString() ?? '',
+      )?.toUtc() ?? DateTime.now().toUtc();
+  final statementExpiresAt = Timestamp.fromDate(
+    resultConfirmedAt.add(const Duration(days: 7)),
+  );
   await drawRef.set({
     'settlementStatus': 'processing',
     'settlementStartedAt': FieldValue.serverTimestamp(),
@@ -8538,6 +8662,8 @@ Future<Map<String, int>> settleThreeDDrawAsOwner(String drawId) async {
           'payout': payout,
           'payoutMultiplier': multiplier,
           'settledAt': FieldValue.serverTimestamp(),
+          'resultConfirmedAt': Timestamp.fromDate(resultConfirmedAt),
+          'statementExpiresAt': statementExpiresAt,
           if (payout > 0) 'settlementTransactionId': txRef.id,
         });
         transaction.update(drawRef, {

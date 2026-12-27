@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -52,7 +53,7 @@ class _FootballResultPageState extends State<FootballResultPage> {
     super.initState();
     if (isOwner) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _migrateLegacyResultDates();
+        if (mounted) unawaited(_migrateLegacyResultDates());
       });
     }
   }

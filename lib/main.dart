@@ -1019,6 +1019,20 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   String? _checkingUid;
   Future<bool>? _roleCheck;
+  String? _termsUid;
+  Future<bool>? _termsCheck;
+
+  Future<bool> _checkTermsAccepted(User user) async {
+    final config = await FirebaseFirestore.instance
+        .collection('app_config').doc('main').get()
+        .timeout(const Duration(seconds: 12));
+    final version = config.data()?['termsVersion']?.toString() ?? '1';
+    final accepted = await FirebaseFirestore.instance
+        .collection('termsAcceptances').doc(user.uid).get()
+        .timeout(const Duration(seconds: 12));
+    return accepted.exists &&
+        accepted.data()?['acceptedVersion']?.toString() == version;
+  }
 
   Future<bool> _checkRole(User user) {
     if (_checkingUid != user.uid || _roleCheck == null) {
@@ -1048,6 +1062,8 @@ class _AuthGateState extends State<AuthGate> {
         if (user == null) {
           _checkingUid = null;
           _roleCheck = null;
+          _termsUid = null;
+          _termsCheck = null;
           return const UserLoginPage();
         }
 
@@ -1098,7 +1114,35 @@ class _AuthGateState extends State<AuthGate> {
               }
               return RoleMismatchPage(user: user, onRetry: retryRoleCheck);
             }
-            return const MainShell();
+            if (_termsUid != user.uid || _termsCheck == null) {
+              _termsUid = user.uid;
+              _termsCheck = _checkTermsAccepted(user);
+            }
+            return FutureBuilder<bool>(
+              future: _termsCheck,
+              builder: (context, termsSnapshot) {
+                if (termsSnapshot.connectionState == ConnectionState.waiting) {
+                  return const Scaffold(
+                    body: Center(child: CircularProgressIndicator(color: green)),
+                  );
+                }
+                if (termsSnapshot.hasError) {
+                  return RoleCheckErrorPage(
+                    message: 'Terms အတည်ပြုမှု စစ်ဆေးမရပါ။ Internet နှင့် Firestore Rules ကို စစ်ဆေးပါ။',
+                    onRetry: () => setState(() => _termsCheck = _checkTermsAccepted(user)),
+                    onLogout: () => FirebaseAuth.instance.signOut(),
+                  );
+                }
+                if (termsSnapshot.data != true) {
+                  return TermsAcceptancePage(
+                    user: user,
+                    onAccepted: () => setState(() => _termsCheck = Future.value(true)),
+                    onReject: () => FirebaseAuth.instance.signOut(),
+                  );
+                }
+                return const MainShell();
+              },
+            );
           },
         );
       },
@@ -2204,6 +2248,87 @@ class _PasswordRecoveryRequestsPageState extends State<PasswordRecoveryRequestsP
           ],
         ),
       );
+}
+
+class TermsAcceptancePage extends StatelessWidget {
+  final User user;
+  final VoidCallback onAccepted;
+  final VoidCallback onReject;
+
+  const TermsAcceptancePage({
+    super.key,
+    required this.user,
+    required this.onAccepted,
+    required this.onReject,
+  });
+
+  Future<void> accept(BuildContext context, String version) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('termsAcceptances').doc(user.uid).set({
+        'uid': user.uid,
+        'acceptedVersion': version,
+        'acceptedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      onAccepted();
+    } catch (e) {
+      if (context.mounted) {
+        showMessage(context, 'Terms လက်ခံမှု သိမ်းမရပါ။ Internet ပြန်စစ်ပါ။');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: navy,
+    appBar: AppBar(
+      title: const Text('Terms & Conditions'),
+      automaticallyImplyLeading: false,
+      actions: [TextButton(onPressed: onReject, child: const Text('REJECT'))],
+    ),
+    body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('app_config').doc('main').snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator(color: green));
+        }
+        if (snapshot.hasError) {
+          return const Center(child: Text('Terms ဖတ်မရပါ။ Internet ပြန်စစ်ပါ။', style: TextStyle(color: pale)));
+        }
+        final data = snapshot.data?.data() ?? {};
+        final version = data['termsVersion']?.toString() ?? '1';
+        final terms = data['termsText']?.toString().trim() ?? '';
+        return Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(18),
+                child: Text(
+                  terms.isEmpty
+                      ? 'Great SPORTSBOOK အသုံးပြုသူများသည် မိမိအကောင့်ကိုသာ အသုံးပြုရန်၊ အကောင့်လုံခြုံရေးကို ထိန်းသိမ်းရန်နှင့် App ၏ စည်းကမ်းချက်များကို လိုက်နာရန် သဘောတူရပါမည်။ Demo Points များသည် ငွေသားတန်ဖိုးမရှိပါ။'
+                      : terms,
+                  style: const TextStyle(color: pale, height: 1.6),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+              child: Row(
+                children: [
+                  Expanded(child: OutlinedButton(onPressed: onReject, child: const Text('REJECT'))),
+                  const SizedBox(width: 10),
+                  Expanded(child: ElevatedButton(
+                    onPressed: () => accept(context, version),
+                    child: const Text('ACCEPT & CONTINUE'),
+                  )),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 class MainShell extends StatefulWidget {
@@ -6349,6 +6474,7 @@ class _AdminPageState extends State<AdminPage> {
   final messageController = TextEditingController();
   final imageUrlController = TextEditingController();
   final supportPhonesController = TextEditingController();
+  final termsController = TextEditingController();
   bool saving = false;
 
   @override
@@ -6386,12 +6512,37 @@ class _AdminPageState extends State<AdminPage> {
     try {
       final snapshot = await FirebaseFirestore.instance
           .collection('app_config').doc('main').get();
-      final raw = snapshot.data()?['ownerSupportPhones'];
+      final data = snapshot.data() ?? {};
+      final raw = data['ownerSupportPhones'];
       if (raw is List) {
         supportPhonesController.text = raw.map((e) => e.toString()).join('\n');
       }
+      termsController.text = data['termsText']?.toString() ?? '';
     } catch (e) {
       debugPrint('Owner support phones load: $e');
+    }
+  }
+
+  Future<void> saveTerms() async {
+    final terms = termsController.text.trim();
+    if (terms.length < 20 || terms.length > 12000) {
+      showMessage(context, 'Terms စာသား အနည်းဆုံး ၂၀ လုံးမှ အများဆုံး ၁၂၀၀၀ လုံးအထိ ထည့်ပါ။');
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      final ref = FirebaseFirestore.instance.collection('app_config').doc('main');
+      final snapshot = await ref.get();
+      final current = int.tryParse(snapshot.data()?['termsVersion']?.toString() ?? '') ?? 0;
+      await ref.set({
+        'termsText': terms,
+        'termsVersion': (current + 1).toString(),
+      }, SetOptions(merge: true));
+      if (mounted) showMessage(context, 'Terms အသစ် သိမ်းပြီးပါပြီ။ User / Agent များ ပြန်လည်လက်ခံရပါမည်။');
+    } catch (e) {
+      if (mounted) showMessage(context, 'Terms သိမ်းမရပါ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -6502,6 +6653,7 @@ class _AdminPageState extends State<AdminPage> {
     messageController.dispose();
     imageUrlController.dispose();
     supportPhonesController.dispose();
+    termsController.dispose();
     super.dispose();
   }
 
@@ -6584,6 +6736,29 @@ class _AdminPageState extends State<AdminPage> {
           ],
         ),
         const SizedBox(height: 25),
+        const Divider(color: Colors.white24),
+        const Text(
+          'Terms & Conditions',
+          style: TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Sign In ပြီးနောက် User / Agent များ လက်ခံရမည့် စည်းကမ်းချက်များကို ပြင်ဆင်ပါ။ သိမ်းလိုက်တိုင်း Version အသစ်ဖြစ်ပြီး ပြန်လည်လက်ခံရပါမည်။',
+          style: TextStyle(color: Colors.white60, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: termsController,
+          maxLines: 8,
+          maxLength: 12000,
+          decoration: const InputDecoration(labelText: 'Terms Text', filled: true, fillColor: panel),
+        ),
+        const SizedBox(height: 8),
+        ElevatedButton.icon(
+          onPressed: saving ? null : saveTerms,
+          icon: const Icon(Icons.save),
+          label: const Text('SAVE TERMS'),
+        ),
         const Divider(color: Colors.white24),
         const Text(
           'Forgot Password Contact',

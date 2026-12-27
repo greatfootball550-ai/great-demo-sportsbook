@@ -2653,7 +2653,13 @@ class HomePage extends StatelessWidget {
         } else if (action == '3D Management' && appRole == 'owner') {
           Navigator.push(context, MaterialPageRoute(builder: (_) => const ThreeDRiskOverviewPage()));
         } else if (action == 'Agent 3D List') {
-          showMessage(context, 'Agent 3D ဝိုင်းစာရင်းကို Backend နှင့် ချိတ်ဆက်စစ်ဆေးပြီးမှ ဖွင့်ပါမည်။');
+          final uid = FirebaseAuth.instance.currentUser?.uid;
+          if (uid == null) {
+            showMessage(context, 'အကောင့်ဝင်ထားရန် လိုအပ်ပါသည်။');
+          } else {
+            Navigator.push(context, MaterialPageRoute(builder: (_) =>
+              ThreeDAgentExposurePage(agentId: uid)));
+          }
         } else if (action == 'Owner Dashboard' || action == 'Limit Setting') {
           showMessage(context, '$title စာမျက်နှာကို နောက်အဆင့်တွင် ချိတ်ဆက်ပါမည်။');
         } else if (action == '3D Demo') {

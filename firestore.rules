@@ -20,19 +20,31 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data;
     }
 
+    function hasAcceptedCurrentTerms() {
+      let configPath = /databases/$(database)/documents/app_config/main;
+      let acceptancePath = /databases/$(database)/documents/termsAcceptances/$(request.auth.uid);
+      return signedIn()
+        && exists(configPath)
+        && exists(acceptancePath)
+        && get(acceptancePath).data.acceptedVersion
+          == get(configPath).data.get('termsVersion', '1');
+    }
+
+    // Only active Users may place bets. Owner and Agent accounts are management-only.
     function canPlaceBet() {
-      return signedIn() && !isOwner() && (
-        (isAgent() && get(/databases/$(database)/documents/agents/$(request.auth.uid)).data.get('bettingEnabled', true) == true)
-        || (exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
-          && myProfile().role == 'user' && myProfile().isActive == true
-          && myProfile().get('ownerBanned', false) == false
-          && myProfile().get('bettingEnabled', true) == true
-          && myProfile().agentId is string
-          && myProfile().agentId != ''
-          && exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
-          && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
-          && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.get('bettingEnabled', true) == true)
-      );
+      return signedIn()
+        && hasAcceptedCurrentTerms()
+        && !isOwner()
+        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+        && myProfile().role == 'user'
+        && myProfile().isActive == true
+        && myProfile().get('ownerBanned', false) == false
+        && myProfile().get('bettingEnabled', true) == true
+        && myProfile().agentId is string
+        && myProfile().agentId != ''
+        && exists(/databases/$(database)/documents/agents/$(myProfile().agentId))
+        && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.active == true
+        && get(/databases/$(database)/documents/agents/$(myProfile().agentId)).data.get('bettingEnabled', true) == true;
     }
 
     function canPlace3DBet() {

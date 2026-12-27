@@ -2653,10 +2653,7 @@ class HomePage extends StatelessWidget {
           if (appRole == 'owner') {
             Navigator.push(context, MaterialPageRoute(builder: (_) => const ThreeDAgentLimitManagementPage()));
           } else if (appRole == 'agent') {
-            final uid = FirebaseAuth.instance.currentUser?.uid;
-            if (uid != null) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => ThreeDAgentExposurePage(agentId: uid)));
-            }
+            Navigator.push(context, MaterialPageRoute(builder: (_) => const AgentUserLimitManagementPage()));
           }
         } else if (action == '3D Demo') {
           Navigator.push(
@@ -5140,7 +5137,6 @@ class _UserManagementPageState extends State<UserManagementPage> {
                         ])),
                         actions: [
                           if (!owner) ...[
-                            TextButton(onPressed: () { Navigator.pop(d); editUserLimits(data, agent!); }, child: const Text('BET LIMIT')),
                             TextButton(onPressed: () { Navigator.pop(d); editUserThreeDLimit(data, agent!); }, child: const Text('3D LIMIT')),
                           ],
                           TextButton(onPressed: () => Navigator.pop(d), child: const Text('CLOSE')),

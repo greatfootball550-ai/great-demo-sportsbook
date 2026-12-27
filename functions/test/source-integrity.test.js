@@ -216,6 +216,17 @@ test('Owner and Agent Single / Parley limits are uniform and enforced by Firesto
   assert.doesNotMatch(rules, /request\.resource\.data\.minBetLimit\s*>=\s*get\([^\n]+agents/);
 });
 
+test('Point History is role-scoped and All shows monthly totals only for Owner and Agent', () => {
+  assert.match(dart, /for \(final field in \['userId', 'senderUid', 'receiverUid'\]\)/);
+  assert.doesNotMatch(dart, /where\('agentId', isEqualTo: user\.uid\)/);
+  assert.match(dart, /if \(AppStore\.instance\.isOwner \|\| appRole == 'agent'\)[\s\S]{0,120}ButtonSegment\(value: 'All'/);
+  assert.match(dart, /final showMonthlyTotals = period == 'All'[\s\S]{0,120}viewingAgentHistory/);
+  assert.match(dart, /viewingAgentHistory \? 'Point In' : 'Incoming'/);
+  assert.match(dart, /viewingAgentHistory \? 'Point Out' : 'Outgoing'/);
+  assert.match(dart, /'Sales Points'/);
+  assert.match(dart, /'Purchase Points'/);
+});
+
 test('Public Chat UI uses one shared room, last 50 messages, and secure rate-limit transactions', () => {
   assert.match(dart, /class PublicChatPage extends StatefulWidget/);
   assert.match(dart, /collection\('chatMessages'\)/);

@@ -1401,3 +1401,43 @@ test('3D chat history is private per User and Draw and can be deleted by its own
     await env.cleanup();
   }
 });
+
+test('Terms acceptance is private per account and only the Owner can publish Terms', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-great-sportsbook',
+    firestore: { rules, host: '127.0.0.1', port: 8080 },
+  });
+
+  try {
+    await env.clearFirestore();
+    const ownerDb = env.authenticatedContext(OWNER_UID).firestore();
+    const userDb = env.authenticatedContext('termsUserA').firestore();
+    const otherDb = env.authenticatedContext('termsUserB').firestore();
+
+    await assertSucceeds(setDoc(doc(ownerDb, 'app_config', 'main'), {
+      termsText: 'Terms and Conditions for Great SPORTSBOOK.',
+      termsVersion: '2',
+    }, { merge: true }));
+
+    await assertSucceeds(setDoc(doc(userDb, 'termsAcceptances', 'termsUserA'), {
+      uid: 'termsUserA',
+      acceptedVersion: '2',
+      acceptedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(getDoc(doc(userDb, 'termsAcceptances', 'termsUserA')));
+    await assertFails(getDoc(doc(userDb, 'termsAcceptances', 'termsUserB')));
+    await assertFails(setDoc(doc(userDb, 'termsAcceptances', 'termsUserB'), {
+      uid: 'termsUserB',
+      acceptedVersion: '2',
+      acceptedAt: serverTimestamp(),
+    }));
+    await assertFails(deleteDoc(doc(userDb, 'termsAcceptances', 'termsUserA')));
+    await assertFails(setDoc(doc(otherDb, 'app_config', 'main'), {
+      termsText: 'Changed by non-owner',
+      termsVersion: '3',
+    }, { merge: true }));
+  } finally {
+    await env.cleanup();
+  }
+});
+

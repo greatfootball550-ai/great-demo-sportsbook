@@ -56,7 +56,7 @@ service cloud.firestore {
 
     function canPlace3DBet() {
       return canPlaceBet()
-        && (isAgent() || myProfile().get('is3DEnabled', true) == true);
+        && myProfile().get('is3DEnabled', true) == true;
     }
 
     function threeDAgentControlAllows(agentId, betNumber, drawId) {
@@ -179,7 +179,7 @@ service cloud.firestore {
     // Agent-owned 3D controls. Owner sets the ceiling; Agent may only lower it.
     match /threeDAgentControls/{agentUid} {
       allow read: if isOwner()
-        || (isAgent() && request.auth.uid == agentUid)
+        || (signedIn() && request.auth.uid == agentUid && isAgent())
         || (signedIn()
           && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
           && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.agentId == agentUid);
@@ -959,15 +959,8 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.id == request.resource.data.drawId
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.isOpen == true
         && get(/databases/$(database)/documents/threeDDraws/$(request.resource.data.drawId)).data.winningNumber == ''
-        && (
-          (isAgent() && request.resource.data.agentIdAtPlacement == request.auth.uid)
-          || (
-            !isAgent()
-            && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
-            && request.resource.data.agentIdAtPlacement
-              == (myProfile().agentId == null ? '' : myProfile().agentId)
-          )
-        );
+        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+        && request.resource.data.agentIdAtPlacement == myProfile().agentId;
 
       allow update: if isOwner();
 
@@ -986,7 +979,7 @@ service cloud.firestore {
         && request.resource.data.lastUserId == request.auth.uid
         && request.resource.data.agentId is string
         && request.resource.data.agentId != ''
-        && request.resource.data.agentId == (isAgent() ? request.auth.uid : myProfile().agentId)
+        && request.resource.data.agentId == myProfile().agentId
         && request.resource.data.drawId is string
         && request.resource.data.number is string
         && request.resource.data.number.matches('^[0-9]{3}$')

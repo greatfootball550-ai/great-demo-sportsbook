@@ -189,7 +189,7 @@ test('Owner Dashboard and uniform Owner 3D ceiling are connected', () => {
   assert.match(dart, /collection\('pointsAccounts'\)\.get\(\)/);
   assert.match(dart, /'ownerLimits': \{[\s\S]{0,180}'singleMin': singleMin[\s\S]{0,180}'parleyMax': parleyMax[\s\S]{0,80}'threeD': threeD/);
   assert.match(dart, /final agent = agents\.docs\[i\]/);
-  assert.match(dart, /'ownerThreeDLimit': ceiling/);
+  assert.match(dart, /'ownerThreeDLimit': threeD/);
   assert.match(dart, /ThreeDAgentLimitManagementPage\(\)/);
 });
 

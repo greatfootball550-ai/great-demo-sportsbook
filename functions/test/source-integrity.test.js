@@ -206,7 +206,7 @@ test('3D User statement is grouped by draw and receives a seven-day expiry after
   assert.match(dart, /const Duration\(days: 7\)/);
   assert.match(dart, /\.join\('\\n'\)/);
   assert.match(dart, /Text\('\\*\\*\\*\\*\\*\\*\\*\\*\\*\\*\\*'/);
-  assert.match(dart, /Text\('\$total PTS'/);
+  assert.ok(dart.includes("Text('$total PTS'"));
   assert.match(functions, /statementExpiresAt/);
   assert.match(functions, /7 \* 24 \* 60 \* 60 \* 1000/);
 });

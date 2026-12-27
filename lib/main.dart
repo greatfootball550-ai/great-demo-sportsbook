@@ -7960,7 +7960,7 @@ class _ThreeDAgentExposurePageState extends State<ThreeDAgentExposurePage>{
                 IconButton(tooltip:gridMode?'List View':'Grid View',onPressed:()=>setState(()=>gridMode=!gridMode),icon:Icon(gridMode?Icons.view_list:Icons.grid_view,color:green)),
               ]),
               SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[_filter('Amt ရှိ','amt'),_filter('အားလုံး','all'),_filter('Amt မရှိ','empty'),_filter('Risk','risk'),_filter('Limit ပြည့်','full'),_filter('ပိတ်ဂဏန်း','blocked')])),
-              SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:List.generate(10,(i)=>Padding(padding:const EdgeInsets.only(right:5),child:ChoiceChip(label:Text('${i}xx'),selected:selectedHundred==i,onSelected:(_)=>setState(()=>selectedHundred=i))))))),
+              SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:List.generate(10,(i)=>Padding(padding:const EdgeInsets.only(right:5),child:ChoiceChip(label:Text('${i}xx'),selected:selectedHundred==i,onSelected:(_)=>setState(()=>selectedHundred=i)))))),
             ])),
             Expanded(child:rows.isEmpty?const Center(child:Text('စာရင်း မရှိသေးပါ။',style:TextStyle(color:pale))):gridMode
               ? GridView.builder(
